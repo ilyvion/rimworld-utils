@@ -15,7 +15,7 @@
                 "-c",
                 // Share the running Steam client's PID namespace so steamclient.so can find and talk to it,
                 // and tee the game's output, minus ANSI escape codes, into the log file given as the first argument, since the game has no -logfile
-                "set -o pipefail; log=$1; shift; steam_pid=$(pgrep -o -f '/ubuntu12_32/steam ') || { echo 'Steam is not running' >&2; exit 1; }; mkdir -p \"$(dirname \"$log\")\" && flatpak run --parent-pid=\"$steam_pid\" --parent-share-pids \"$@\" 2>&1 | tee >(sed -u 's/\\x1b\\[[0-9;]*[A-Za-z]//g' > \"$log\")",
+                "set -o pipefail; log=$1; shift; steam_pid=$(pgrep -o -x steam) || { echo 'Steam is not running' >&2; exit 1; }; mkdir -p \"$(dirname \"$log\")\" && flatpak run --parent-pid=\"$steam_pid\" --parent-share-pids \"$@\" 2>&1 | tee >(sed -u 's/\\x1b\\[[0-9;]*[A-Za-z]//g' > \"$log\")",
                 "bash",
                 "${workspaceFolder}/.savedatafolder/1.7/Player.log",
                 "--filesystem=${workspaceFolder}",
@@ -57,7 +57,7 @@
                 "bash",
                 "-c",
                 // Share the running Steam client's PID namespace so steamclient.so can find and talk to it
-                "steam_pid=$(pgrep -o -f '/ubuntu12_32/steam ') || { echo 'Steam is not running' >&2; exit 1; }; exec flatpak run --parent-pid=\"$steam_pid\" --parent-share-pids \"$@\"",
+                "steam_pid=$(pgrep -o -x steam) || { echo 'Steam is not running' >&2; exit 1; }; exec flatpak run --parent-pid=\"$steam_pid\" --parent-share-pids \"$@\"",
                 "bash",
                 "--filesystem=${workspaceFolder}",
                 "--filesystem=/home/alex/Documents/Projects/RimWorld/rimworld-utils/Games/${input:rimWorldVersion}",
@@ -93,7 +93,7 @@
                 "bash",
                 "-c",
                 // Share the running Steam client's PID namespace so steamclient.so can find and talk to it
-                "steam_pid=$(pgrep -o -f '/ubuntu12_32/steam ') || { echo 'Steam is not running' >&2; exit 1; }; exec flatpak run --parent-pid=\"$steam_pid\" --parent-share-pids \"$@\"",
+                "steam_pid=$(pgrep -o -x steam) || { echo 'Steam is not running' >&2; exit 1; }; exec flatpak run --parent-pid=\"$steam_pid\" --parent-share-pids \"$@\"",
                 "bash",
                 "--filesystem=${workspaceFolder}",
                 "--filesystem=/home/alex/Documents/Projects/RimWorld/rimworld-utils/Games/${input:rimWorldVersion}",

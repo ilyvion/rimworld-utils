@@ -88,7 +88,7 @@ if find_game_pid > /dev/null; then
     exit 1
 fi
 
-steam_pid=$(pgrep -o -f '/ubuntu12_32/steam ') || {
+steam_pid=$(pgrep -o -x steam) || {
     echo 'Steam is not running' >&2
     exit 1
 }

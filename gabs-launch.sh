@@ -237,7 +237,7 @@ flatpak-spawn --host bash -c '
     set -o pipefail
     log=$1
     shift
-    steam_pid=$(pgrep -o -f "/ubuntu12_32/steam ") || { echo "Steam is not running" >&2; exit 1; }
+    steam_pid=$(pgrep -o -x steam) || { echo "Steam is not running" >&2; exit 1; }
     if [[ -z "$log" ]]; then
         exec flatpak run --parent-pid="$steam_pid" --parent-share-pids "$@"
     fi
