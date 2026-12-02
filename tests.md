@@ -17,6 +17,10 @@ To unit test logic that's entangled with game/presentation logic:
 
 Prefer test names and bodies that state the behavior being guarded (e.g. `FailedSwapRestoresOriginalContents`), and where a test exists specifically because of a past bug, say so in a comment so a future change doesn't silently regress it.
 
+## Tests that need another mod
+
+With DevTools, a test that needs another mod loaded is gated on that mod and runs through a test plan that loads it. How to set one up is in [devtools.md](devtools.md)'s "Test plans: tests that need another mod" section.
+
 ## Running DevTools tests: filter first
 
 With DevTools, always run tests filtered (`testFilter`, see `gabs.md`) while writing or fixing them, to save time. Run the full unfiltered suite only once, as the final regression run before considering an implementation done.

@@ -1,6 +1,6 @@
 # DevTools (SmashPhil) reference
 
-Reference for agents converting RimWorld mod unit tests from **RimTest Redux** (`../RimTest`, `[TestSuite]`/`[Test]`, fluent `Assert.That(..)`) to **DevTools** (https://github.com/ilyvion/SmashPhil-DevTools, branch `develop`, C# namespace `DevTools`/`DevTools.Testing`). Everything below was verified against the DevTools source at commit `0e351de` (2026-10-20) unless marked _(unverified)_; the build, CLI, filter and test adapter details were verified at `f3e1f53`. Paths in parentheses are relative to the DevTools repo root; the library lives in `DevTools/`.
+Reference for agents converting RimWorld mod unit tests from **RimTest Redux** (`../RimTest`, `[TestSuite]`/`[Test]`, fluent `Assert.That(..)`) to **DevTools** (https://github.com/ilyvion/SmashPhil-DevTools, branch `develop`, C# namespace `DevTools`/`DevTools.Testing`). Everything below was verified against the DevTools source at commit `abeda77` (2026-10-20) unless marked _(unverified)_; the build, CLI, filter and test adapter details were verified at `78d0492`. Paths in parentheses are relative to the DevTools repo root; the library lives in `DevTools/`.
 
 Contents: [Overview](#overview) · [Referencing and discovery](#referencing-and-discovery) · [Writing tests](#writing-tests) · [Assertions](#assertions-expect) · [RimTest Redux translation](#rimtest-redux--devtools-translation) · [Retrieving test results (agents)](#retrieving-test-results-agents) · [Launching](#launching-tests) · [Gotchas](#gotchas) · [Helper types](#helper-types)
 
@@ -19,7 +19,7 @@ Subsystems (each is an `IDevTool` registered per running mod, and only if that m
 | Unit tests (`TestFixtureManager`) | `[TestFixture(TestType)]` classes with `[Test]` methods | In-game unit tests with scene management (main menu / generated world+map / post-game main menu), setup/teardown, parameterised tests, coroutine tests, retries, filters, log-failure detection, Test Explorer UI |
 | Smoke tests (`SmokeTestManager`) | internal `[SmokeTest]` | Built-in startup-log check; `--smoke-test` |
 | Test plans (`TestPlanManager`) | `<mod>/TestPlans/*.xml` | Spawn child game processes with specific mod lists and CLI args; parent waits for exit code |
-| Benchmarks (`BenchmarkManager`) | `[BenchmarkClass]`, `[Benchmark]`, `[Prepare]`, `[OnFinish]`, `[Context]`, `[Measurement]`, `[Table]`, `[Graph]` | Micro-benchmark harness on static methods, results in a table dialog or `Log.Message` |
+| Benchmarks (`BenchmarkManager`) | `[BenchmarkClass]`, `[Benchmark]`, `[OneTimePrepare]`, `[OneTimeOnFinish]`, `[Prepare]`, `[OnFinish]`, `[Context]`, `[Measurement]`, `[Table]`, `[Graph]` | Micro-benchmark harness on static methods, results in a table dialog or `Log.Message`. `[OneTimePrepare]`/`[OneTimeOnFinish]` methods run once before/after all benchmarks of the class, `[Prepare]`/`[OnFinish]` methods before/after each `[Benchmark]` method (not each iteration) |
 | UI | `Dialog_TestExplorer`, `Dialog_TestSuspension`, `DataTable`, `BarChart`/`Graph` | Test Explorer window (tree, status icons, duration, error message, summary panel, "Open Log") |
 | Dev-mode entry | Harmony postfix on `DebugWindowsOpener.DrawButtons` | Adds a "DevTools" icon button to the dev-mode debug-windows row |
 
@@ -85,7 +85,8 @@ internal class WithCountTests           // NOT static
 | `[WarningsAllowed(params string[] regexes)]` / `[ErrorsAllowed(params string[] regexes)]` | class/method | Logged warnings/errors matching a regex do not fail this fixture/test only |
 | `[TestDescription("...")]` | class/method | Tooltip in Test Explorer |
 | `[LoadSave("file")]` | class | Load this save instead of generating a game |
-| `[LoadIfModsActive(ids...)]`, `[LoadIfAnyModsActive(ids...)]` | class/method | Skip registration unless mods are active (`ModLister.AllModsActiveNoSuffix`) |
+| `[LoadIfModsActive(ids...)]`, `[LoadIfAnyModsActive(ids...)]` | class/method | Skip registration unless all/any of the mods are active (`ModLister.AllModsActiveNoSuffix`/`AnyModActiveNoSuffix`) |
+| `[LoadIfModsInactive(ids...)]` | class/method | Skip registration if any of the mods is active (`ModLister.AnyModActiveNoSuffix`) |
 | `[LoadIfRoyaltyActive]`, `[LoadIfIdeologyActive]`, `[LoadIfBiotechActive]`, `[LoadIfAnomalyActive]`, `[LoadIfOdysseyActive]` | class/method | DLC gates |
 
 There is no `[Ignore]`, `[Explicit]`, `[Timeout]`, `[ShouldThrow]`, or `[Values]`. `HideInUI` is internal.
@@ -139,7 +140,42 @@ Reference: RealisticOrbitalTrade's `Source/RealisticOrbitalTrade.Tests/TradeScen
 - **Assert on things, not cached counters.** Vanilla counters are often incomplete (`Map.resourceCounter` counts only stored items; a trader's `CountHeldOf` can miss stacks added by quest parts). Sum `Map.listerThings.ThingsOfDef(def)` or the trader's goods by stack count instead.
 - **Record what a scenario started with** (a small `Sale`-like class: counts before, amount agreed, quest, ships) so the shared assertion can compare before/after, and update it when a test changes the deal midway.
 - **Interference points.** Expose helpers that stop at an intermediate state (`...AndWaitForLanding`, `WaitForPartialLoad`) so a test can cancel, renegotiate or expire the scenario mid-flight.
-- **Tests that need another mod:** `[LoadIfModsActive(...)]` plus a test plan in `TestPlans/` that loads that mod; run it with the `testPlan` launch input.
+- **Tests that need another mod:** `[LoadIfModsActive(...)]` plus a test plan in `TestPlans/` that loads that mod; run it with the `testPlan` launch input. See "Test plans" below.
+
+### Test plans: tests that need another mod
+
+A test that needs another mod loaded goes in the normal test project, with the fixture gated on that mod, and runs through a test plan that loads it. Examples: RealisticOrbitalTrade's `TestPlans/*.xml`, NeuralSuperchargerOwnership's `TestPlans/BiotechForGravship.xml` with `Source/NeuralSuperchargerOwnership.Tests/BiotechForGravshipTests.cs`.
+
+1. **Gate the fixture** with `[LoadIfModsActive("<other packageId>")]` (or a DLC gate). In the normal run the mod isn't active, so the fixture isn't registered and doesn't fail. If the test needs the other mod's types, either put it in a test project for that integration (see "Project setup", last bullet) or reach them through defs (`DefDatabase<ThingDef>.GetNamed(...)`, a `ThinkTreeDef`'s nodes found by `GetType().FullName`) instead of referencing the other mod's assembly.
+2. **Write the plan** as `TestPlans/<Name>.xml` at the mod root. DevTools reads every `*.xml` under that folder, at any depth, with `DirectXmlLoader`:
+   ```xml
+   <TestPlan>
+       <name>BiotechForGravship</name>
+       <jobs>
+           <li>
+               <name>Biotech for Gravship</name>
+               <commandLineArgs>--test</commandLineArgs>
+               <loadWithMods>
+                   <li>brrainz.harmony</li>
+                   <li>ludeon.rimworld</li>
+                   <li>ludeon.rimworld.ideology</li>
+                   <li>ludeon.rimworld.biotech</li>
+                   <li>ludeon.rimworld.odyssey</li>
+                   <li>als.biotechgravship</li>
+                   <li>ilyvion.neuralsuperchargerownership</li>
+               </loadWithMods>
+               <timeOut>900</timeOut>
+           </li>
+       </jobs>
+   </TestPlan>
+   ```
+   - `name` is what `--test-plan`/the `testPlan` launch input matches, case-insensitively. A plan with no `jobs` is skipped with a warning.
+   - Each job runs as one child game process, one job after another. A job's `name` is the fixture name in `Test.log`.
+   - `commandLineArgs` is appended to the child's command line after `--pid <host> -e`. It must include `--test`, since the child doesn't get it otherwise, and may add `--where "<filter>"`. Plain `--test` runs the whole suite with the other mod loaded, gated fixtures included.
+   - `loadWithMods` is the child's whole mod list, written to `ModsConfig.xml` in the order given. Include every dependency (Harmony, Core, needed DLCs, the other mod's own dependencies from its `About.xml`) and the host mod itself, or the job fails with `Loading mod list without plan runner ... loaded`. The list is lowercase package ids, as in `ModsConfig.xml`. The parent puts its own list back after the plan.
+   - `timeOut` is in **seconds** (`TestProcess.WaitForProcess` compares it with `Time.realtimeSinceStartup`). The child is killed and the job fails once it runs longer. If it's left out or not positive, `DefaultTimeOut` (`600000`) applies, which is about 7 days despite the source comment saying 10 minutes.
+3. **Ship it to the dev build only.** Add `"TestPlans"` to `EXTRA_FILES` in `.vscode/build_config.sh` so the dev build installs it, and leave it out of the workflows' `extra_files`, so it doesn't ship.
+4. **Run it** with `games_start {"gameId": "<game-id>", "launchInputs": {"testPlan": "<Name>"}}` (the game config needs the `testPlan` input from "Verified workflow"), and wait for `Test plan finished. Result:` rather than `Test runner finished. Result:` (see the `--test-plan` bullet under "Gotchas"). The child's game log is `.savedatafolder/<version>/Player-child<N>.log`.
 
 ## Assertions (`Expect`)
 
@@ -421,7 +457,7 @@ Note: `Application.Quit` is only called by `--exit` (or `-NoWindow`); `--test` a
 - Ordering: fixtures grouped by `TestType`, then `[ExecutionPriority]`, otherwise dictionary insertion order (assembly type order); tests likewise. Filters keep this order (`TestFilter.MatchesFrom`).
 - Main-thread only. The whole run is one Unity coroutine; long synchronous tests freeze the game (`TestFixtureManager` summary). Map generation for `Playing` fixtures (150x150) happens on every fixture that customises game settings; group tests to minimise regenerations.
 - Tests run in a live game: static state, Harmony patches, defs and `Rand` persist. `Rand` is seeded deterministically per run (`RandBlockPersistent`). Use `ScopedMethodHook` for temporary Harmony patches (`Harmony.Patch`/`Unpatch` on dispose), `ScopedReferenceRollback`/`ScopedValueRollback` for temporary field values, `MockGameTicks`/`MockAbsTicks` for tick counters. `TickObserver<T>` and `TickIntervalObserver<T>` install a permanent Harmony postfix per entity type in their static constructor.
-- `StackTraceCacheDisabler` (used by the runner) reflects on `HarmonyMod.Settings.noStacktraceCaching`; requires the Harmony mod to be loaded.
+- `StackTraceCacheDisabler` (used by the runner) sets `HarmonyMod.Settings.noStacktraceCaching` through reflection and restores it on dispose. It does nothing when the standalone Harmony mod's settings aren't loaded.
 - DevTools compiles assertions via `UnityEngine.Assertions` internally; `Assert.raiseExceptions` behaviour in the player means non-throwing `Assert` calls in tests can only surface as logged `Assert` errors (which then fail the test via the log watcher).
 - `Test.log` is not `Player.log`; a RimTest-style `TESTING END` wait will hang forever unless a custom writer emits it.
 - Two DevTools runs at once (multi-instance) contend for `Test.log` via named mutexes; the non-owner appends. This is also what makes a multi-job test plan's children safe to run one after another into a single combined `Test.log` — see the `--test-plan` bullet below.
@@ -431,7 +467,7 @@ Note: `Application.Quit` is only called by `--exit` (or `-NoWindow`); `--test` a
     - *Launcher requirements.* DevTools only acts when `--pid <packageId>` is present; `gabs-launch.sh` injects it for `--test`/`-t`, `--test-plan`/`-p` and `--smoke-test`/`-s`, and writes the matching `Configs/<Unit|TestPlan|SmokeTest>Config.xml`. The plan XML lives in `<mod>/TestPlans/*.xml`; the project's `build_config.sh` must list `TestPlans` in `EXTRA_FILES` so the dev build copies it into the installed mod.
     - *ModsConfig.xml is rewritten and restored only on a clean finish.* If the job sets `loadWithMods`, the parent calls `ModsConfig.SaveFromList(...)` on the live config before spawning and restores the original list in `OnTestRunnerEnd`. If the game is stopped or killed mid-plan (`games_stop`/`games_kill`, a timeout, a crash) the instance keeps the plan's mod list. `gabs-launch.sh` keeps timestamped backups (`.savedatafolder/<version>/Config/ModsConfig.xml.bak-*`, newest 5, written when the content changed) at the start of every test launch; restore by copying the wanted one over `ModsConfig.xml`.
     - *Child launch arguments.* The child is started with `--pid <host> -e --child-index <N>`, the parent's `-savedatafolder`, a `-logfile` named `<parent log name>-child<N><ext>` (e.g. `Player-child0.log`, `Player-child1.log`, ...), and the parent's `-NoWindow` and `-NoFileLog` (each only when the parent has it), then the job's `commandLineArgs` (filter with `--where` or `--filter`), then `-ColdBoot` (the parent holds locks on the texture cache files); arguments the job sets itself are not overridden. When the child gets no `-logfile` (on 1.7, which has no `-logfile` option, so `gabs-launch.sh` starts the parent with `-NoFileLog` instead), the parent redirects the child's stdout and stderr, with terminal color codes removed, to `Player-child<N>.log` in the DevTools log folder (`<log><folder>` of `TestPlanConfig.xml`, i.e. `.savedatafolder/<version>/` with `gabs-launch.sh`, next to `Test.log`), so the child's output stays out of the parent's `Player.log`. The executable is `Environment.ProcessPath` (on 1.6, the current process's main module). `N` is the job's zero-based index within `TestPlan.jobs` (`TestPlanJob.childIndex`, assigned by `TestPlanManager`), so each child of a multi-job plan has its own `Player-child<N>.log`. It inherits the environment and Flatpak sandbox (including `HARMONY_LOG_FILE` and the `GABP_*` variables). `DEVTOOLS_TEST_CHILD=1` is added to its environment.
-    - *Two game instances at once.* The child is a full second RimWorld process, doubling memory and load time; on 1.7 it has no window (inherited `-NoWindow`), on 1.6 it opens a minimized window. Every `--pid` run forces `Application.runInBackground` on (`RunInBackground`, overriding the "run in background" preference), so neither the parent nor a child stops updating while its window is unfocused. A child that loads RimBridgeServer would try to serve the parent's GABP port _(unverified)_. GABS tracks only the parent. The parent polls until the child exits and kills it after `timeOut` (default 10 minutes), reporting a failure. The child's own game log is `Player-child<N>.log` (see above).
+    - *Two game instances at once.* The child is a full second RimWorld process, doubling memory and load time; on 1.7 it has no window (inherited `-NoWindow`), on 1.6 it opens a minimized window. Every `--pid` run forces `Application.runInBackground` on (`RunInBackground`, overriding the "run in background" preference), so neither the parent nor a child stops updating while its window is unfocused. A child that loads RimBridgeServer would try to serve the parent's GABP port _(unverified)_. GABS tracks only the parent. The parent polls until the child exits and kills it after `timeOut` seconds (see "Test plans" for the default), reporting a failure. The child's own game log is `Player-child<N>.log` (see above).
     - *`Test.log` is shared and combined by design, not clobbered.* Parent and every child write to the same `Test.log` in the same folder, but this is safe: `TestRunner.TestRoutine` opens the plan's `DevLog.Enabler`/`Logger` **once, before the `foreach` loop that runs the plan's jobs**, and keeps it open (as the mutex owner, `FileMode.Create`) until every job has finished. Each child starts a fresh process later, so its own `Logger` construction always loses the non-blocking `ownerMutex.WaitOne(0)` race to the still-running parent and falls back to `FileMode.Append` (`Logger.cs`/`TextLogWriter.cs`) — no child ever truncates the file mid-plan. Since jobs run one at a time, the end result is every job's results appended in order into one combined `Test.log` for the whole plan, which is the desired behavior (one file/list for the whole plan's outcome) rather than a bug.
     - *Waiting on plan completion: use `"Test plan finished. Result:"`, not `"Test runner finished. Result:"`.* `TestPlanManager.OnTestRunnerEnd` writes its own distinct `Test plan finished. Result: Passed|Failed` line for the plan's overall result, precisely because a job can itself run a nested unit-test suite (`--test --exit` in its `commandLineArgs`) whose child process writes its own ordinary `Test runner finished. Result:` line into the same shared `Test.log` partway through the plan. A wait loop written for a single `--test` run (`grep -q "Test runner finished. Result:"`) would match on that first child's line instead of the plan actually finishing; for a plan, wait on `grep -q "Test plan finished. Result:"` instead, which is written once, by the parent, only after every job has completed. Like every log wait, it must first see `launch-pending` gone (gabs.md).
 

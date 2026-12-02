@@ -26,7 +26,7 @@ This repo lives alongside two sibling repositories under `RimWorld/` (i.e. at `.
 </ItemGroup>
 ```
 
-This rewrites the referenced assembly's access modifiers to public at compile time (and suppresses the runtime's `MemberAccessException`), so the member can then be used directly and with full static typing (`typeof(...)`, `nameof(...)`, normal member access) instead of through string-based reflection lookups. Existing examples: `Source/RealisticOrbitalTrade/RealisticOrbitalTrade.csproj`, `Source/RealisticOrbitalTrade.DynamicTradeInterface/RealisticOrbitalTrade.DynamicTradeInterface.csproj`.
+This rewrites the referenced assembly's access modifiers to public at compile time (and suppresses the runtime's `MemberAccessException`), so the member can then be used directly and with full static typing (`typeof(...)`, `nameof(...)`, normal member access) instead of through string-based reflection lookups. Existing examples (in the sibling RealisticOrbitalTrade repo): `../RealisticOrbitalTrade/Source/RealisticOrbitalTrade/RealisticOrbitalTrade.csproj`, `../RealisticOrbitalTrade/Source/RealisticOrbitalTrade.DynamicTradeInterface/RealisticOrbitalTrade.DynamicTradeInterface.csproj`.
 
 Reflection is still the right tool for members that don't exist at compile time at all (e.g. truly dynamic/reflection-based APIs), but not as a workaround for accessibility.
 
