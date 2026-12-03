@@ -161,11 +161,11 @@ if [[ "$RUNNING_TESTS" == true ]]; then
         FORWARDED_ARGS=(--pid "$PACKAGE_ID" "${FORWARDED_ARGS[@]}")
     fi
     # -NoWindow (headless-style launch) exists in 1.7+; 1.6 and earlier are not known to support it.
-    # FORCE_X11 makes the game use X11 instead of Wayland, where a hidden window renders no frames
-    # and so runs no OnGUI.
+    # WAYLITH_BACKEND=x11 makes the game use X11 instead of Wayland, where a hidden window renders
+    # no frames and so runs no OnGUI.
     if [[ "$HAS_LOGFILE" == false ]]; then
         FORWARDED_ARGS+=(-NoWindow)
-        EXTRA_ENV+=(--env=FORCE_X11=1)
+        EXTRA_ENV+=(--env=WAYLITH_BACKEND=x11)
     fi
     TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
     # build.sh empties the mod folder, so the config is written after it. Test.log is truncated
