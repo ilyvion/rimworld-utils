@@ -73,6 +73,12 @@ jobs:
               shell: bash
               run: mv rimworld-utils ..
 
+            # dotnet uses the newest installed SDK unless a global.json in the working directory or
+            # one of its parents says otherwise.
+            - name: Pin .NET SDK Version
+              shell: bash
+              run: cp ../rimworld-utils/global.json ..
+
             - name: Read Supported Versions
               id: supported_versions
               shell: bash
@@ -119,7 +125,7 @@ jobs:
             - name: Setup Dotnet
               uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: 10.0.x
+                  global-json-file: ../global.json
 
             # Asks MSBuild which projects the solution builds with UseLaboratory, for every
             # supported version, and where their ilyvion.Laboratory project reference points.
