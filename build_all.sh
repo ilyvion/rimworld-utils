@@ -2,7 +2,8 @@
 
 # Builds the mod for every RimWorld version in About/About.xml's <supportedVersions> by calling
 # build.sh for each, emptying the target mod folder only before the first build so the result
-# contains every version's output.
+# contains every version's output, except that only the last version built keeps its test assemblies
+# and DevTools.dll (see build.sh).
 # Add it to your .vscode/ directory next to build.sh (as a symlink to this file).
 # Pass versions as arguments to build only those instead.
 

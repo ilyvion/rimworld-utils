@@ -119,9 +119,11 @@ case "${SKIP_MOD_FOLDER_REMOVAL,,}" in
         ;;
 esac
 
-# Each mod with DevTools tests installs its own DevTools.dll, and the game loads every copy in
-# active mods, so only the copy this build installs is kept.
-find "$(dirname "$TARGET")" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \) -delete
+# The game uses the first DevTools.dll it finds in the active mods, so only the copy this build
+# installs is kept. Test assemblies break game startup when DevTools.dll is missing, so every mod's
+# are deleted with it.
+find "$(dirname "$TARGET")" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \
+    -o -name '*.Tests.dll' -o -name '*.Tests.dll.hotswap' \) -delete
 
 # copy mod files
 mkdir -p "$TARGET"
@@ -152,6 +154,11 @@ for file in "${!EXTRA_RW_VERSION_FILES_REF}"; do
         echo "Warning: Extra RW version ${RIMWORLD_VERSION} file '$file' from '${EXTRA_RW_VERSION_FILES}' does not exist, skipping."
     fi
 done
+
+# EXTRA_FILES folders such as Integrations hold every version's test assemblies, but DevTools.dll is
+# only installed for the version being built. The search is relative to the mod folder so that a
+# version number in $TARGET itself can't match.
+(cd "$TARGET" && find . -name '*.Tests.dll' -not -path "*/$RIMWORLD_VERSION/*" -delete)
 
 for file in $(find $TARGET -iname '*.dll'); do
     touch "$file.hotswap"
