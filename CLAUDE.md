@@ -70,6 +70,7 @@ Assemblies for older versions of RimWorld (1.3, 1.4, 1.5, 1.6) are in `/home/ale
 | --- | --- |
 | `lore/build.md` | Compile errors (missing `using`, wrong namespace), locating the real name of a vanilla type, background-thread restrictions (mod constructor, `MapComponent.FinalizeInit`), `About.xml` load failures |
 | `lore/harmony.md` | Writing or debugging any Harmony patch: overloads, `out`/`ref`, generics, optional-mod patches, prefix/postfix/`__result` handling, `TargetMethod`, publicizing for `nameof` |
+| `lore/injected-fields.md` | Attaching extra data to a game or other mod's class: `[InjectedField]`, its `Initializer`, or a `ConditionalWeakTable`/`WeakTable` keyed on instances |
 | `lore/defs.md` | Authoring or patching Defs: `ThingDef`, `ScenarioDef`, `NeedDef`, comps, `colorGenerator`, def-name and label restrictions, `WorldComponent.FinalizeInit` |
 | `lore/patches.md` | XML patch operations (`PatchOperationAdd`, XPath, `Patches/` file structure) |
 | `lore/things.md` | Things, buildings, blueprints/frames, zones, hediffs, filth, coolers, custom caravans and world-map movers, `ThingComp` ticking, collection ownership |
