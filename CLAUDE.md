@@ -117,6 +117,10 @@ Projects are migrating from RimTest Redux to DevTools (SmashPhil). Tell them apa
 - Run the test suite on 1.7 only, or on 1.6 if the mod doesn't support 1.7; every other supported version only has to build. The exception is upgrading a mod from 1.6 to 1.7 (the `update-to-17` and `fix-17-warnings` skills), which says which versions to test on.
 - **Never delete, truncate or move `Player.log` or `Test.log` before or after a run.** The launch replaces both. `games_start` can return while the launcher is still building and the old logs are still there, so a wait for an end marker must first see `.savedatafolder/<version>/launch-pending` gone (see gabs.md).
 
+## Hot reload (`.vscode/hot-reload.sh`)
+
+`.vscode/hot-reload.sh` (symlinked from `rimworld-utils/hot-reload.sh`, also the `hot reload 1.7` VS Code task) runs a mod under `dotnet watch`, which applies C# edits to the running game. It's for the user's interactive sessions: RimWorld 1.7 and later only, it builds into `obj/watch/<version>`, and its header documents how it works. It doesn't replace the build verification below or a test run.
+
 ## Writing tests
 
 Every code change must be accompanied by one or more tests insofar as it is possible to test the code. If the code being modified has no existing test coverage, write a passing test that captures the current behavior _before_ making any changes — this acts as a regression guard. Then make the change and add or update tests to cover the new behavior.

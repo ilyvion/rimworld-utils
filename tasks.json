@@ -72,6 +72,17 @@
                     "endsPattern": "^RimWorld is waiting for a debugger"
                 }
             }
+        },
+        {
+            // Builds, installs and starts the game under dotnet watch, which applies C# edits to the
+            // running game; its restart prompts are answered in this task's terminal
+            "label": "hot reload 1.7",
+            "type": "shell",
+            "command": ".vscode/hot-reload.sh",
+            "args": [
+                "1.7"
+            ],
+            "problemMatcher": []
         }
     ],
     "inputs": [
