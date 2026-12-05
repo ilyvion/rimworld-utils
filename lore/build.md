@@ -81,3 +81,19 @@ In `About.xml`, the `<description>` field is raw XML text, not CDATA. If you wri
 **Always escape `&` as `&amp;` in About.xml descriptions.** Other characters like `<` and `>` must also be escaped as `&lt;` and `&gt;` unless wrapped in a CDATA block. This is a silent mod-killer that gives no in-game error message.
 
 *Why it's tricky:* the `About.xml` parser runs before any defs or code, so the entire mod is invisible. The log message says "Loading defaults instead" which makes it look like a minor issue, but it means the mod is completely dead.
+
+## Reaching non-public members of a referenced assembly: `Publicize`, not reflection
+
+`Common.props` references `Krafs.Publicizer` in every project. To use a private or internal member of a referenced assembly (RimWorld, another mod being integrated with), add a `Publicize` item to that project's `.csproj` instead of using `AccessTools`/`System.Reflection`:
+
+```xml
+<ItemGroup>
+    <Publicize Include="AssemblyName:Namespace.Type.Member" />
+    <!-- nested types use +: Namespace.Outer+Inner -->
+    <Publicize Include="AssemblyName:Namespace.Outer+Inner.Field" />
+</ItemGroup>
+```
+
+The member then becomes public at compile time (the runtime's `MemberAccessException` is suppressed), usable with full static typing, `typeof` and `nameof`. Examples: `../RealisticOrbitalTrade/Source/RealisticOrbitalTrade/RealisticOrbitalTrade.csproj` and `../RealisticOrbitalTrade/Source/RealisticOrbitalTrade.DynamicTradeInterface/RealisticOrbitalTrade.DynamicTradeInterface.csproj`.
+
+Reflection remains right for members that don't exist at compile time.
