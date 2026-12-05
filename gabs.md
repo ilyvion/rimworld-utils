@@ -19,6 +19,10 @@ Deleting a log yourself only races the game or the launcher.
 
 A `launch-pending` file that stays while `games_status` shows the game stopped means the launch failed before the game was spawned, usually in the build. The next launch replaces it.
 
+## Waiting for a run in the foreground
+
+Run the end-marker waits below with the Bash tool in the foreground, with `timeout: 600000`; the wait's own `timeout 590` ends it before the tool does. The result then arrives in the same tool call. Use `run_in_background: true` only for a test plan expected to take longer than 10 minutes, and then end the turn: don't read the output file or post status messages until the completion notification arrives.
+
 ## Before launching
 
 **Confirm RimTest Redux is present and enabled in the target instance's `ModsConfig.xml`** (e.g. `.savedatafolder/<version>/Config/ModsConfig.xml`), alongside the mod under test itself. Launching with RimTest Redux missing from the active mod list means `[RimTest Redux] TESTING START`/`TESTING END` will never appear (nothing runs the tests), and has been observed to corrupt/reset `ModsConfig.xml` on that launch, losing the previously active mod list. Check the file (or ask the user) before starting the game rather than assuming the last-known mod list is still correct.
@@ -35,12 +39,12 @@ The launcher is `gabs-launch.sh`, which runs `OBJ_DIR=obj/agent .vscode/build.sh
     [RimTest Redux] TESTING END
     ```
     Leave the old `Player.log` alone; see [Never delete, truncate, move or rename `Player.log` or `Test.log`](#never-delete-truncate-move-or-rename-playerlog-or-testlog).
-3. **Wait for `TESTING END` without polling via `ScheduleWakeup`/sleep loops — they overshoot and waste time.** Since it's a one-shot terminal marker, use a backgrounded shell wait that blocks until it appears and notifies immediately (adjust the version path as needed):
+3. **Wait for `TESTING END` with one blocking shell wait, not `ScheduleWakeup` or GABS log-tool polling** (adjust the version path as needed):
     ```
-    until [ ! -e ".savedatafolder/<version>/launch-pending" ] && grep -q "TESTING END" ".savedatafolder/<version>/Player.log" 2>/dev/null; do sleep 2; done
+    timeout 590 bash -c 'until [ ! -e ".savedatafolder/<version>/launch-pending" ] && grep -q "TESTING END" ".savedatafolder/<version>/Player.log" 2>/dev/null; do sleep 2; done'
     ```
     Start this wait only once the GABP bridge from step 1 has connected, since `Player.log` is replaced as the game starts, after `launch-pending` is gone.
-    Run via the Bash tool with `run_in_background: true` — this is the "tell me when X is ready" case, so a single notification on match beats any GABS log-tool polling loop too.
+    [Run it in the foreground](#waiting-for-a-run-in-the-foreground).
 4. Read the log between the markers to determine pass/fail. A fully successful run's `SUMMARY` line looks like:
     ```
     [RimTest Redux] TESTING START
@@ -69,10 +73,11 @@ Full detail (config, output format, gotchas) is in [devtools.md](devtools.md) ("
    The result lists `appliedLaunchInputs`; if it doesn't include `runTests`, the input isn't declared in the GABS game config (check with `games_show`). The result code `started_bridge_pending` is expected, since there is no bridge to attach to. `gabs-launch.sh` builds the mod, adds `--pid <packageId>`, writes `Configs/UnitTestConfig.xml`, and launches. The game **quits by itself** at the end of the run; there is nothing to stop afterwards.
 
    A run short enough to end before `games_start` returns makes it report an error instead: `exited during start (exit code 1)`, followed by the build output. That isn't a launch failure if `launch-pending` is gone and `Test.log` is new and has its end line; read the result from there as usual. A failed test gives exit code 1, and exit code 2 means there was nothing to run (reason in `Player.log`).
-3. **Wait for the end line in `Test.log`.** DevTools writes to `.savedatafolder/<version>/Test.log`, not `Player.log`, and has no `TESTING START/END` markers; `--exit` makes its last line `Test runner finished. Result: Passed|Failed`. The previous run's `Test.log` stays in place until the launcher has finished building, so the wait must first see [`launch-pending`](#launch-pending-when-the-launch-has-got-past-the-build) gone; do not delete the log yourself (see [Never delete, truncate, move or rename `Player.log` or `Test.log`](#never-delete-truncate-move-or-rename-playerlog-or-testlog)). Use a backgrounded shell wait (`run_in_background: true`) that notifies once on match, no sleeps or timeouts:
+3. **Wait for the end line in `Test.log`.** DevTools writes to `.savedatafolder/<version>/Test.log`, not `Player.log`, and has no `TESTING START/END` markers; `--exit` makes its last line `Test runner finished. Result: Passed|Failed`. The previous run's `Test.log` stays in place until the launcher has finished building, so the wait must first see [`launch-pending`](#launch-pending-when-the-launch-has-got-past-the-build) gone; do not delete the log yourself (see [Never delete, truncate, move or rename `Player.log` or `Test.log`](#never-delete-truncate-move-or-rename-playerlog-or-testlog)). Wait with one blocking shell wait, [run in the foreground](#waiting-for-a-run-in-the-foreground):
    ```
-   until [ ! -e ".savedatafolder/<version>/launch-pending" ] && grep -qE "Test runner finished\. Result:|No tests matched the selection" ".savedatafolder/<version>/Test.log" 2>/dev/null; do sleep 2; done
+   timeout 590 bash -c 'until [ ! -e ".savedatafolder/<version>/launch-pending" ] && grep -qE "Test runner finished\. Result:|No tests matched the selection" ".savedatafolder/<version>/Test.log" 2>/dev/null; do sleep 2; done'
    ```
+   Exit code 124 means the run hasn't finished after almost 10 minutes; check `games_status` before waiting again.
    `No tests matched the selection.` is written instead of the end line when the filter matches no registered test. Check the filter's spelling, and whether the fixture is gated on a mod or DLC (`[LoadIfModsActive]` etc.) that isn't in the instance's `ModsConfig.xml`; gated fixtures run through a test plan that loads it.
 
    If the launch fails or the run crashes or aborts, the wait never ends; if it seems stuck, check `games_status` (game not running with `launch-pending` still there means the launch failed, usually in the build; game not running with neither line means the run aborted or had nothing to run for another reason, such as a filter that doesn't parse, see `Player.log`).

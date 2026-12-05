@@ -82,7 +82,7 @@ Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestS
 
 ## Running the test suite under GABS
 
-- [gabs.md](gabs.md): launching RimWorld under GABS to run the tests. For full AI-driven game sessions, use the `run` skill instead.
+- [gabs.md](gabs.md): launching RimWorld under GABS to run the tests. Read only the sections for the project's framework (`grep -n '^## ' gabs.md`; DevTools projects skip the RimTest Redux "Running the tests" and "Before launching" sections). For full AI-driven game sessions, use the `run` skill instead.
 - Run tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both. `games_start` can return before the old logs are replaced, so wait for `.savedatafolder/<version>/launch-pending` to be gone before waiting for an end marker (see gabs.md).
 
