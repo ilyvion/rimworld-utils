@@ -120,11 +120,9 @@ flatpak run --parent-pid="$steam_pid" --parent-share-pids \
     --env=SteamGameId=294100 \
     --env=DOTNET_STARTUP_HOOKS="$HOOK_DIR/WaitForDebugger.dll" \
     --env=WAIT_FOR_DEBUGGER_TIMEOUT="${WAIT_FOR_DEBUGGER_TIMEOUT:-60}" \
-    --command="$STEAM_COMMON/SteamLinuxRuntime_soldier/_v2-entry-point" \
+    --command="$STEAM_COMMON/SteamLinuxRuntime_4/_v2-entry-point" \
     com.valvesoftware.Steam \
     --verb=waitforexitandrun \
-    -- \
-    "$STEAM_COMMON/SteamLinuxRuntime/scout-on-soldier-entry-point-v2" \
     -- \
     "$RIMWORLD_EXECUTABLE" \
     -NoFileLog \

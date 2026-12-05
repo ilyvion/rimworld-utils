@@ -37,7 +37,8 @@
 # - GABS_LAUNCH_ARGS: Array of extra RimWorld command-line arguments
 # - MOD_NAME / TARGET: Where build.sh installs the mod (only needed for DevTools test runs)
 #
-# Every version runs inside the Steam Linux Runtime, as Steam itself launches them. RimWorld 1.7
+# Every version runs inside the Steam Linux Runtime Steam itself launches it in: 1.7 and later in
+# Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout) on top. RimWorld 1.7
 # and later have no -logfile option, so their output is written to Player.log instead.
 #
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
@@ -126,9 +127,14 @@ GAMES_DIR="${GAMES_DIR:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/Games}"
 if [[ "$RIMWORLD_VERSION" == 1.[0-6] ]]; then
     HAS_LOGFILE=true
     RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$GAMES_DIR/$RIMWORLD_VERSION/RimWorld/RimWorldLinux}"
+    # Steam Linux Runtime 2.0 (soldier) with the 1.0 (scout) libraries layered on top.
+    RUNTIME_ENTRY_POINT="$STEAM_COMMON/SteamLinuxRuntime_soldier/_v2-entry-point"
+    RUNTIME_LAYER=("$STEAM_COMMON/SteamLinuxRuntime/scout-on-soldier-entry-point-v2" --)
 else
     HAS_LOGFILE=false
     RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$STEAM_COMMON/RimWorld/RimWorld}"
+    RUNTIME_ENTRY_POINT="$STEAM_COMMON/SteamLinuxRuntime_4/_v2-entry-point"
+    RUNTIME_LAYER=()
 fi
 GAME_DIR="$(dirname "$RIMWORLD_EXECUTABLE")"
 
@@ -254,12 +260,11 @@ flatpak-spawn --host bash -c '
   --env=SteamAppId=294100 \
   --env=SteamGameId=294100 \
   "${EXTRA_ENV[@]}" \
-  --command="$STEAM_COMMON/SteamLinuxRuntime_soldier/_v2-entry-point" \
+  --command="$RUNTIME_ENTRY_POINT" \
   com.valvesoftware.Steam \
   --verb=waitforexitandrun \
   -- \
-  "$STEAM_COMMON/SteamLinuxRuntime/scout-on-soldier-entry-point-v2" \
-  -- \
+  "${RUNTIME_LAYER[@]}" \
   "$RIMWORLD_EXECUTABLE" \
   "${LOG_ARGS[@]}" \
   -savedatafolder="$SAVE_DIR" \
