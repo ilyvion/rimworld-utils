@@ -530,6 +530,6 @@ RimWorld UI text is sentence case: `"Set target fuel level"`, `"Copy settings"`,
 
 ## With Laboratory, pair GUI state through `GUIScope`, not hand-written Begin/End calls
 
-In a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), e.g. `using var group = GUIScope.WidgetGroup(rect);` instead of `Widgets.BeginGroup(rect)` … `Widgets.EndGroup()`. Check `GUIScope` for a matching scope before writing any Begin/End or set/restore pair.
+In a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), e.g. `using var group = GUIScope.WidgetGroup(rect);` instead of `Widgets.BeginGroup(rect)` … `Widgets.EndGroup()`. Check `GUIScope` for a matching scope before writing any Begin/End or set/restore pair. Hand-written `Widgets.BeginGroup`/`EndGroup` and `Widgets.BeginScrollView`/`EndScrollView` calls report RS0030 (`BannedSymbols.Laboratory.txt`, wired up in `Common.targets`); set/restore pairs of `Text.Font`, `Text.Anchor`, `Text.WordWrap`, `GUI.color` and `Text.CurFontStyle`'s `fontSize`/`fontStyle` aren't checked, since the analyzer can't ban only a property's setter.
 
 *Why it's tricky:* a `Widgets.BeginGroup` left open in `DoWindowContents` raises no error; every window drawn after it that frame (e.g. the debug log) is offset and clipped into the open group instead.

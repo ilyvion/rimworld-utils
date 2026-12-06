@@ -1,0 +1,4 @@
+M:Verse.Widgets.BeginGroup(UnityEngine.Rect);Use ilyvion.Laboratory.UI.GUIScope.WidgetGroup instead of pairing Widgets.BeginGroup/EndGroup by hand
+M:Verse.Widgets.EndGroup;Use ilyvion.Laboratory.UI.GUIScope.WidgetGroup instead of pairing Widgets.BeginGroup/EndGroup by hand
+M:Verse.Widgets.BeginScrollView(UnityEngine.Rect,UnityEngine.Vector2@,UnityEngine.Rect,System.Boolean);Use ilyvion.Laboratory.UI.GUIScope.ScrollView instead of pairing Widgets.BeginScrollView/EndScrollView by hand
+M:Verse.Widgets.EndScrollView;Use ilyvion.Laboratory.UI.GUIScope.ScrollView instead of pairing Widgets.BeginScrollView/EndScrollView by hand

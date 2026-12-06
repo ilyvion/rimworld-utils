@@ -8,6 +8,14 @@
     <PropertyGroup Condition="'$(UseLaboratory)'=='true'">
         <DefineConstants>$(DefineConstants);USE_LABORATORY</DefineConstants>
     </PropertyGroup>
+    <!-- Flags hand-paired GUI calls that ilyvion.Laboratory's GUIScope replaces -->
+    <ItemGroup Condition="'$(UseLaboratory)'=='true'">
+        <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>analyzers</IncludeAssets>
+        </PackageReference>
+        <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Laboratory.txt" />
+    </ItemGroup>
     <ItemGroup Condition="'$(T4Enabled)'=='true'">
         <PackageDownload Include="dotnet-t4" Version="[$(T4Version)]" />
     </ItemGroup>
