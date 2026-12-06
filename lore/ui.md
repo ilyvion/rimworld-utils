@@ -527,3 +527,9 @@ Reliable pattern: enqueue actions into a `static Queue<Action>` (lock-guarded) a
 RimWorld UI text is sentence case: `"Set target fuel level"`, `"Copy settings"`, `"Allow"`, `"Draft"` — first word (and proper nouns) capitalized, nothing else. This applies to `Command`/`Gizmo` `defaultLabel`, `FloatMenuOption` text, `Designator` labels, `ITab`/`MainTabWindow` labels, settings rows, and button captions. Def `<label>` values go one step further — they're fully lowercase (`"wooden table"`, `"steel"`) and RimWorld auto-capitalizes them at display sites via `.CapitalizeFirst()`.
 
 *Why it's tricky:* Title Case ("Set Target Fuel Level") visibly clashes with vanilla and every other mod's UI. Match vanilla's casing exactly; don't Title-Case.
+
+## With Laboratory, pair GUI state through `GUIScope`, not hand-written Begin/End calls
+
+In a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), e.g. `using var group = GUIScope.WidgetGroup(rect);` instead of `Widgets.BeginGroup(rect)` … `Widgets.EndGroup()`. Check `GUIScope` for a matching scope before writing any Begin/End or set/restore pair.
+
+*Why it's tricky:* a `Widgets.BeginGroup` left open in `DoWindowContents` raises no error; every window drawn after it that frame (e.g. the debug log) is offset and clipped into the open group instead.
