@@ -94,6 +94,8 @@ Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestS
 
 Every code change needs tests where testable. If the code has no coverage, first write a passing test capturing current behavior, then change it and add/update tests. See [tests.md](tests.md).
 
+Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original in a `finally`.
+
 ## Verifying a build succeeds
 
 - Every code change must be verified by an actual build; "should compile" is not acceptable.
