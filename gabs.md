@@ -1,4 +1,4 @@
-RimBridgeServer (the in-game GABP bridge) can be driven by an MCP client through **GABS** (`gabs` CLI/MCP server). This file covers launching the game specifically to run the mod's unit test suite (via RimTest Redux). For driving/inspecting a live game session — screenshots, mod inspection, UI investigation, debug-action testing — use the `run` skill instead; it covers the general launch/connect/attention/stop mechanics this file builds on (project registration, `gameId`/`Working Directory` setup, the GABP reconnect quirk, attention items, safely stopping).
+RimBridgeServer (the in-game GABP bridge) can be driven by an MCP client through **GABS** (`gabs` CLI/MCP server). This file covers launching the game specifically to run the mod's unit test suite (via RimTest Redux or DevTools). For driving/inspecting a live game session — screenshots, mod inspection, UI investigation, debug-action testing — use the `run` skill instead; it covers the general launch/connect/attention/stop mechanics this file builds on (project registration, `gameId`/`Working Directory` setup, the GABP reconnect quirk, attention items, safely stopping).
 
 ## Which framework?
 
