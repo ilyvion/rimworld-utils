@@ -4,6 +4,8 @@
         <!-- TODO: When nearly all projects use it, switch this to true -->
         <UseLaboratory Condition="'$(UseLaboratory)'==''">false</UseLaboratory>
         <UseTaggedUnions Condition="'$(UseTaggedUnions)'==''">false</UseTaggedUnions>
+        <!-- Compiles TestKit/ (shared DevTools test scenes and helpers) into a DevTools test project -->
+        <UseTestKit Condition="'$(UseTestKit)'==''">false</UseTestKit>
         <RimWorldVersion Condition="'$(RimWorldVersion)'==''">1.7</RimWorldVersion>
     </PropertyGroup>
     <PropertyGroup>
@@ -147,6 +149,29 @@
             OutputItemType="Analyzer"
             ReferenceOutputAssembly="false"
         />
+    </ItemGroup>
+    <!--
+        TestKit is compiled from source into each test assembly rather than shipped as its own DLL:
+        the game uses the first assembly of a given name it finds in the active mods, so a shared
+        DLL from another mod could be a stale copy. DevTools only supports 1.6 and 1.7.
+    -->
+    <ItemGroup
+        Condition="'$(UseTestKit)'=='true' And ('$(RimWorldVersion)'=='1.6' Or '$(RimWorldVersion)'=='1.7')"
+    >
+        <Compile
+            Include="$(MSBuildThisFileDirectory)TestKit\*.cs"
+            Exclude="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs"
+            Link="TestKit\%(Filename)%(Extension)"
+        />
+        <Compile
+            Include="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs"
+            Link="TestKit\ScribeRoundTrip.cs"
+            Condition="'$(UseLaboratory)'=='true'"
+        />
+        <Publicize Include="Assembly-CSharp:RimWorld.AlertsReadout.activeAlerts" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Autosaver.ticksSinceSave" />
+        <Publicize Include="Assembly-CSharp:Verse.Prefs.data" />
+        <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
     </ItemGroup>
     <ItemGroup>
         <Compile Update="**/*.cs">
