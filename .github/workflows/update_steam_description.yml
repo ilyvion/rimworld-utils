@@ -1,0 +1,105 @@
+# Makes a mod's Steam Workshop description match the SteamDescription.txt of the ref the workflow runs on,
+# without building, releasing or uploading the mod.
+name: Update Steam Description Workflow
+
+on:
+    workflow_call:
+        inputs:
+            steam_session_repo:
+                type: "string"
+                description: "Private repository (owner/name) the encrypted Steam login sessions are kept in, so the update reuses them instead of authorizing a new device; written with the STEAM_SESSION_TOKEN secret"
+                default: "ilyvion/steam-session"
+                required: false
+
+jobs:
+    update_description:
+        name: Update Steam Description
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v7
+
+            - name: Check Required Files Exist
+              shell: bash
+              run: |
+                  missing=()
+                  [ -f About/PublishedFileId.txt ] || missing+=("About/PublishedFileId.txt")
+                  [ -f SteamDescription.txt ] || missing+=("SteamDescription.txt")
+                  if [ "${#missing[@]}" -gt 0 ]; then
+                    echo "::error::Missing file(s) needed to update the Steam Workshop description: ${missing[*]}"
+                    exit 1
+                  fi
+
+            - name: Check Steam Credentials Are Set
+              env:
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: |
+                  missing=()
+                  [ -z "$STEAM_USERNAME" ] && missing+=("STEAM_USERNAME")
+                  [ -z "$STEAM_PASSWORD" ] && missing+=("STEAM_PASSWORD")
+                  [ -z "$STEAM_TFASEED" ] && missing+=("STEAM_TFASEED")
+
+                  if [ "${#missing[@]}" -gt 0 ]; then
+                    echo "::error::Missing required secret(s) for updating the Steam Workshop description: ${missing[*]}"
+                    exit 1
+                  fi
+
+            - name: Checkout rimworld-utils Repository
+              uses: actions/checkout@v7
+              with:
+                  repository: "ilyvion/rimworld-utils"
+                  path: "rimworld-utils"
+                  sparse-checkout: |
+                      steam_session.sh
+                      steam_workshop_update.py
+                  sparse-checkout-cone-mode: false
+
+            - name: Set Steam Session Paths
+              shell: bash
+              run: |
+                  {
+                    echo "STEAM_SCRIPT_SESSION=$RUNNER_TEMP/steam_workshop_update_session.json"
+                    echo "STEAM_SESSION_STATE=$RUNNER_TEMP/steam_session_state"
+                  } >> "$GITHUB_ENV"
+
+            - name: Restore Steam Login Sessions
+              id: steam_session
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.STEAM_SESSION_TOKEN }}
+                  STEAM_SESSION_REPO: ${{ inputs.steam_session_repo }}
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: |
+                  if [ -z "$GH_TOKEN" ]; then
+                    echo "enabled=false" >> "$GITHUB_OUTPUT"
+                    echo "::notice title=Steam Session::No STEAM_SESSION_TOKEN secret found, so Steam login sessions aren't kept between runs and each run authorizes a new device."
+                    exit 0
+                  fi
+                  echo "enabled=true" >> "$GITHUB_OUTPUT"
+                  bash rimworld-utils/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
+
+            - name: Update Steam Workshop Description
+              shell: bash
+              env:
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: |
+                  item_id=$(tr -d '[:space:]' < About/PublishedFileId.txt)
+                  pipx run rimworld-utils/steam_workshop_update.py "$item_id" \
+                    --description-from SteamDescription.txt --session-file "$STEAM_SCRIPT_SESSION"
+
+            - name: Save Steam Login Sessions
+              if: ${{ always() && steps.steam_session.outputs.enabled == 'true' }}
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.STEAM_SESSION_TOKEN }}
+                  STEAM_SESSION_REPO: ${{ inputs.steam_session_repo }}
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: bash rimworld-utils/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next run may authorize a new device."
