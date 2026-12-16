@@ -74,7 +74,9 @@ internal static class ScribeRoundTrip
 
     /// <summary>
     /// Loads <paramref name="xml"/>, a whole document as returned by <see cref="Save"/> or written
-    /// by hand, into <paramref name="loadTarget"/>.
+    /// by hand, into <paramref name="loadTarget"/>. Like a deep-scribed object in a real save,
+    /// <paramref name="loadTarget"/> is exposed again in the ResolvingCrossRefs and PostLoadInit
+    /// passes.
     /// </summary>
     internal static void Load(string xml, IExposable loadTarget)
     {
@@ -88,6 +90,7 @@ internal static class ScribeRoundTrip
             Scribe.loader.curParent = loadTarget;
             loadTarget.ExposeData();
             Scribe.loader.crossRefs.RegisterForCrossRefResolve(loadTarget);
+            Scribe.loader.initer.RegisterForPostLoadInit(loadTarget);
             Scribe.loader.FinalizeLoading();
         }
         finally

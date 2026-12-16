@@ -401,7 +401,7 @@ public static void ReturnsNullBoundsWhenTradeableHasNoThing() { ... }
 ```
 Put the attribute on the test method that logs, not the fixture, so other tests in the fixture still fail on unexpected output. The exception is a fixture where every test triggers the same expected log (DebugAssistance's `PatchAttributeScannerTests`: each test scans the whole test assembly, which includes deliberately unresolvable patch classes); there the attribute goes on the fixture class, with a regex naming exactly those sources and a comment saying why. Do not use the global `warningsAllowed`/`errorsAllowed` config lists for this.
 
-TestKit's `ScribeRoundTrip` (`Save`, `Load`, `Run`) does a round trip in memory. A hand-built scribe round-trip harness (`CustomStreamReaderScribeLoader`) must call `Scribe.loader.crossRefs.RegisterForCrossRefResolve(loadTarget)` after `loadTarget.ExposeData()`; otherwise `FinalizeLoading` logs `Not all loadIDs which were read were consumed` for every reference field. `FinalizeLoading` itself resolves cross references and runs post-load inits.
+TestKit's `ScribeRoundTrip` (`Save`, `Load`, `Run`) does a round trip in memory. A hand-built scribe round-trip harness (`CustomStreamReaderScribeLoader`) must call `Scribe.loader.crossRefs.RegisterForCrossRefResolve(loadTarget)` after `loadTarget.ExposeData()`; otherwise `FinalizeLoading` logs `Not all loadIDs which were read were consumed` for every reference field. It must also call `Scribe.loader.initer.RegisterForPostLoadInit(loadTarget)`, since `FinalizeLoading` runs the `PostLoadInit` pass only for registered objects; TestKit's `Load` registers its target for both.
 
 ## Project setup used by RealisticOrbitalTrade
 
