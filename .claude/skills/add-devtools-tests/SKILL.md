@@ -55,7 +55,7 @@ Do the same for any integration project that gets a test project.
 
 ## 4. Build: 0 errors, every supported version
 
-- Build with `OBJ_DIR=obj/agent .vscode/build.sh <version>` for every version in `<supportedVersions>`, using clean builds: run `rm -rf Source/*/obj/agent/<version>` first.
+- Build every version in `<supportedVersions>` with `OBJ_DIR=obj/agent .vscode/build_all.sh`.
 - On the DevTools versions, `DevTools.dll` and `<Mod>.Tests.dll` must land in `<version>/Assemblies`.
 - **The one expected warning** is `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` on the DevTools versions. It goes away once the test project has its own `Publicize` items. Leave it, and mention it to the user.
 - Any other warning must be fixed. On the other versions the `NoWarn` group must silence `CS0436`, so those builds report `0 Warning(s)`.

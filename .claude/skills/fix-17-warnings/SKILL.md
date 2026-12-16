@@ -20,7 +20,7 @@ Ask the user (AskUserQuestion) whenever something is unclear. Do not commit unle
 
 ## 0. Baseline
 
-- Do a clean build of every supported version. `.vscode/build.sh` does an incremental build, so run `rm -rf Source/*/obj/agent/<version>` before each `OBJ_DIR=obj/agent .vscode/build.sh <version>`. Pass `SKIP_MOD_FOLDER_REMOVAL=true` to every build after the first so the deployed mod keeps every version's output.
+- Build every supported version with `OBJ_DIR=obj/agent .vscode/build_all.sh --rebuild`, so every project reports its warnings.
 - Every version except 1.7 must already have 0 warnings. If one doesn't, tell the user before going on.
 - Save the 1.7 warning list, grouped by warning code. That's the work list.
 
@@ -39,7 +39,7 @@ Fix these in shared code, not behind `#if`. Don't silence them with `!`, `#pragm
     - `OfType<T>()` instead of `Where(x => x != null)`, so the compiler knows the elements aren't null
 - Code that only compiles for older versions (`#if v1_3` etc.) produces no 1.7 warnings. Leave it alone in this step.
 
-Rebuild all versions (clean) before moving on.
+Rebuild all versions (`OBJ_DIR=obj/agent .vscode/build_all.sh`) before moving on.
 
 ## 2. CA1510 and CA1512
 
@@ -65,7 +65,7 @@ The throw helpers `ArgumentNullException.ThrowIfNull` and `ArgumentOutOfRangeExc
     - throws with a custom message
 - Never shim by declaring a type named `ArgumentNullException`/`ArgumentOutOfRangeException` (e.g. a subclass) or by aliasing the name to one. That shadows the `System` type in `catch`, `is`, `typeof` and `Expect.Throws<T>`, which then stop matching exceptions thrown by vanilla or the framework.
 
-Rebuild all versions (clean) before moving on.
+Rebuild all versions (`OBJ_DIR=obj/agent .vscode/build_all.sh`) before moving on.
 
 ## 3. IDE0330
 
@@ -85,7 +85,7 @@ Rebuild all versions (clean) before moving on.
 - Also collapse existing `#if v1_7` / `#else` pairs that declare the same lock as `Lock` and `object`.
 - A lock object that is also passed to `Monitor.*` or used as an `object` stays `object`. On 1.7 a `System.Threading.Lock` used that way gets a monitor separate from the one `lock` takes.
 
-Rebuild all versions (clean) before moving on.
+Rebuild all versions (`OBJ_DIR=obj/agent .vscode/build_all.sh`) before moving on.
 
 ## 4. CA1305 on `StringBuilder.Append`
 
@@ -105,7 +105,7 @@ CA1305 on `sb.Append($"...")` suggests `StringBuilder.Append(IFormatProvider, re
 - Vanilla sets the current culture to en-US (`CultureInfoUtility.EnsureEnglish`), which formats numbers the same as the invariant culture. Where an interpolated `DateTime` or `DateTimeOffset` has no format string, pass `CultureInfo.CurrentCulture` instead, since the invariant culture formats dates differently from en-US.
 - Other CA1305 sites, such as `ToString()`, `Parse` or `string.Format`, are not part of this step. Leave them for step 6.
 
-Rebuild all versions (clean) before moving on.
+Rebuild all versions (`OBJ_DIR=obj/agent .vscode/build_all.sh`) before moving on.
 
 ## 5. CA2263 on `Enum` lookups
 
@@ -126,10 +126,11 @@ CA2263 on `Enum.GetValues(typeof(T))`, `GetNames`, `GetName`, `IsDefined` or `Pa
 - `(TEnum)Enum.Parse(typeof(TEnum), s)` becomes `Enum.Parse<TEnum>(s)`.
 - CA2263 sites on other APIs are not part of this step. Leave them for step 6.
 
-Rebuild all versions (clean) before moving on.
+Rebuild all versions (`OBJ_DIR=obj/agent .vscode/build_all.sh`) before moving on.
 
 ## 6. Stop and report
 
+- Run `OBJ_DIR=obj/agent .vscode/build_all.sh --rebuild` to get the full warning list, including projects the earlier steps didn't change.
 - At this point, every version except 1.7 has 0 warnings and 0 errors. 1.7 has 0 errors, and its only warnings are ones other than nullability, CA1510, CA1512, IDE0330, CA1305 on `StringBuilder.Append` and CA2263 on `Enum` lookups.
 - Don't fix, suppress or `NoWarn` the remaining warnings. List them for the user grouped by code, with counts and `file:line`, and wait for their instructions.
 

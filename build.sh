@@ -18,6 +18,8 @@
 # - OBJ_DIR: Folder, relative to each project, that holds intermediate output as <OBJ_DIR>/<version>
 #   (optional, default: obj/<version>, from Common.props). Agents use obj/agent, so they never share
 #   a folder with an IDE; a path under obj/ is already excluded from git and from compilation.
+# - REBUILD: If set to true, every project of the mod is recompiled, so warnings in unchanged code
+#   are reported again.
 
 set -euo pipefail
 
@@ -60,6 +62,7 @@ if [[ -f "$CONFIG_FILE" ]]; then
     VARS=$(
         (
             set +u
+            # shellcheck source=/dev/null
             source "$CONFIG_FILE" || exit 1
             for var in "${ALLOWED_VARS[@]}"; do
                 if [[ -v "$var" ]]; then
@@ -91,16 +94,28 @@ case "${SKIP_BUILD,,}" in
 esac
 
 
-mkdir -p .savedatafolder/$RIMWORLD_VERSION
+mkdir -p ".savedatafolder/$RIMWORLD_VERSION"
 
 if [[ -e ".deps" ]]; then
-    export RimWorldSteamWorkshopFolderPath="$(pwd)/.deps/refs"
+    RimWorldSteamWorkshopFolderPath="$(pwd)/.deps/refs"
+    export RimWorldSteamWorkshopFolderPath
 fi
 
 OBJ_DIR_PROPERTY=()
 if [[ -n "${OBJ_DIR:-}" ]]; then
     OBJ_DIR_PROPERTY=(--property "BaseIntermediateOutputPath=$OBJ_DIR/$RIMWORLD_VERSION/")
 fi
+
+# Deleting the intermediate assemblies makes their projects recompile. MSBuild's Rebuild target is not
+# used: its Clean step deletes shared outputs such as <version>/Assemblies/DevTools.dll while other
+# projects in the same build are compiling against them.
+REBUILD="${REBUILD:-false}"
+case "${REBUILD,,}" in
+    true|1|yes|on)
+        find . -path "*/${OBJ_DIR:-obj}/$RIMWORLD_VERSION/$CONFIGURATION/*" -name '*.dll' \
+            ! -path '*/PublicizedAssemblies/*' ! -path './.git/*' -print -delete
+        ;;
+esac
 
 # Build the project
 dotnet build --configuration "$CONFIGURATION" \
@@ -144,7 +159,7 @@ for file in "${EXTRA_FILES[@]}"; do
     fi
 done
 EXTRA_RW_VERSION_FILES="EXTRA_RW_${RIMWORLD_VERSION//./_}_FILES"
-EXTRA_RW_VERSION_FILES_REF="$EXTRA_RW_VERSION_FILES[@]"
+EXTRA_RW_VERSION_FILES_REF="${EXTRA_RW_VERSION_FILES}[@]"
 for file in "${!EXTRA_RW_VERSION_FILES_REF}"; do
     if [[ -e "$file" ]]; then
         dest="$(dirname "$TARGET/$file")"
@@ -160,6 +175,4 @@ done
 # version number in $TARGET itself can't match.
 (cd "$TARGET" && find . -name '*.Tests.dll' -not -path "*/$RIMWORLD_VERSION/*" -delete)
 
-for file in $(find $TARGET -iname '*.dll'); do
-    touch "$file.hotswap"
-done
+find "$TARGET" -iname '*.dll' -exec touch {}.hotswap \;

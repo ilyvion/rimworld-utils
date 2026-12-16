@@ -50,7 +50,7 @@ Two behaviours differ from RimTest Redux and can surface after conversion: any l
 
 ## 3. Build: 0 warnings, 0 errors, every supported version
 
-`OBJ_DIR=obj/agent .vscode/build.sh <version>` for each version in `About.xml` `<supportedVersions>`. `touch` the test `.cs` files before rebuilding so warnings reappear. Expected fixes:
+`OBJ_DIR=obj/agent .vscode/build_all.sh` (every version in `About.xml` `<supportedVersions>`). `touch` the test `.cs` files before rebuilding so warnings reappear. Expected fixes:
 - CA1852: make fixtures `sealed`.
 - CA1829/CA1826: the script turns `Has.Count(n)` into `.Count()`, so these are usually the bulk (hundreds). Replace `.Count()` with the property the warning names (`Count` or `Length`) at each reported line/column, e.g. with a small script that parses the build log; `.Where(p).Count()` flagged IDE0120 becomes `.Count(p)`.
 - CS8602/CS8604: null-forgiving, or the `if (x == null) return;` guard described in step 2 when it follows a non-throwing null `Expect`. Some appear only in the 1.7 build, since net10.0's BCL has nullable annotations that net48's lacks (e.g. `Enumerable.Count(source)`).

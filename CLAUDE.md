@@ -104,8 +104,8 @@ Tests must never depend on the current value of any mod setting (this mod's or a
 - Every code change must be verified by an actual build; "should compile" is not acceptable.
 - Success means 0 warnings and 0 errors. Fix warnings your change introduced and rebuild until clean.
 - Build with `OBJ_DIR=obj/agent .vscode/build.sh <version>` (direct `dotnet build`: `--property BaseIntermediateOutputPath=obj/agent/<version>/`). The user's IDE uses `obj/<version>`; sharing it causes `CS0009: ... Image is too small` and missing-type errors. Never delete or clean `obj/<version>`. `gabs-launch.sh` sets `OBJ_DIR` itself.
-- The final verification build must be clean: `rm -rf Source/*/obj/agent/<version>` first, since incremental builds hide warnings.
-- Build every version in `About/About.xml` `<supportedVersions>`, not just the latest.
+- Verify with `OBJ_DIR=obj/agent .vscode/build_all.sh`: it builds every version in `About/About.xml` `<supportedVersions>`, lists each version's distinct warnings and errors, and ends with a per-version summary. Pass versions as arguments to build only those.
+- Builds are incremental. A project recompiles, and reports all its warnings, when any of its source files changed; a project with nothing new to compile reports none. To list warnings in code you haven't changed, pass `--rebuild` (`REBUILD=true` for `build.sh`), which recompiles everything. Don't delete `obj/agent` unless the build output looks stale.
 
 ## Formatting code
 
