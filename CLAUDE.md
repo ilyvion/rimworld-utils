@@ -92,7 +92,10 @@ Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestS
 
 ## Writing tests
 
-Every code change needs tests where testable. If the code has no coverage, first write a passing test capturing current behavior, then change it and add/update tests. See [tests.md](tests.md).
+Every code change needs tests where testable. See [tests.md](tests.md).
+
+- **Bug fix:** write the test reproducing the bug first and run it, filtered, before touching the code under test: it must fail on its assertion, not on a compile error. Then fix the bug and rerun it to see it pass. Don't revert a fix to check that a test catches it.
+- **Changing working behavior that has no coverage:** first write a passing test capturing current behavior, then change it and update the test.
 
 Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`. Shared DevTools scene and cleanup code lives in `TestKit/` (see [devtools.md](devtools.md)'s scene harness section); extend it rather than writing another copy in a mod.
 
