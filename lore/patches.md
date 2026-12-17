@@ -10,6 +10,10 @@ For "patch every storyteller" / "every animal" use `<xpath>/Defs/StorytellerDef/
 
 *Why it's tricky:* it feels natural to "point at where the new li goes" but XPath Add wants the parent and the new node as the value.
 
+## Match mods by package ID, not by name
+
+To make a patch conditional on a mod or DLC, use `ilyvion.Laboratory.PatchOperationFindModById` with the package ID (`<li>ludeon.rimworld.odyssey</li>`) in projects with `<UseLaboratory>true</UseLaboratory>`, rather than vanilla `PatchOperationFindMod`, which matches the mod's display name. It takes the same `mods`/`match`/`nomatch` fields.
+
 ## A Patches/ file's root element must be &lt;Patch&gt; (singular), not &lt;Patches&gt;
 
 Every XML file under a mod's `Patches/` folder must have `<Patch>` as its single root element (wrapping `<Operation>` entries). Using the plural `<Patches>` makes RimWorld reject the **entire file** at load with:

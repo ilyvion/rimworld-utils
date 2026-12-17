@@ -44,7 +44,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | `lore/harmony.md` | Any Harmony patch: overloads, `out`/`ref`, generics, optional mods, `__result`, `TargetMethod` |
 | `lore/injected-fields.md` | Extra data on another class: `[InjectedField]`, `ConditionalWeakTable`/`WeakTable` |
 | `lore/defs.md` | Authoring/patching Defs, comps, `colorGenerator`, def names/labels, `WorldComponent.FinalizeInit` |
-| `lore/patches.md` | XML patch operations, XPath |
+| `lore/patches.md` | XML patch operations, XPath, patches conditional on a mod |
 | `lore/things.md` | Things, buildings, blueprints, zones, hediffs, filth, coolers, caravans/world movers, `ThingComp` ticking |
 | `lore/pawns.md` | Pawn names/traits, spawning, `WorldPawns`, finding pawns, mutant/downed |
 | `lore/factions.md` | Faction generation, `FactionDef` |
