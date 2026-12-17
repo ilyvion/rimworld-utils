@@ -1,0 +1,67 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+namespace LanguageDataGenerator;
+
+/// <summary>
+/// Generates a <c>LanguageData</c> class from the Keyed language files passed as
+/// <c>AdditionalFiles</c> with <c>LanguageData="true"</c> metadata.
+/// </summary>
+[Generator(LanguageNames.CSharp)]
+public sealed class LanguageDataSourceGenerator : IIncrementalGenerator
+{
+    public const string FileMetadata = "build_metadata.AdditionalFiles.LanguageData";
+    public const string StripPrefixesProperty = "build_property.LanguageDataStripPrefixes";
+    public const string RootNamespaceProperty = "build_property.RootNamespace";
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var files = context
+            .AdditionalTextsProvider.Combine(context.AnalyzerConfigOptionsProvider)
+            .Where(static pair =>
+                pair.Right.GetOptions(pair.Left).TryGetValue(FileMetadata, out var value)
+                && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)
+            )
+            .Select(static (pair, ct) => (pair.Left.Path, Text: pair.Left.GetText(ct)?.ToString()))
+            .Collect();
+
+        var options = context.AnalyzerConfigOptionsProvider.Select(
+            static (provider, _) =>
+            {
+                provider.GlobalOptions.TryGetValue(StripPrefixesProperty, out var prefixes);
+                provider.GlobalOptions.TryGetValue(RootNamespaceProperty, out var rootNamespace);
+                return (Prefixes: prefixes ?? "", Namespace: rootNamespace ?? "");
+            }
+        );
+
+        context.RegisterSourceOutput(
+            files.Combine(options),
+            static (spc, input) =>
+            {
+                var diagnostics = new List<Diagnostic>();
+                var parsed = input
+                    .Left.OrderBy(f => f.Path, StringComparer.Ordinal)
+                    .Select(f => LanguageFileParser.Parse(f.Path, f.Text ?? "", diagnostics))
+                    .ToList();
+                var source = LanguageDataEmitter.Emit(
+                    parsed,
+                    LanguageFileParser.SplitPrefixes(input.Right.Prefixes),
+                    input.Right.Namespace,
+                    diagnostics
+                );
+                foreach (var diagnostic in diagnostics)
+                {
+                    spc.ReportDiagnostic(diagnostic);
+                }
+                if (source != null)
+                {
+                    spc.AddSource(
+                        $"{LanguageDataEmitter.ClassName}.g.cs",
+                        SourceText.From(source, Encoding.UTF8)
+                    );
+                }
+            }
+        );
+    }
+}

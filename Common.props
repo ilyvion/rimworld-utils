@@ -4,6 +4,8 @@
         <!-- TODO: When nearly all projects use it, switch this to true -->
         <UseLaboratory Condition="'$(UseLaboratory)'==''">false</UseLaboratory>
         <UseTaggedUnions Condition="'$(UseTaggedUnions)'==''">false</UseTaggedUnions>
+        <!-- Generates a LanguageData class from the Keyed language files (LanguageDataGenerator/GUIDE.md) -->
+        <UseLanguageData Condition="'$(UseLanguageData)'==''">false</UseLanguageData>
         <!-- Compiles TestKit/ (shared DevTools test scenes and helpers) into a DevTools test project -->
         <UseTestKit Condition="'$(UseTestKit)'==''">false</UseTestKit>
         <RimWorldVersion Condition="'$(RimWorldVersion)'==''">1.7</RimWorldVersion>
@@ -149,6 +151,21 @@
             OutputItemType="Analyzer"
             ReferenceOutputAssembly="false"
         />
+    </ItemGroup>
+    <PropertyGroup>
+        <!-- Folder whose *.xml files (recursively) UseLanguageData reads; a project adds more with <LanguageDataFile Include="..." /> -->
+        <LanguageDataDir Condition="'$(LanguageDataDir)'==''">$(MSBuildProjectDirectory)\..\..\Common\Languages\English\Keyed\</LanguageDataDir>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(UseLanguageData)'=='true'">
+        <ProjectReference
+            Include="$(MSBuildThisFileDirectory)LanguageDataGenerator\LanguageDataGenerator.csproj"
+            OutputItemType="Analyzer"
+            ReferenceOutputAssembly="false"
+        />
+        <CompilerVisibleProperty Include="RootNamespace" />
+        <CompilerVisibleProperty Include="LanguageDataStripPrefixes" />
+        <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LanguageData" />
+        <LanguageDataFile Include="$(LanguageDataDir)**\*.xml" />
     </ItemGroup>
     <!--
         TestKit is compiled from source into each test assembly rather than shipped as its own DLL:

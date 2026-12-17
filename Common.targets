@@ -16,6 +16,10 @@
         </PackageReference>
         <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Laboratory.txt" />
     </ItemGroup>
+    <!-- After the project file, so LanguageDataFile items it adds are included -->
+    <ItemGroup Condition="'$(UseLanguageData)'=='true'">
+        <AdditionalFiles Include="@(LanguageDataFile)" LanguageData="true" />
+    </ItemGroup>
     <ItemGroup Condition="'$(T4Enabled)'=='true'">
         <PackageDownload Include="dotnet-t4" Version="[$(T4Version)]" />
     </ItemGroup>

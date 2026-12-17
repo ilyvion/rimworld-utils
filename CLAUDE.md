@@ -73,6 +73,14 @@ Verify entries marked `> **Unverified:**` with the decompiler MCP or vanilla def
 
 When a project has multiple languages, add every new text to all of them, not just English.
 
+### Keyed translations in code (`UseLanguageData`)
+
+A project with `<UseLanguageData>true</UseLanguageData>` gets a generated internal `LanguageData` class for its Keyed translations; read [LanguageDataGenerator/GUIDE.md](LanguageDataGenerator/GUIDE.md) before working with it. In such a project:
+
+- Translate a key through it (`LanguageData.Common.GoToJob(jobName)`, `LanguageData.Common.Manage.Self`), never with `"Key".Translate(...)`. Pass a raw key where an API takes one as `LanguageData.Keys.…`. Only keys built at runtime (`$"Prefix.{value}"`) stay strings.
+- A new key with placeholders gets a `<!-- params: {0}: name -->` comment in the English file naming each parameter.
+- Moving a project without it onto it: use the `convert-langdata` skill.
+
 ## Which test framework a project uses
 
 Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestSuite]`) means **RimTest Redux**; `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`) means **DevTools**. Test instructions have a branch for each.
