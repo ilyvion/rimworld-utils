@@ -36,14 +36,26 @@ The projects must build first. Pass every project from step 1 in one call:
 python3 ../rimworld-utils/.claude/skills/convert-langdata/convert_langdata.py Source/A Source/B
 ```
 
-It builds each project once (a minute or so each; intermediate output goes to `obj/agent/langdata/`) and prints one summary line per project, plus a `mismatch` line for each `Translate` call whose argument count doesn't match the key's placeholders. What it changes:
+It builds each project once (a minute or so each; intermediate output goes to `obj/agent/langdata/`) and prints one summary line per project, plus a `mismatch` line for each `Translate` call whose argument count doesn't match the key's placeholders, a `grouped key` line for each literal of a key a key group covers, and a `dynamic key` line for each key built at runtime. What it changes:
 
 - `"Key".Translate(args)` with the right number of arguments becomes `LanguageData.Path(args)` (or `LanguageData.Path` without placeholders).
 - Every other literal that equals a key, a mismatched `Translate` call included, becomes `LanguageData.Keys.Path`. A mismatch therefore keeps its runtime behavior and gets the compile-time key check.
-- Keys built at runtime (`$"Prefix.{value}"`), vanilla keys and other mods' keys stay as they are. Comments and interpolated, verbatim and raw strings are left alone.
+- Key literals in the arguments of a converted call and in the holes of interpolated strings (`$"{"Key".Translate()} {x}"`) are converted too. A `$` or `@` string without holes or escapes counts as a plain literal.
+- An interpolated string that spells out a key group's pattern, translated with the group's placeholder count, becomes the group's method: `$"Prefix.Mode.{mode}".Translate()` becomes `LanguageData.Mode(mode)`.
+- Other keys built at runtime stay as they are and are listed as `dynamic key` lines, each with the keys it can produce: an interpolated string whose text matches keys (`$"Prefix.{value}"`), or a literal that is the start of keys (`"Prefix." + value`). Vanilla keys, other mods' keys, comments and raw strings are left alone.
 - In a file whose namespace is outside the project's root namespace, the class is written `global::Root.LanguageData`.
 
 `--dry-run` reports without writing. Run the script again after fixing something it reported only if source files changed; it only touches literals that are still keys.
+
+### Dynamic keys
+
+The listed keys are a guess from the string's text (a hole matching one dot-separated part of a key, or any text if that matches nothing), so read the call site before relying on them. A dynamic key that lists fewer keys than its hole has values, or one that lists none of the keys its text plainly means, can point to a key missing from the Keyed files; check it in the Keyed files.
+
+- **Hole is an enum value**: declare a key group for the family with a `group:` comment in its Keyed file (GUIDE.md's "Key groups"), one per pattern (`Prefix.{mode: ModeEnum}` and `Prefix.{mode: ModeEnum}.Tip` are two groups). Write nested enums as `Outer.Inner`; list members that have no key on purpose after `except`. Then build: fix every LD0008 (missing key: report it, see step 5), LD0009 and LD0010 (`as Path.Of` when the group's name is already a key), and every call site that used one of the group's keys as a member (`LanguageData.Prefix.Mode.First` becomes `LanguageData.Prefix.Mode(ModeEnum.First)`). Run the script again: it rewrites each `$"Prefix.{value}".Translate(args)` that spells out a group's pattern into the group's method, and prints a key group call count. A group the project can't see the enum of is left out silently, so check the summary line's key group count against the comments you added.
+- **Hole chooses between a fixed few keys at the call site**: rewrite it by hand. A `bool` (`$"Prefix.Male{(plural ? ".Plural" : "")}"`) becomes a `switch` or `?:` over `LanguageData.Prefix.Male.Self` and `LanguageData.Prefix.Male.Plural`; a constant (`$"Prefix.{Gender.Female}"`) becomes `LanguageData.Prefix.Female`.
+- **Anything else** (a string such as a def name): leave it as it is.
+
+A `grouped key` line is a `"Key".Translate()` literal whose key a group covers; rewrite it to the group's method with the enum member.
 
 ## 4. Build, format, test
 
@@ -55,5 +67,6 @@ It builds each project once (a minute or so each; intermediate output goes to `o
 
 - Give the script's summary lines and `git diff --shortstat`.
 - List every mismatch with its file, line and key. Each is either extra arguments the text ignores (harmless, but maybe a text that lost a placeholder) or fewer arguments than the text uses (a likely bug, which shows a raw `{n}` in game). Don't change them yourself; the user decides.
+- List the key groups you declared, the dynamic keys you rewrote by hand, and the ones left as they are. For each missing key (an LD0008, or a dynamic key that may point to one), give the file, line, the key it builds and the keys that exist; don't add the key or an `except` yourself, the user decides.
 - Don't add `params:` comments to name parameters unless the user asks; call sites pass arguments by position, so the default names don't affect them.
 - There's no CHANGELOG entry: players see no difference. Don't commit unless asked.

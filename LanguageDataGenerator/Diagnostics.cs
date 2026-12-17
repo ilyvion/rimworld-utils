@@ -59,4 +59,40 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    public static readonly DiagnosticDescriptor MalformedGroupComment = new(
+        id: "LD0007",
+        title: "Malformed group comment",
+        messageFormat: "Group comment '{0}' is ignored: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor MissingGroupKey = new(
+        id: "LD0008",
+        title: "Key group has no key for an enum member",
+        messageFormat: "Key group '{0}' has no key '{1}' for {2}; add the key, or list the member after 'except' if it has none on purpose",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor GroupPlaceholderMismatch = new(
+        id: "LD0009",
+        title: "Key group's keys have different placeholders",
+        messageFormat: "Key group '{0}' is ignored: '{1}' and '{2}' have different placeholders",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor GroupNameTaken = new(
+        id: "LD0010",
+        title: "Key group's name is taken",
+        messageFormat: "Key group '{0}' is ignored: its name '{1}' is already a key or another group; give it another name with 'as'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }

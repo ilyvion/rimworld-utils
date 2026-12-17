@@ -35,19 +35,51 @@ public sealed class LanguageDataSourceGenerator : IIncrementalGenerator
             }
         );
 
-        context.RegisterSourceOutput(
-            files.Combine(options),
-            static (spc, input) =>
+        var parsed = files.Select(
+            static (files, _) =>
             {
                 var diagnostics = new List<Diagnostic>();
-                var parsed = input
-                    .Left.OrderBy(f => f.Path, StringComparer.Ordinal)
+                var parsed = files
+                    .OrderBy(f => f.Path, StringComparer.Ordinal)
                     .Select(f => LanguageFileParser.Parse(f.Path, f.Text ?? "", diagnostics))
                     .ToList();
+                return (Files: parsed, Diagnostics: diagnostics);
+            }
+        );
+
+        // Only the enums the group comments name come from the compilation, so a code edit reruns
+        // the emitter only when one of them changes.
+        var enumNames = parsed.Select(
+            static (parsed, _) =>
+                new EquatableArray<string>(
+                    parsed
+                        .Files.SelectMany(f => f.Groups)
+                        .SelectMany(g => g.Holes)
+                        .Select(h => h.TypeName)
+                        .Distinct(StringComparer.Ordinal)
+                        .OrderBy(n => n, StringComparer.Ordinal)
+                        .ToArray()
+                )
+        );
+        var enums = enumNames
+            .Combine(options)
+            .Combine(context.CompilationProvider)
+            .Select(
+                static (input, _) =>
+                    EnumResolver.Resolve(input.Left.Left, input.Left.Right.Namespace, input.Right)
+            );
+
+        context.RegisterSourceOutput(
+            parsed.Combine(options).Combine(enums),
+            static (spc, input) =>
+            {
+                var ((parsed, options), enums) = input;
+                var diagnostics = new List<Diagnostic>(parsed.Diagnostics);
                 var source = LanguageDataEmitter.Emit(
-                    parsed,
-                    LanguageFileParser.SplitPrefixes(input.Right.Prefixes),
-                    input.Right.Namespace,
+                    parsed.Files,
+                    LanguageFileParser.SplitPrefixes(options.Prefixes),
+                    options.Namespace,
+                    enums.Items,
                     diagnostics
                 );
                 foreach (var diagnostic in diagnostics)

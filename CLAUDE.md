@@ -77,7 +77,7 @@ When a project has multiple languages, add every new text to all of them, not ju
 
 A project with `<UseLanguageData>true</UseLanguageData>` gets a generated internal `LanguageData` class for its Keyed translations; read [LanguageDataGenerator/GUIDE.md](LanguageDataGenerator/GUIDE.md) before working with it. In such a project:
 
-- Translate a key through it (`LanguageData.Common.GoToJob(jobName)`, `LanguageData.Common.Manage.Self`), never with `"Key".Translate(...)`. Pass a raw key where an API takes one as `LanguageData.Keys.…`. Only keys built at runtime (`$"Prefix.{value}"`) stay strings.
+- Translate a key through it (`LanguageData.Common.GoToJob(jobName)`, `LanguageData.Common.Manage.Self`), never with `"Key".Translate(...)`. Pass a raw key where an API takes one as `LanguageData.Keys.…`. Keys that differ only in an enum member's name get a key group (`<!-- group: Prefix.{mode: ModeEnum} -->`, GUIDE.md's "Key groups") and are translated through its method, not built with `$"Prefix.{mode}"`. Only keys built at runtime from other values (strings, def names) stay strings.
 - A new key with placeholders gets a `<!-- params: {0}: name -->` comment in the English file naming each parameter.
 - Moving a project without it onto it: use the `convert-langdata` skill.
 

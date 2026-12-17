@@ -49,6 +49,24 @@ Entries can also be one per line, and a key can have several `params:` comments.
 <!-- LanguageData: StripPrefix=EU.;ColonyManagerRedux. -->
 ```
 
+## Key groups
+
+Keys that differ only in an enum member's name (`Livestock.MasterMode.All`, `Livestock.MasterMode.Hunters`, …) can be declared as a key group with a `group:` comment anywhere in the file. Each `{name: EnumType}` hole names a parameter and its enum:
+
+```xml
+<!-- group: ColonyManagerRedux.Livestock.MasterMode.{mode: MasterMode except Specific} -->
+<!-- group: ColonyManagerRedux.Livestock.CullingStrategy.{strategy: ManagerJob_Livestock.LivestockCullingStrategy}.Tip -->
+<!-- group: ColonyManagerRedux.Trading.{direction: TradeDirection} as Trading.Direction -->
+<!-- group: MyMod.Pick.{first: FirstEnum}.Or.{second: SecondEnum} -->
+```
+
+The group becomes one method that takes the enums, then the keys' placeholder parameters, and picks the key with a `switch`: `LanguageData.Livestock.MasterMode(mode)`, `LanguageData.Pick(first, second)` (one key for each combination of members). Its keys get no members of their own; their `Keys` consts stay. Code that wants one key passes the member: `LanguageData.Livestock.MasterMode(MasterMode.All)`.
+
+- **Enum type**: resolved like a C# name written in the project's root namespace (that namespace, then each enclosing one, then the global one); a nested type is written `Outer.Inner`. A project that can't see the enum (it's in another assembly, or internal there) leaves the group out and keeps its keys as members, so a misspelled type shows up as a missing method where code calls it.
+- **Missing keys**: every member needs a key (LD0008); list the ones that have none on purpose after `except`. A value with no key (an `except` member, or a flags combination that isn't a member) translates the key the pattern spells out, as `$"…{mode}"` would. Members with the same value share one key.
+- **Method name**: the pattern with its prefix stripped, each hole taken out of its segment, and the segments between the first and last hole left out: `Livestock.CullingStrategy.{s}.Tip` gives `Livestock.CullingStrategy.Tip`, `Trading.Add{d}.Tip` gives `Trading.Add.Tip`, `Foo.{x}.Or.{y}.And.{z}` gives `Foo`. A name that also has child members is `Self` in its class (`Livestock.CullingStrategy.Self(s)` next to `.Tip(s)`). A name that is already a key or another group is reported (LD0010); `as Path` names the method instead, e.g. `as Forestry.JobType.Of` next to the `Forestry.JobType` key.
+- **Placeholders**: every key of the group must have the same placeholders, with the same names (LD0009).
+
 ## Diagnostics
 
 | Id | Meaning |
@@ -59,6 +77,10 @@ Entries can also be one per line, and a key can have several `params:` comments.
 | LD0004 | A `params:` comment names a placeholder the text doesn't have |
 | LD0005 | A `LanguageData:` directive is unknown or comes after the first key |
 | LD0006 | A `params:` comment gives one name to two placeholders |
+| LD0007 | A `group:` comment can't be read; the group is ignored |
+| LD0008 | A key group has no key for an enum member not listed after `except` |
+| LD0009 | A key group's keys have different placeholders; the group is ignored |
+| LD0010 | A key group's name is already a key or another group; the group is ignored |
 
 ## Tests
 
