@@ -84,7 +84,7 @@ Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestS
 
 - [gabs.md](gabs.md): launching RimWorld under GABS to run the tests. Read only the sections for the project's framework (`grep -n '^## ' gabs.md`; DevTools projects skip the RimTest Redux "Running the tests" and "Before launching" sections). For full AI-driven game sessions, use the `run` skill instead.
 - Run tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
-- **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both. `games_start` can return before the old logs are replaced, so wait for `.savedatafolder/<version>/launch-pending` to be gone before waiting for an end marker (see gabs.md).
+- **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both. `games_start` can return before the old logs are replaced, so wait with `.vscode/wait_for_test_runner.sh` (see gabs.md), which ignores the old logs and also ends when the launch fails or the game exits.
 
 ## Hot reload
 
@@ -104,7 +104,7 @@ Tests must never depend on the current value of any mod setting (this mod's or a
 - Every code change must be verified by an actual build; "should compile" is not acceptable.
 - Success means 0 warnings and 0 errors. Fix warnings your change introduced and rebuild until clean.
 - While iterating, build only the version you test on, with `OBJ_DIR=obj/agent .vscode/build.sh <version>` (direct `dotnet build`: `--property BaseIntermediateOutputPath=obj/agent/<version>/`). The user's IDE uses `obj/<version>`; sharing it causes `CS0009: ... Image is too small` and missing-type errors. Never delete or clean `obj/<version>`.
-- Don't build before a GABS launch: `gabs-launch.sh` builds the launched version itself (with `OBJ_DIR` set), and a failed build is reported in `games_start`'s result.
+- Don't build before a GABS launch: `gabs-launch.sh` builds the launched version itself (with `OBJ_DIR` set), and a failed build makes `.vscode/wait_for_test_runner.sh` exit with code 3 and print the build's errors.
 - Run `OBJ_DIR=obj/agent .vscode/build_all.sh` once, when the change is otherwise done, to verify every version in `About/About.xml` `<supportedVersions>`: it lists each version's distinct warnings and errors and ends with a per-version summary. Run it again only if fixing what it reports changes code. Pass versions as arguments to build only those.
 - Builds are incremental. A project recompiles, and reports all its warnings, when any of its source files changed; a project with nothing new to compile reports none. To list warnings in code you haven't changed, pass `--rebuild` (`REBUILD=true` for `build.sh`), which recompiles everything. Don't delete `obj/agent` unless the build output looks stale.
 

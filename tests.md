@@ -2,7 +2,7 @@
 
 Tests for a mod live in a sibling `<ModName>.Tests` project (e.g. `Source/ColonyManagerRedux.Tests`) and run in-process, in-game, via the sibling **RimTest Redux** mod (`../RimTest`, project `RimTestRedux.csproj`). This project is dev-only:
 
-To actually execute the suite, see [gabs.md](gabs.md)'s test-verification procedure (build, launch under GABS, watch `Player.log` for RimTest Redux's `TESTING START`/`TESTING END` markers) — this file only covers writing tests.
+To actually execute the suite, see [gabs.md](gabs.md)'s test-verification procedure (launch under GABS, wait with `.vscode/wait_for_test_runner.sh`) — this file only covers writing tests.
 
 - It should be listed in the mod's `.sln` so it always builds locally (default `Debug` config), but the `.sln`'s `ProjectConfigurationPlatforms` section shoul deliberately omit a `Release|Any CPU.Build.0` line for its GUID, so a `Release` build (what CI/release always uses) skips it entirely and its output never ships. Don't "fix" this by adding the missing line.
 - **Only after adding or moving projects/references**, verify the split still holds: delete the built `<ModName>.Tests.dll`, build `Release` and confirm it stays absent, then rebuild `Debug` to restore normal dev state.

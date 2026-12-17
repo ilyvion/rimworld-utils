@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Waits for a test run started with GABS `games_start` (through gabs-launch.sh) to end, then prints
+# its result. Run it from anywhere once games_start has returned; it finds the project from its own
+# path, so it must be called through the project's .vscode/wait_for_test_runner.sh symlink.
+#
+# Usage: .vscode/wait_for_test_runner.sh [--plan] [--timeout SECONDS] [VERSION]
+#
+#   VERSION    The RimWorld version launched; default RIMWORLD_VERSION from .vscode/build_config.sh,
+#              else 1.7 (the same default gabs-launch.sh uses).
+#   --plan     Wait for a DevTools test plan (the `testPlan` launch input) instead of a test run.
+#   --timeout  Give up after SECONDS (default 590, under the Bash tool's 600-second foreground limit).
+#
+# The framework (DevTools or RimTest Redux) is detected from the test project's references.
+#
+# Exit codes:
+#   0    the tests ran and passed
+#   1    the tests ran and at least one failed
+#   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse), or
+#        the filter matched no test; see Player.log
+#   3    the launch failed before the game started, usually in the build; launch-build.log's errors
+#        are printed
+#   4    usage error
+#   124  timed out; the run may still be going
+
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+PLAN=false
+TIMEOUT=590
+VERSION=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --plan) PLAN=true; shift ;;
+        --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
+        -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "Unknown option: $1" >&2; exit 4 ;;
+        *) VERSION="$1"; shift ;;
+    esac
+done
+
+if [[ -z "$VERSION" ]]; then
+    VERSION="$(
+        set +eu
+        [[ -f "$PROJECT_DIR/.vscode/build_config.sh" ]] && source "$PROJECT_DIR/.vscode/build_config.sh" >/dev/null 2>&1
+        echo "${RIMWORLD_VERSION:-}"
+    )"
+    VERSION="${VERSION:-1.7}"
+fi
+
+FRAMEWORK=""
+for csproj in "$PROJECT_DIR"/Source/*.Tests/*.csproj; do
+    [[ -f "$csproj" ]] || continue
+    if grep -q 'DevTools.csproj' "$csproj"; then
+        FRAMEWORK=DevTools
+    elif grep -q 'RimTestRedux.csproj' "$csproj"; then
+        FRAMEWORK=RimTest
+    fi
+    [[ -n "$FRAMEWORK" ]] && break
+done
+if [[ -z "$FRAMEWORK" ]]; then
+    echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
+    exit 4
+fi
+if [[ "$PLAN" == true && "$FRAMEWORK" != DevTools ]]; then
+    echo "--plan needs a DevTools test project" >&2
+    exit 4
+fi
+
+DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
+PENDING="$DIR/launch-pending"
+FAILED="$DIR/launch-failed"
+EXITED="$DIR/game-exited"
+BUILD_LOG="$DIR/launch-build.log"
+
+if [[ "$FRAMEWORK" == DevTools ]]; then
+    LOG="$DIR/Test.log"
+    if [[ "$PLAN" == true ]]; then
+        END_PATTERN='Test plan finished\. Result:'
+    else
+        END_PATTERN='Test runner finished\. Result:|No tests matched the selection'
+    fi
+else
+    LOG="$DIR/Player.log"
+    END_PATTERN='\[RimTest Redux\] TESTING END'
+fi
+
+# The previous run's log is still in place while the launcher builds, and Player.log is only
+# replaced once the game starts, so a log counts only once it is newer than this launch's build log.
+log_is_current() {
+    [[ -f "$LOG" ]] && { [[ ! -e "$BUILD_LOG" ]] || [[ "$LOG" -nt "$BUILD_LOG" ]]; }
+}
+
+finished() {
+    [[ -e "$FAILED" ]] && return 0
+    [[ -e "$EXITED" ]] && return 0
+    [[ ! -e "$PENDING" ]] && log_is_current && grep -qE "$END_PATTERN" "$LOG" 2>/dev/null
+}
+
+echo "Waiting for the $FRAMEWORK $([[ "$PLAN" == true ]] && echo "test plan" || echo "test run") on RimWorld $VERSION ($DIR)"
+deadline=$((SECONDS + TIMEOUT))
+until finished; do
+    if ((SECONDS >= deadline)); then
+        echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
+        exit 124
+    fi
+    sleep 2
+done
+
+if [[ -e "$FAILED" ]]; then
+    echo "The launch failed before the game started (exit code $(cat "$FAILED")). Build errors from $BUILD_LOG:"
+    if [[ -f "$BUILD_LOG" ]]; then
+        errors="$(grep -E ': (error|warning) [A-Z]+[0-9]+' "$BUILD_LOG" | sort -u || true)"
+        if [[ -n "$errors" ]]; then
+            echo "$errors"
+        else
+            tail -n 40 "$BUILD_LOG"
+        fi
+    fi
+    exit 3
+fi
+
+if ! log_is_current || ! grep -qE "$END_PATTERN" "$LOG" 2>/dev/null; then
+    echo "The game exited (exit code $(cat "$EXITED" 2>/dev/null || echo unknown)) without finishing the run. Last lines of $DIR/Player.log:"
+    tail -n 40 "$DIR/Player.log" 2>/dev/null || true
+    exit 2
+fi
+
+if [[ "$FRAMEWORK" == RimTest ]]; then
+    block="$(sed -n '/\[RimTest Redux\] TESTING START/,/\[RimTest Redux\] TESTING END/p' "$LOG")"
+    echo "$block"
+    if grep -q '\[RimTest Redux\] ERRORS' <<<"$block"; then
+        exit 1
+    fi
+    exit 0
+fi
+
+if grep -q 'No tests matched the selection' "$LOG" && ! grep -qE 'Test (runner|plan) finished\. Result:' "$LOG"; then
+    echo "No tests matched the selection. Check the filter's spelling, and whether the fixture is gated on a mod or DLC that isn't in ModsConfig.xml."
+    exit 2
+fi
+
+passed="$(grep -cP '^--\t\[Passed\]' "$LOG" || true)"
+failed="$(grep -cP '^--\t\[Failed\]' "$LOG" || true)"
+if ((failed > 0)); then
+    echo "Failures in $LOG (stack frames omitted):"
+    # Each [Failed] line and its message, up to the next test or fixture line.
+    awk '
+        /^(--\t)?\[(Passed|Failed|NotRun|Canceled|Skipped|Pending)\]/ { show = ($0 ~ /\[Failed\]/) }
+        show && !/^[[:space:]]+at / { print }
+    ' "$LOG"
+fi
+echo "Passed: $passed, Failed: $failed"
+grep -E "$END_PATTERN" "$LOG" | tail -n 1
+if grep -E "$END_PATTERN" "$LOG" | tail -n 1 | grep -q 'Result: Passed'; then
+    exit 0
+fi
+exit 1

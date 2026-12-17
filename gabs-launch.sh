@@ -78,7 +78,8 @@
 # folder the game loads from is always up to date for the version being
 # launched. That build uses OBJ_DIR=obj/agent unless OBJ_DIR is already set (see build.sh).
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
-# before the game is spawned.
+# before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
+# else game-exited.
 
 set -euo pipefail
 
@@ -141,12 +142,28 @@ GAME_DIR="$(dirname "$RIMWORLD_EXECUTABLE")"
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$RIMWORLD_VERSION"
 mkdir -p "$SAVE_DIR"
 
-# Exists until the game is about to be spawned, by which point Test.log has been replaced. A failed
-# launch leaves it behind, so a wait on Test.log blocks instead of reading the previous run's log.
+# launch-pending exists until the game is about to be spawned, by which point Test.log has been
+# replaced, so a wait on Test.log can't read the previous run's log. When this script exits, it
+# leaves launch-failed if the game was never spawned (the build's output is in launch-build.log),
+# else game-exited; either holds the exit code.
 LAUNCH_PENDING="$SAVE_DIR/launch-pending"
+LAUNCH_FAILED="$SAVE_DIR/launch-failed"
+GAME_EXITED="$SAVE_DIR/game-exited"
+rm -f "$LAUNCH_FAILED" "$GAME_EXITED"
 touch "$LAUNCH_PENDING"
+on_exit() {
+    local status=$?
+    if [[ -e "$LAUNCH_PENDING" ]]; then
+        echo "$status" > "$LAUNCH_FAILED"
+        rm -f "$LAUNCH_PENDING"
+    else
+        echo "$status" > "$GAME_EXITED"
+    fi
+}
+trap on_exit EXIT
 
-OBJ_DIR="${OBJ_DIR:-obj/agent}" "$PROJECT_DIR/.vscode/build.sh" "$RIMWORLD_VERSION"
+OBJ_DIR="${OBJ_DIR:-obj/agent}" "$PROJECT_DIR/.vscode/build.sh" "$RIMWORLD_VERSION" 2>&1 \
+    | tee "$SAVE_DIR/launch-build.log"
 
 RUNNING_TESTS=false
 CONFIG_NAME=UnitTestConfig
