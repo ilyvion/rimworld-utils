@@ -29,6 +29,7 @@ Deleting a log yourself only races the game or the launcher.
 | 1 | The tests ran and at least one failed |
 | 2 | The game exited without finishing the run (crash, abort, a filter that doesn't parse), or the filter matched no test; it prints the end of `Player.log` |
 | 3 | The launch failed before the game started, usually in the build; it prints the build's errors |
+| 5 | DevTools failed to start, so the tests won't run; it prints the first load errors (often a dependency mod, such as ilyvion.Laboratory, not installed for this version; `OBJ_DIR=obj/agent .vscode/build_all.sh` in that mod installs every version). The game is still running: stop it with `games_stop` |
 | 124 | Timed out (default 590 s); check `games_status` before waiting again |
 
 Run it with the Bash tool in the foreground, with `timeout: 600000`; its own 590-second timeout ends it before the tool does, and the result arrives in the same tool call. Use `run_in_background: true` (with a larger `--timeout`) only for a test plan expected to take longer than 10 minutes, and then end the turn: don't read the output file or post status messages until the completion notification arrives.

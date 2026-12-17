@@ -20,6 +20,8 @@
 #   3    the launch failed before the game started, usually in the build; launch-build.log's errors
 #        are printed
 #   4    usage error
+#   5    DevTools failed to start (its types didn't load), so no run will happen; the game is still
+#        running, so stop it with games_stop
 #   124  timed out; the run may still be going
 
 set -euo pipefail
@@ -33,7 +35,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -87,13 +89,22 @@ fi
 
 # The previous run's log is still in place while the launcher builds, and Player.log is only
 # replaced once the game starts, so a log counts only once it is newer than this launch's build log.
-log_is_current() {
-    [[ -f "$LOG" ]] && { [[ ! -e "$BUILD_LOG" ]] || [[ "$LOG" -nt "$BUILD_LOG" ]]; }
+is_current() {
+    [[ -f "$1" ]] && { [[ ! -e "$BUILD_LOG" ]] || [[ "$1" -nt "$BUILD_LOG" ]]; }
+}
+log_is_current() { is_current "$LOG"; }
+
+# Errors after which DevTools never starts the run and the game stays open at the main menu.
+DEVTOOLS_FAILED_PATTERN="The type initializer for 'DevTools\.|Could not load type '?DevTools\."
+devtools_failed() {
+    [[ "$FRAMEWORK" == DevTools && ! -e "$PENDING" ]] && is_current "$DIR/Player.log" \
+        && grep -qE "$DEVTOOLS_FAILED_PATTERN" "$DIR/Player.log" 2>/dev/null
 }
 
 finished() {
     [[ -e "$FAILED" ]] && return 0
     [[ -e "$EXITED" ]] && return 0
+    devtools_failed && return 0
     [[ ! -e "$PENDING" ]] && log_is_current && grep -qE "$END_PATTERN" "$LOG" 2>/dev/null
 }
 
@@ -118,6 +129,14 @@ if [[ -e "$FAILED" ]]; then
         fi
     fi
     exit 3
+fi
+
+if [[ ! -e "$EXITED" ]] && devtools_failed; then
+    echo "DevTools failed to start, so the tests won't run; the game is still running: stop it with games_stop."
+    echo "First errors in $DIR/Player.log (an assembly that doesn't load, often a dependency mod not installed for this version):"
+    grep -E "$DEVTOOLS_FAILED_PATTERN|Could not resolve type|ReflectionTypeLoadException getting types" "$DIR/Player.log" \
+        | cut -c1-300 | awk '!seen[$0]++' | head -n 15
+    exit 5
 fi
 
 if ! log_is_current || ! grep -qE "$END_PATTERN" "$LOG" 2>/dev/null; then
