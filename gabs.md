@@ -64,7 +64,7 @@ The launcher is `gabs-launch.sh`, which runs `OBJ_DIR=obj/agent .vscode/build.sh
 Full detail (config, output format, gotchas) is in [devtools.md](devtools.md) ("Verified workflow"). Summary:
 
 1. **Prerequisites.** The mod under test must be enabled in the instance's `ModsConfig.xml`; DevTools is not a mod and needs no entry (`DevTools.dll` loads from the mod's own `<version>/Assemblies`). The GABS game config must declare the `runTests` (and optionally `testFilter` and `rimworldVersion`) launch inputs, and GABS must be >= 1.1.0 (see devtools.md for the snippet). DevTools supports RimWorld 1.6 and 1.7; the version launched is the `rimworldVersion` input if given, else `RIMWORLD_VERSION` from `.vscode/build_config.sh`.
-2. **Start the run.** Call the GABS MCP `games_start` tool with `launchInputs`:
+2. **Start the run.** Don't build first: the launch builds the mod. Call the GABS MCP `games_start` tool with `launchInputs`:
    ```
    games_start {"gameId": "<game-id>", "launchInputs": {"runTests": true}}
    games_start {"gameId": "<game-id>", "launchInputs": {"runTests": true, "testFilter": "class == WithCountTests"}}
