@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+
+# Runs .deps/check_refs.sh in every mod repo next to this one that has it, then prints which repos
+# have stale reference assemblies and whether they still build against fresh ones.
+#
+# Usage: check_all_refs.sh [--list]
+# - --list: only list the stale refs, without building.
+# OBJ_DIR is passed on to check_refs.sh.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+projects_dir="$(dirname "$SCRIPT_DIR")"
+
+args=()
+case "${1:-}" in
+    "") ;;
+    --list) args=(--list) ;;
+    *)
+        echo "Usage: $0 [--list]" >&2
+        exit 2
+        ;;
+esac
+
+summary=()
+failed=false
+for check in "$projects_dir"/*/.deps/check_refs.sh; do
+    [[ -x "$check" ]] || continue
+    repo="$(basename "$(dirname "$(dirname "$check")")")"
+    [[ "$repo" == "$(basename "$SCRIPT_DIR")" ]] && continue
+
+    echo
+    echo "##### $repo #####"
+    output_file="$(mktemp)"
+    status=0
+    "$check" "${args[@]}" 2>&1 | tee "$output_file" || status=$?
+
+    if [[ $status -ne 0 ]]; then
+        failed=true
+        if [[ ${#args[@]} -gt 0 ]]; then
+            summary+=("$repo: stale refs")
+        else
+            summary+=("$repo: FAILS to build against fresh refs")
+        fi
+    elif grep -qE '^(Stale|Original gone): ' "$output_file"; then
+        summary+=("$repo: stale refs, builds against fresh ones")
+    else
+        summary+=("$repo: up to date")
+    fi
+    rm -f "$output_file"
+done
+
+echo
+echo "=== Summary ==="
+printf '%s\n' "${summary[@]}"
+
+[[ "$failed" == false ]]

@@ -20,6 +20,7 @@
 #   a folder with an IDE; a path under obj/ is already excluded from git and from compilation.
 # - REBUILD: If set to true, every project of the mod is recompiled, so warnings in unchanged code
 #   are reported again.
+# - REFS_DIR: Folder other mods' reference assemblies resolve from (optional, default: .deps/refs).
 
 set -euo pipefail
 
@@ -96,7 +97,10 @@ esac
 
 mkdir -p ".savedatafolder/$RIMWORLD_VERSION"
 
-if [[ -e ".deps" ]]; then
+if [[ -n "${REFS_DIR:-}" ]]; then
+    RimWorldSteamWorkshopFolderPath="$REFS_DIR"
+    export RimWorldSteamWorkshopFolderPath
+elif [[ -e ".deps" ]]; then
     RimWorldSteamWorkshopFolderPath="$(pwd)/.deps/refs"
     export RimWorldSteamWorkshopFolderPath
 fi

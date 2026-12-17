@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# --- Check for --yes / --allow-staged flags ---
+# --- Check for --yes / --allow-staged / --skip-refs-check flags ---
 auto_yes="false"
 allow_staged="false"
+skip_refs_check="false"
 args=()
 for arg in "$@"; do
     if [[ "$arg" == "--yes" ]]; then
         auto_yes="true"
     elif [[ "$arg" == "--allow-staged" ]]; then
         allow_staged="true"
+    elif [[ "$arg" == "--skip-refs-check" ]]; then
+        skip_refs_check="true"
     else
         args+=("$arg")
     fi
@@ -41,7 +44,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version> [--yes] [--allow-staged]"
+    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--skip-refs-check]"
     if [[ "$first_release" == "true" ]]; then
         echo "No release has been tagged yet (in-project version is: $old_version)"
     else
@@ -98,6 +101,14 @@ fi
 if [[ "$repo_url" != "$origin_normalized" ]]; then
     echo "Repo URL mismatch: changelog=$repo_url, origin=$origin_normalized"
     exit 1
+fi
+
+# --- Check that the mod still builds against the current versions of the mods it references ---
+if [[ "$skip_refs_check" != "true" && -x .deps/check_refs.sh ]]; then
+    if ! .deps/check_refs.sh; then
+        echo "Aborting: the mod doesn't build against the current versions of the mods it references (pass --skip-refs-check to release anyway)."
+        exit 1
+    fi
 fi
 
 # --- Update About.xml ---

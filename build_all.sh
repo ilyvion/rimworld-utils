@@ -15,6 +15,8 @@
 # Each version's build output goes to a log file. The script prints every distinct warning and error
 # per version, then a summary, and exits non-zero if any version failed to build.
 # Versions build one at a time: each dotnet build already uses every core.
+# Unless REFS_DIR is set, a repo with .deps/check_refs.sh also gets its tracked reference assemblies
+# checked while it builds; stale ones are listed after the summary, without failing the script.
 
 set -euo pipefail
 
@@ -44,6 +46,13 @@ fi
 
 log_dir="$(mktemp -d "${TMPDIR:-/tmp}/build_all.XXXXXX")"
 echo "Build logs: $log_dir"
+
+refs_log=""
+if [[ -z "${REFS_DIR:-}" && -x .deps/check_refs.sh ]]; then
+    refs_log="$log_dir/refs.log"
+    .deps/check_refs.sh --list >"$refs_log" 2>&1 &
+    refs_pid=$!
+fi
 
 failed=()
 summary=()
@@ -80,5 +89,12 @@ done
 echo
 echo "=== Summary ==="
 printf '%s\n' "${summary[@]}"
+
+if [[ -n "$refs_log" ]] && ! wait "$refs_pid"; then
+    echo
+    echo "=== Reference assemblies (.deps/refs) ==="
+    cat "$refs_log"
+    echo "Run .deps/check_refs.sh to build against fresh refs."
+fi
 
 [[ ${#failed[@]} -eq 0 ]]
