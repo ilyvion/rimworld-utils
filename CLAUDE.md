@@ -17,6 +17,10 @@ Both live next to this repo under `RimWorld/` and are the user's own; read their
 
 Use a `Publicize` item in the `.csproj` (Krafs.Publicizer), never reflection, to reach a private/internal member of RimWorld or another mod. Syntax and examples: `lore/build.md`.
 
+## No destructive Harmony prefixes
+
+Avoid a Harmony prefix that always returns `false`, replacing a vanilla (or other mod's) method body with its own: it silently disables the original's side effects and every other mod's transpilers on that method. Returning `false` only in specific, narrow circumstances is fine. To change part of what a method does, change only the call sites that need it with a `Transpiler`, leaving the rest of the original intact. Recipe: `lore/harmony.md`, "Change specific call sites with a transpiler".
+
 ## Integrations with other mods
 
 Before working on an `Integrations/<OtherMod>/` folder, a `Source/<ModName>.<OtherMod>` project, or `.deps/`, read [integrations.md](integrations.md).

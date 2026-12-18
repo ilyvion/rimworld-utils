@@ -19,6 +19,37 @@ The canonical RimWorld pattern (since ~2020): your mod depends on Brrainz's "Har
 
 *Why not ship `0Harmony.dll` yourself:* if two mods both ship Harmony at slightly different versions (very common — every release of `Lib.Harmony` is a new version token), Mono's assembly resolver picks one and the other mod's patches die at boot with `TypeLoadException`. Brrainz's mod centralizes this so there's exactly one Harmony in the AppDomain.
 
+## Change specific call sites with a transpiler
+
+To change part of what a method does (e.g. suppress a few button draws in `Bill.DoInterface` and keep everything else), decompile the target, identify the exact calls to change, and write a `Transpiler` that finds them (`CodeInstruction.Calls(methodInfo)` or `CodeMatcher`) and redirects each to a wrapper method with the same signature. The wrapper forwards to the original call or skips it, based on state such as an ambient flag set by a normal prefix that always returns `true` or `void`.
+
+```csharp
+[HarmonyPatch(typeof(Bill), nameof(Bill.DoInterface))]
+static class Bill_DoInterface_Patch
+{
+    static bool HideButtons; // set by a non-skipping prefix
+
+    static readonly MethodInfo ButtonImage = AccessTools.Method(
+        typeof(Widgets), nameof(Widgets.ButtonImage),
+        [typeof(Rect), typeof(Texture2D), typeof(bool), typeof(string)]);
+
+    static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(ButtonImage))
+                instruction.operand = AccessTools.Method(typeof(Bill_DoInterface_Patch), nameof(ButtonImageIfShown));
+            yield return instruction;
+        }
+    }
+
+    static bool ButtonImageIfShown(Rect butRect, Texture2D tex, bool doMouseoverSound, string? tooltip) =>
+        !HideButtons && Widgets.ButtonImage(butRect, tex, doMouseoverSound, tooltip);
+}
+```
+
+Check the overload against the decompiled call site; the redirected wrapper must match its signature exactly (static, same parameter types in order, same return type).
+
 ## Tick-driven map-scoped logic = `MapComponent`, not `GameCondition` or Harmony
 
 Subclass `MapComponent`, override `MapComponentTick()`, and RimWorld auto-discovers it — no XML, no DefOf, no Harmony patch needed.
