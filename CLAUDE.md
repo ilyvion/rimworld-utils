@@ -110,6 +110,7 @@ Tests must never depend on the current value of any mod setting (this mod's or a
 ## Verifying a build succeeds
 
 - Every code change must be verified by an actual build; "should compile" is not acceptable.
+- A change that only rewords existing translation text (Keyed or DefInjected values) or edits documentation needs no build or test run. Defs, XML patches, `About.xml`, and adding, removing or renaming a translation key or changing its placeholders (`LanguageData` is generated from them) do.
 - Success means 0 warnings and 0 errors. Fix warnings your change introduced and rebuild until clean.
 - While iterating, build only the version you test on, with `OBJ_DIR=obj/agent .vscode/build.sh <version>` (direct `dotnet build`: `--property BaseIntermediateOutputPath=obj/agent/<version>/`). The user's IDE uses `obj/<version>`; sharing it causes `CS0009: ... Image is too small` and missing-type errors. Never delete or clean `obj/<version>`.
 - Don't build before a GABS launch: `gabs-launch.sh` builds the launched version itself (with `OBJ_DIR` set), and a failed build makes `.vscode/wait_for_test_runner.sh` exit with code 3 and print the build's errors.
