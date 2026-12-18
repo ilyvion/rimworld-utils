@@ -16,6 +16,19 @@
         </PackageReference>
         <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Laboratory.txt" />
     </ItemGroup>
+    <!-- ilyvion.Laboratory ships its polyfill packages (referenced before 1.6) in its own Assemblies folder, so the game has them loaded already -->
+    <Target
+        Name="ExcludeLaboratoryPolyfills"
+        AfterTargets="ResolveAssemblyReferences"
+        Condition="'$(UseLaboratory)'=='true' And '$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'"
+    >
+        <ItemGroup>
+            <ReferenceCopyLocalPaths
+                Remove="@(ReferenceCopyLocalPaths)"
+                Condition="'%(Filename)' == 'System.Buffers' Or '%(Filename)' == 'Microsoft.Bcl.HashCode'"
+            />
+        </ItemGroup>
+    </Target>
     <!-- After the project file, so LanguageDataFile items it adds are included -->
     <ItemGroup Condition="'$(UseLanguageData)'=='true'">
         <AdditionalFiles Include="@(LanguageDataFile)" LanguageData="true" />
