@@ -97,10 +97,13 @@ Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestS
 - [gabs.md](gabs.md): launching RimWorld under GABS to run the tests. Read only the sections for the project's framework (`grep -n '^## ' gabs.md`; DevTools projects skip the RimTest Redux "Running the tests" and "Before launching" sections). For full AI-driven game sessions, use the `run` skill instead.
 - Run tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both. `games_start` can return before the old logs are replaced, so wait with `.vscode/wait_for_test_runner.sh` (see gabs.md), which ignores the old logs and also ends when the launch fails or the game exits.
+- Each project's GABS-launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
 
 ## Hot reload
 
 `.vscode/hot-reload.sh` is the user's interactive `dotnet watch` tool (1.7+, builds into `obj/watch/<version>`). It doesn't replace build verification or test runs.
+
+When code changes while a GABS-launched game is running, stop the game with `games_stop` and launch it again; don't rely on the `ilyvion.hotswap` dev mod to pick up the rebuilt assembly.
 
 ## Writing tests
 
@@ -108,6 +111,7 @@ Every code change needs tests where testable. See [tests.md](tests.md).
 
 - **Bug fix:** write the test reproducing the bug first and run it, filtered, before touching the code under test: it must fail on its assertion, not on a compile error. Then fix the bug and rerun it to see it pass. Don't revert a fix to check that a test catches it.
 - **Changing working behavior that has no coverage:** first write a passing test capturing current behavior, then change it and update the test.
+- **Checking a change in a live game:** don't launch a live game session unless asked to; running the test suite under GABS is fine. When asked, write and run the change's tests first (extracting the logic to test as tests.md describes). The in-game check confirms what the tests already cover; it doesn't replace them.
 
 Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`. Shared DevTools scene and cleanup code lives in `TestKit/` (see [devtools.md](devtools.md)'s scene harness section); extend it rather than writing another copy in a mod.
 

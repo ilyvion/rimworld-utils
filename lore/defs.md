@@ -199,3 +199,9 @@ Vanilla's `Pawn_NeedsTracker.ShouldHaveNeed` checks `pawn.Ideo.EnablesNeed(def)`
 If you want multiple precepts (e.g. Required + Neutral variants) to share the same gating but behave differently, put `enablesNeeds` on BOTH and branch on `HasPrecept(...)` inside `Need.NeedInterval` or `Need.ShouldShow` for the per-precept difference (decay rate, mood threshold, etc.).
 
 *Why it's tricky:* the obvious approach is a Harmony postfix on `ShouldHaveNeed` or `AddOrRemoveNeedsAsAppropriate` to add/remove the need — and many older Ideology mods did exactly that. But the vanilla `enablesNeeds` field has existed since Ideology shipped and is strictly cleaner: no patch surface, no precept-changed-mid-game inconsistency, no risk of double-adds. If you see a `Pawn_NeedsTracker_AddOrRemoveNeedsAsAppropriate` postfix that calls `AddNeed` via reflection, that's the smell — replace it with this two-line def edit.
+
+## XML-loaded defs keep their field initializers: `RecipeDef.fixedIngredientFilter` is never null
+
+The XML loader (`DirectXmlToObject.ObjectFromXml`) creates every def with `Activator.CreateInstance`, so field initializers run and a field without an XML tag keeps its initializer's value, exactly as with `new SomeDef()` in a test. A test that sets such a field to `null` to mimic "no XML tag" builds a def the game never produces.
+
+`RecipeDef.fixedIngredientFilter` is initialized to `new ThingFilter()`. A recipe with no `<fixedIngredientFilter>` tag has an empty filter that allows nothing, never `null`; vanilla `Bill.IsFixedOrAllowedIngredient` calls `recipe.fixedIngredientFilter.Allows(thing)` without a null check. Vanilla accepts an ingredient if a slot with `IngredientCount.IsFixedIngredient` (a filter allowing exactly one def) allows it, else only if `fixedIngredientFilter` allows it. `RecipeDefGenerator` fills `fixedIngredientFilter` only for stuff-based ingredients, so a generated recipe whose ingredients are all fixed keeps the empty filter.
