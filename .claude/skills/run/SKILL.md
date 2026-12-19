@@ -41,7 +41,7 @@ Instead:
 
 ## Driving the game
 
-Use `games_tool_names` (with a `query` filter, e.g. `"mod"`, `"screenshot"`, `"debug"`) to discover relevant tools, `games_tool_detail` to inspect a specific tool's schema, then `games_call_tool` to invoke it. Large results (e.g. `rimworld/list_mods` with hundreds of installed mods) can exceed the context budget — a saved-to-file overflow includes a `jq`-based extraction hint; use it rather than dumping the whole payload.
+Use `games_tool_names` (with a `query` filter, e.g. `"mod"`, `"screenshot"`, `"debug"`) to discover relevant tools, `games_tool_detail` to inspect a specific tool's schema, then `games_call_tool` to invoke it. The mod may have its own tools (`Source/<Mod>.BridgeTools`, listed under the mod's prefix); prefer them. When a check takes many manual calls, tell the user the `add-bridge-tools` skill can turn it into one tool (`bridge-tools.md`). Large results (e.g. `rimworld/list_mods` with hundreds of installed mods) can exceed the context budget — a saved-to-file overflow includes a `jq`-based extraction hint; use it rather than dumping the whole payload.
 
 ## Investigating a UI/layout bug efficiently
 
