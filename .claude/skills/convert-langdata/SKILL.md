@@ -60,7 +60,7 @@ A `grouped key` line is a `"Key".Translate()` literal whose key a group covers; 
 ## 4. Build, format, test
 
 - Build the version you test on (CLAUDE.md's "Verifying a build succeeds"). The conversion normally compiles as is. For an error, open only the file and line it names.
-- Run `csharpier format .`, then `OBJ_DIR=obj/agent scripts/build_all.sh`, until every version reports 0 warnings and 0 errors.
+- Run `OBJ_DIR=obj/agent scripts/build_all.sh --format` until every version reports 0 warnings and 0 errors.
 - Run the full test suite once (`scripts/run_tests.sh`, CLAUDE.md "Running the test suite"). The conversion keeps behavior, so it needs no new tests; the existing suite is the check.
 
 ## 5. Report

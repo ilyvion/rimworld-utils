@@ -6,8 +6,10 @@
 # and DevTools.dll (see build.sh).
 # Run it as scripts/build_all.sh, through the project's scripts symlink to rimworld-utils/scripts.
 #
-# Usage: build_all.sh [--rebuild] [version...]
+# Usage: build_all.sh [--format] [--rebuild] [version...]
 # - version...: Build only these versions.
+# - --format: Run `csharpier format .` before building and print `git status -s` before the summary.
+#   A formatter failure is printed and makes the script exit non-zero after the builds.
 # - --rebuild: Recompile every project (REBUILD=true for build.sh), so warnings in unchanged code
 #   are reported again.
 # OBJ_DIR is passed on to build.sh.
@@ -24,11 +26,17 @@ set -euo pipefail
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+format=false
 rebuild=false
 versions=()
 for arg in "$@"; do
     case "$arg" in
+        --format) format=true ;;
         --rebuild) rebuild=true ;;
+        -*)
+            echo "Unknown option: $arg" >&2
+            exit 2
+            ;;
         *) versions+=("$arg") ;;
     esac
 done
@@ -43,6 +51,13 @@ fi
 if [[ ${#versions[@]} -eq 0 ]]; then
     echo "No versions found in About/About.xml <supportedVersions>." >&2
     exit 1
+fi
+
+format_failed=false
+if $format; then
+    echo "=== csharpier format . ==="
+    csharpier format . 2>&1 || format_failed=true
+    echo
 fi
 
 log_dir="$(mktemp -d "${TMPDIR:-/tmp}/build_all.XXXXXX")"
@@ -87,8 +102,17 @@ for version in "${versions[@]}"; do
     summary+=("$line")
 done
 
+if $format; then
+    echo
+    echo "=== git status -s ==="
+    git status -s
+fi
+
 echo
 echo "=== Summary ==="
+if $format_failed; then
+    echo "csharpier format: FAILED"
+fi
 printf '%s\n' "${summary[@]}"
 
 if [[ -n "$refs_log" ]] && ! wait "$refs_pid"; then
@@ -98,4 +122,4 @@ if [[ -n "$refs_log" ]] && ! wait "$refs_pid"; then
     echo "Run scripts/check_refs.sh to build against fresh refs."
 fi
 
-[[ ${#failed[@]} -eq 0 ]]
+[[ ${#failed[@]} -eq 0 ]] && ! $format_failed
