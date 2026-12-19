@@ -25,7 +25,7 @@ This skill's job ends at "the repo exists on GitHub and `origin` points at it lo
    - `git status --short --ignored` — see what's tracked, untracked, and ignored.
 
 2. **Determine the intended repo name and owner:**
-   - Look for existing hints: `grep -rn "github.com" README.md CHANGELOG.md About/About.xml` (or equivalent project files) for a URL that already names the intended repo.
+   - Look for existing hints: `rg -n "github.com" README.md CHANGELOG.md About/About.xml` (or equivalent project files) for a URL that already names the intended repo.
    - If nothing pins it down, default to a kebab-case version of the project directory name, and default the owner to whatever account the user's other sibling repos under this same parent directory use (check a sibling's `git remote -v` if any are available for comparison).
    - Confirm the resulting `<owner>/<name>` and visibility (public/private — default to whatever sibling repos use, or ask if there's no precedent) with the user via AskUserQuestion before creating anything, unless it's already unambiguous from the above.
 

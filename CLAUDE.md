@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-> This file is usually a symlink into sibling mod repos; its canonical home is `rimworld-utils/CLAUDE.md`. To edit it, write to `readlink -f CLAUDE.md` (writes through the symlink are refused).
+> This file is usually a symlink into sibling mod repos; its canonical home is `/home/alex/Documents/Projects/RimWorld/rimworld-utils/CLAUDE.md`. To edit it, write to that path (writes through the symlink are refused).
 >
-> Every `.md` linked from here (`tests.md`, `devtools.md`, `lore/…`, etc.) exists only in the canonical directory, not in this repo. Resolve it once with `dirname "$(readlink -f CLAUDE.md)"` and read linked files from there; don't `readlink`/`ls` them individually. If that prints this repo's own path, read them directly.
+> Every `.md` linked from here (`tests.md`, `devtools.md`, `lore/…`, etc.) exists only in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/`, not in this repo. Read linked files from there.
 >
 > A repo's own instructions live in its `CLAUDE.local.md` (loaded after this file); edit that, not this, for repo-specific changes.
 
@@ -44,7 +44,7 @@ Assemblies for 1.3–1.6 are in `/home/alex/Documents/Projects/RimWorld/rimworld
 
 ## RimWorld modding lore (`lore/`)
 
-Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole directory. Before working in an area below, or when an error or unexpected behavior shows up in one, read the matching file, or `grep '^## ' lore/<file>.md` and read only the relevant sections.
+Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole directory. Before working in an area below, or when an error or unexpected behavior shows up in one, read the matching file, or `rg '^## ' lore/<file>.md` and read only the relevant sections.
 
 | File | Area |
 | --- | --- |
