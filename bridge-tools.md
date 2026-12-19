@@ -62,9 +62,7 @@ Nothing else changes: `LoadFolders.xml` already lists `<version>` (or the defaul
 
 The mod has a `<version>/BridgeTools` folder for each version it was built for. Only RimWorld 1.7 is checked with GABS (CLAUDE.md, "Running the test suite").
 
-Verified: this layout builds with 0 warnings for 1.7 (`net10.0`) and 1.6 (`net481`) against `Common.props`.
-
-> **Unverified:** that RimBridgeServer discovers a companion in `<Mods folder>/<Mod>/1.7/BridgeTools/` in a live game (read from `Source/RimBridgeExtensionDiscovery.cs`, `DiscoverModBridgeTools`, which scans each of the mod's active load folders). Remove this note after the first live run that lists the tools.
+Verified: this layout builds with 0 warnings for 1.7 (`net10.0`) and 1.6 (`net481`) against `Common.props`, and RimBridgeServer discovers the companion in `<Mods folder>/<Mod>/1.7/BridgeTools/` in a live game.
 
 ## Writing tools
 
