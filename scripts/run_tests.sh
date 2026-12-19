@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runs a mod's in-game tests and prints the result, in one call: launches gabs-launch.sh in the
 # background (without GABS) and waits with wait_for_test_runner.sh. It finds the project from its own
-# path, so it must be called through the project's .vscode/run_tests.sh symlink.
+# path, so it must be called through the project's scripts symlink (scripts/run_tests.sh).
 #
-# Usage: .vscode/run_tests.sh [--filter EXPR] [--plan NAME] [--timeout SECONDS] [--keep-running] [VERSION]
-#        .vscode/run_tests.sh --stop [VERSION]
+# Usage: scripts/run_tests.sh [--filter EXPR] [--plan NAME] [--timeout SECONDS] [--keep-running] [VERSION]
+#        scripts/run_tests.sh --stop [VERSION]
 #
 #   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
 #                   .vscode/build_config.sh, else 1.7.
@@ -56,7 +56,7 @@ if [[ -z "$VERSION" ]]; then
 fi
 
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
-STOP_COMMAND=".vscode/run_tests.sh --stop $VERSION"
+STOP_COMMAND="scripts/run_tests.sh --stop $VERSION"
 
 # The bracket keeps the pattern from matching the pkill/pgrep command line itself.
 GAME_PATTERN="[-]savedatafolder=$SAVE_DIR"
@@ -151,11 +151,11 @@ touch "$SAVE_DIR/launch-pending"
             echo "$status" > "$save_dir/launch-failed"
             rm -f "$save_dir/launch-pending"
         fi
-    ' bash "$SAVE_DIR" "$PROJECT_DIR/.vscode/gabs-launch.sh" "${LAUNCH_ARGS[@]}"
+    ' bash "$SAVE_DIR" "$PROJECT_DIR/scripts/gabs-launch.sh" "${LAUNCH_ARGS[@]}"
 ) </dev/null >"$SAVE_DIR/run_tests.log" 2>&1 &
 
 set +e
-RUN_TESTS_STOP="$STOP_COMMAND" "$PROJECT_DIR/.vscode/wait_for_test_runner.sh" "${WAIT_ARGS[@]}"
+RUN_TESTS_STOP="$STOP_COMMAND" "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${WAIT_ARGS[@]}"
 STATUS=$?
 set -e
 

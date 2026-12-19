@@ -2,7 +2,7 @@
 
 # Runs a RimWorld mod project under `dotnet watch`, so C# edits are applied to the running game
 # (hot reload) without restarting it. RimWorld 1.7 and later only, since they run on CoreCLR. Run it
-# from the project folder; add it to your .vscode/ directory (symlinked, like build.sh).
+# from the project folder as scripts/hot-reload.sh, through the project's scripts symlink.
 #
 # `dotnet watch` builds the mod's project (Source/$MOD_NAME/$MOD_NAME.csproj), then starts this
 # script again with --launch as the project's RunCommand. That installs the mod with build.sh and
@@ -159,7 +159,7 @@ launch() {
         fi
     done
 
-    OBJ_DIR="$OBJ_DIR" "$PROJECT_DIR/.vscode/build.sh" "$version"
+    OBJ_DIR="$OBJ_DIR" "$PROJECT_DIR/scripts/build.sh" "$version"
 
     # The agent lives in the host's .NET SDK, which the sandbox can't see, so it runs from a copy
     # in the save folder.

@@ -10,7 +10,7 @@
 # exist, this script symlinks them into the host's temp folder under the game's host PID, and it
 # removes the links when the game exits.
 #
-# The game is started with the WaitForDebugger startup hook (WaitForDebugger/ next to this script,
+# The game is started with the WaitForDebugger startup hook (rimworld-utils/WaitForDebugger,
 # built into .savedatafolder/<version>/WaitForDebugger), which holds it before RimWorld's Main runs
 # until a debugger attaches, or until WAIT_FOR_DEBUGGER_TIMEOUT seconds (default 60) have passed.
 # Once the links exist, the script prints "RimWorld is waiting for a debugger (PID <pid>)", the
@@ -30,7 +30,7 @@
 set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
-SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 CONFIG_FILE="$PROJECT_DIR/.vscode/build_config.sh"
 
 ALLOWED_VARS=(STEAM_COMMON RIMWORLD_EXECUTABLE)
@@ -94,7 +94,7 @@ steam_pid=$(pgrep -o -x steam) || {
 }
 
 mkdir -p "$SAVE_DIR"
-dotnet build "$SCRIPT_DIR/WaitForDebugger/WaitForDebugger.csproj" \
+dotnet build "$UTILS_DIR/WaitForDebugger/WaitForDebugger.csproj" \
     --configuration Release --nologo --verbosity quiet --output "$HOOK_DIR"
 
 LINKS=()

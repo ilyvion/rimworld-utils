@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # Checks a mod repo's tracked reference assemblies (.deps/refs) against the installed mods they are
-# made from (.deps/originals). Each repo's .deps holds a symlink to this file; run it through that
-# symlink, from any directory.
+# made from (.deps/originals). Run it as scripts/check_refs.sh, through the project's scripts
+# symlink to rimworld-utils/scripts, from any directory.
 #
 # Usage: check_refs.sh [--list | --update]
 # - no option: list the stale refs; if there are any, build every supported version against fresh
@@ -31,8 +31,8 @@ case "${1:-}" in
         ;;
 esac
 
-deps_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(dirname "$deps_dir")"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+deps_dir="$repo_root/.deps"
 cd "$deps_dir"
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/check_refs.XXXXXX")"
@@ -94,12 +94,12 @@ echo
 echo "Building every supported version against fresh refs..."
 cd "$repo_root"
 status=0
-REFS_DIR="$work_dir/fresh" OBJ_DIR="${OBJ_DIR:-obj/refcheck}" ./.vscode/build_all.sh || status=$?
+REFS_DIR="$work_dir/fresh" OBJ_DIR="${OBJ_DIR:-obj/refcheck}" scripts/build_all.sh || status=$?
 
 echo
 if [[ $status -ne 0 ]]; then
     echo "The build against fresh refs FAILED: an update of a referenced mod breaks this mod."
-    echo "Fix the code, then run .deps/check_refs.sh --update and commit the refs with the fix."
+    echo "Fix the code, then run scripts/check_refs.sh --update and commit the refs with the fix."
     exit 1
 fi
-echo "The build against fresh refs succeeds. To refresh the refs: .deps/check_refs.sh --update"
+echo "The build against fresh refs succeeds. To refresh the refs: scripts/check_refs.sh --update"

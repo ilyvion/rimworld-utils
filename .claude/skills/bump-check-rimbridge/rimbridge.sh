@@ -12,8 +12,8 @@
 set -euo pipefail
 
 UTILS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
-# shellcheck source=../../../bump_check_lib.sh
-source "$UTILS_DIR/bump_check_lib.sh"
+# shellcheck source=../../../scripts/bump_check_lib.sh
+source "$UTILS_DIR/scripts/bump_check_lib.sh"
 
 if [[ ! -f About/About.xml ]]; then
     echo "Run this from the mod's repository root (no About/About.xml here)." >&2
@@ -38,7 +38,7 @@ case "${1:-}" in
         echo "Versions in About.xml: $(bump_check_supported_versions | tr '\n' ' ')"
         echo
         echo "== CHANGELOG.md, Unreleased =="
-        "$UTILS_DIR/unreleased_changelog.sh" CHANGELOG.md
+        "$UTILS_DIR/scripts/unreleased_changelog.sh" CHANGELOG.md
         echo
         echo "== Commits ($range) =="
         git log --no-merges --format='%h %s' "$range"

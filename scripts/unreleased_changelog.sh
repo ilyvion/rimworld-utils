@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Prints the body of CHANGELOG.md's Unreleased section: the lines between the
 # '## [Unreleased]' heading and the next '## ' heading or link reference
-# definition, without the blank lines that surround them.
+# definition, without the blank lines that surround them. The default CHANGELOG.md is the project's,
+# when run as scripts/unreleased_changelog.sh through the project's scripts symlink.
 set -euo pipefail
 
-changelog="${1:-$(dirname "$0")/CHANGELOG.md}"
+changelog="${1:-$(cd "$(dirname "$0")/.." && pwd)/CHANGELOG.md}"
 
 awk '
     /^## \[?Unreleased\]?[[:space:]]*$/ { inside = 1; next }

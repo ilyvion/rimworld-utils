@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# Reconciles .deps/originals/ symlinks and README.md against originals_config.sh.
+# Reconciles .deps/originals/ symlinks and .deps/README.md against .deps/originals_config.sh. Run it
+# as scripts/link_originals.sh, through the project's scripts symlink to rimworld-utils/scripts.
 #
 # Configuration is loaded from .deps/originals_config.sh.
 # The script expects the following variables to be set:
@@ -15,6 +16,9 @@ confirm() {
     read -r -p "$1 [y/N] " reply
     [[ "$reply" =~ ^[Yy] ]]
 }
+
+SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPTS_DIR/../.deps"
 
 # Load configuration
 CONFIG_FILE="./originals_config.sh"
@@ -132,8 +136,8 @@ if [[ -f "$README" ]]; then
 fi
 
 if [[ "$SYMLINKS_CHANGED" == true ]]; then
-    if confirm "Symlinks changed. Run ./generate_refs.sh now?"; then
-        ./generate_refs.sh
+    if confirm "Symlinks changed. Run scripts/generate_refs.sh now?"; then
+        "$SCRIPTS_DIR/generate_refs.sh"
     fi
 fi
 

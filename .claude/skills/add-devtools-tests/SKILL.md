@@ -1,6 +1,6 @@
 ---
 name: add-devtools-tests
-description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, .sln entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, the test runner symlink. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
+description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, .sln entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, the scripts symlink. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
 ---
 
 # Adding a DevTools test project to an existing mod
@@ -55,7 +55,7 @@ Do the same for any integration project that gets a test project.
 
 ## 4. Build: 0 errors, every supported version
 
-- Build every version in `<supportedVersions>` with `OBJ_DIR=obj/agent .vscode/build_all.sh`.
+- Build every version in `<supportedVersions>` with `OBJ_DIR=obj/agent scripts/build_all.sh`.
 - On the DevTools versions, `DevTools.dll` and `<Mod>.Tests.dll` must land in `<version>/Assemblies`.
 - **The one expected warning** is `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` on the DevTools versions. It goes away once the test project has its own `Publicize` items. Leave it, and mention it to the user.
 - Any other warning must be fixed. On the other versions the `NoWarn` group must silence `CS0436`, so those builds report `0 Warning(s)`.
@@ -68,13 +68,13 @@ For each DevTools version:
 1. Delete `DevTools.dll` and `<Mod>.Tests.dll` from `<version>/Assemblies`.
 2. Run `dotnet build --configuration Release --property RimWorldVersion=<version> --property BaseIntermediateOutputPath=obj/agent/<version>/ <Mod>.sln`.
 3. Confirm the build succeeds and neither DLL reappears.
-4. Rebuild Debug (`OBJ_DIR=obj/agent .vscode/build.sh <version>`) to restore the dev state. Until `DevTools.dll` is back, the IDE reports `CS0246` on `DevTools.Testing` types.
+4. Rebuild Debug (`OBJ_DIR=obj/agent scripts/build.sh <version>`) to restore the dev state. Until `DevTools.dll` is back, the IDE reports `CS0246` on `DevTools.Testing` types.
 
 No CI changes are needed: Release builds skip the test project, and a Release restore works without a DevTools checkout.
 
 ## 6. Test runner
 
-Tests run with `.vscode/run_tests.sh` (CLAUDE.md, "Running the test suite"). If `.vscode/` has no `run_tests.sh`, add it as a symlink to `../../rimworld-utils/run_tests.sh`, like the other `.vscode/` scripts.
+Tests run with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"). If the mod has no `scripts` symlink, add it (`ln -s ../rimworld-utils/scripts scripts` in the mod's root).
 
 ## 7. Finish
 
@@ -83,6 +83,6 @@ Summarize for the user:
 - the files created or changed;
 - the versions tests build for, and which versions get an empty test assembly;
 - the expected `CS0436`;
-- whether `.vscode/run_tests.sh` was added.
+- whether the `scripts` symlink was added.
 
 There are no tests yet, so nothing can be run. Suggest `/rimworld-testing-opportunities` to find what to test first. Leave the commit to the user.

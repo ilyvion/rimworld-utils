@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Waits for a test run started with GABS `games_start` (through gabs-launch.sh) to end, then prints
 # its result. Run it from anywhere once games_start has returned; it finds the project from its own
-# path, so it must be called through the project's .vscode/wait_for_test_runner.sh symlink.
+# path, so it must be called through the project's scripts symlink (scripts/wait_for_test_runner.sh).
 #
-# Usage: .vscode/wait_for_test_runner.sh [--plan] [--timeout SECONDS] [VERSION]
+# Usage: scripts/wait_for_test_runner.sh [--plan] [--timeout SECONDS] [VERSION]
 #
 #   VERSION    The RimWorld version launched; default RIMWORLD_VERSION from .vscode/build_config.sh,
 #              else 1.7 (the same default gabs-launch.sh uses).
@@ -116,7 +116,7 @@ deadline=$((SECONDS + TIMEOUT))
 until finished; do
     if ((SECONDS >= deadline)); then
         if [[ -n "${RUN_TESTS_STOP:-}" ]]; then
-            echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with .vscode/wait_for_test_runner.sh, or stop it with $RUN_TESTS_STOP."
+            echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with scripts/wait_for_test_runner.sh, or stop it with $RUN_TESTS_STOP."
         else
             echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
         fi

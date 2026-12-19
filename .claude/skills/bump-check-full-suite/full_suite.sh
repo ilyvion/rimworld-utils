@@ -7,11 +7,11 @@
 #
 #   plan                          List the runs, the command for each, and their recorded results.
 #   run <version> <run> [--timeout SECONDS]
-#                                 Run it with .vscode/run_tests.sh and record its result. <run> is
+#                                 Run it with scripts/run_tests.sh and record its result. <run> is
 #                                 `suite` or `plan:<Name>`.
 #   wait <version> <run> [--timeout SECONDS]
 #                                 Wait again for a run that timed out, with
-#                                 .vscode/wait_for_test_runner.sh, and record its result.
+#                                 scripts/wait_for_test_runner.sh, and record its result.
 #   skip <version> <run> <reason> Record a run as skipped (only with the user's agreement).
 #   status                        Show recorded results; exits 0 only when every run passed or
 #                                 was skipped on the current code.
@@ -24,8 +24,8 @@
 set -euo pipefail
 
 UTILS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
-# shellcheck source=../../../bump_check_lib.sh
-source "$UTILS_DIR/bump_check_lib.sh"
+# shellcheck source=../../../scripts/bump_check_lib.sh
+source "$UTILS_DIR/scripts/bump_check_lib.sh"
 
 if [[ ! -f About/About.xml ]]; then
     echo "Run this from the mod's repository root (no About/About.xml here)." >&2
@@ -155,12 +155,12 @@ case "$command" in
         if [[ "$command" == run ]]; then
             run_args=()
             [[ "$run" == plan:* ]] && run_args+=(--plan "${run#plan:}")
-            .vscode/run_tests.sh "${run_args[@]}" "$@" "$version"
+            scripts/run_tests.sh "${run_args[@]}" "$@" "$version"
         else
             wait_args=()
             [[ "$run" == plan:* ]] && wait_args+=(--plan)
-            RUN_TESTS_STOP=".vscode/run_tests.sh --stop $version" \
-                .vscode/wait_for_test_runner.sh "${wait_args[@]}" "$@" "$version"
+            RUN_TESTS_STOP="scripts/run_tests.sh --stop $version" \
+                scripts/wait_for_test_runner.sh "${wait_args[@]}" "$@" "$version"
         fi
         status=$?
         set -e

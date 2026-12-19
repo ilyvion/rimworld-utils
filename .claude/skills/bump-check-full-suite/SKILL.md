@@ -1,6 +1,6 @@
 ---
 name: bump-check-full-suite
-description: "Release check for a RimWorld mod: run its full test suite (unfiltered suite plus every DevTools test plan) on every supported test version (1.6, 1.7) with .vscode/run_tests.sh, and write the .full_suite marker that bump_version.sh requires once all of it passes. Use when asked to run /bump-check-full-suite, the full-suite release check, or the full test suite before a release."
+description: "Release check for a RimWorld mod: run its full test suite (unfiltered suite plus every DevTools test plan) on every supported test version (1.6, 1.7) with scripts/run_tests.sh, and write the .full_suite marker that bump_version.sh requires once all of it passes. Use when asked to run /bump-check-full-suite, the full-suite release check, or the full test suite before a release."
 ---
 
 # Release check: full test suite
@@ -18,10 +18,10 @@ Results are tied to a fingerprint of the mod's files (documentation excluded), s
 
 For each run `plan` lists, in order:
 
-1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. It runs `.vscode/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (CLAUDE.md, "Running the test suite"); on top of that:
+1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. It runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (CLAUDE.md, "Running the test suite"); on top of that:
    - **124** (timed out): the run may still be going. `full_suite.sh wait <version> <run>` waits for the same run again and records it. For a plan expected to take over 10 minutes, pass a larger `--timeout` and use `run_in_background: true`, then end the turn until the completion notification arrives.
-   - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version; `OBJ_DIR=obj/agent .vscode/build_all.sh` in that mod installs every version. Fix that only if it is a missing install, not code, then rerun.
-   - **6** (a game for this project is already running): ask the user before stopping it with `.vscode/run_tests.sh --stop <version>`.
+   - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version; `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version. Fix that only if it is a missing install, not code, then rerun.
+   - **6** (a game for this project is already running): ask the user before stopping it with `scripts/run_tests.sh --stop <version>`.
 2. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
 
 A test plan that can't run on a version (it loads a mod that doesn't support that version, or isn't installed for it) is not a failure for you to decide away: ask the user, and only with their agreement record it with `full_suite.sh skip <version> plan:<Name> "<reason>"`.

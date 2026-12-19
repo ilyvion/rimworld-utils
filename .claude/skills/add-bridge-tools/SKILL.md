@@ -33,7 +33,7 @@ Follow `bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry witho
 
 ## 4. Build
 
-`OBJ_DIR=obj/agent .vscode/build.sh 1.7`: 0 warnings, 0 errors, and `1.7/BridgeTools/<Mod>.BridgeTools.dll` exists. Then `csharpier format` the files you touched. Check the release split: a Release build of the `.sln` must not recreate `<version>/BridgeTools` (delete it first; rebuild Debug afterwards).
+`OBJ_DIR=obj/agent scripts/build.sh 1.7`: 0 warnings, 0 errors, and `1.7/BridgeTools/<Mod>.BridgeTools.dll` exists. Then `csharpier format` the files you touched. Check the release split: a Release build of the `.sln` must not recreate `<version>/BridgeTools` (delete it first; rebuild Debug afterwards).
 
 ## 5. Check the tools in game
 

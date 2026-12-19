@@ -4,12 +4,12 @@
 # mode) so an MCP client can drive RimBridgeServer, without touching the
 # VS Code debug launch configs in launch.json.
 #
-# Add it to your .vscode/ directory (symlinked, like build.sh/tasks.json/
-# launch.json from this repository), then register it with GABS:
+# Reach it through the project's scripts symlink to rimworld-utils/scripts,
+# then register it with GABS:
 #
 #   gabs games add <game-id>
 #     Launch Mode: CustomCommand
-#     Target: <absolute path to project>/.vscode/gabs-launch.sh
+#     Target: <absolute path to project>/scripts/gabs-launch.sh
 #     Working Directory: <absolute path to project>   <-- required, see below
 #
 # GABS execs its CustomCommand target directly (no shell), so a bare command
@@ -29,8 +29,7 @@
 # - STEAM_COMMON: The Flatpak Steam install's steamapps/common folder
 #   (default: standard Flatpak Steam location)
 # - GAMES_DIR: Folder holding copies of older RimWorld versions, one per version, as
-#   <GAMES_DIR>/<version>/RimWorld (default: Games/ next to this script's resolved location,
-#   i.e. in rimworld-utils)
+#   <GAMES_DIR>/<version>/RimWorld (default: rimworld-utils/Games)
 # - RIMWORLD_EXECUTABLE: Path to the RimWorld executable (default:
 #   GAMES_DIR/<version>/RimWorld/RimWorldLinux for 1.6 and earlier, RimWorld/RimWorld under
 #   STEAM_COMMON for 1.7 and later)
@@ -77,7 +76,7 @@
 # .savedatafolder/<version>/Config/ModsConfig.xml (ModsConfig.xml.bak-*, newest 5) before test
 # runs, and restores the latest one once the game exits, however it exits.
 #
-# Runs .vscode/build.sh $RIMWORLD_VERSION before launching, so the mod
+# Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being
 # launched. That build uses OBJ_DIR=obj/agent unless OBJ_DIR is already set (see build.sh).
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
@@ -127,7 +126,7 @@ done
 
 RIMWORLD_VERSION="${RIMWORLD_VERSION:-1.7}"
 STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
-GAMES_DIR="${GAMES_DIR:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/Games}"
+GAMES_DIR="${GAMES_DIR:-$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")/Games}"
 if [[ "$RIMWORLD_VERSION" == 1.[0-6] ]]; then
     HAS_LOGFILE=true
     RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$GAMES_DIR/$RIMWORLD_VERSION/RimWorld/RimWorldLinux}"
@@ -165,7 +164,7 @@ on_exit() {
 }
 trap on_exit EXIT
 
-OBJ_DIR="${OBJ_DIR:-obj/agent}" "$PROJECT_DIR/.vscode/build.sh" "$RIMWORLD_VERSION" 2>&1 \
+OBJ_DIR="${OBJ_DIR:-obj/agent}" "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
     | tee "$SAVE_DIR/launch-build.log"
 
 RUNNING_TESTS=false

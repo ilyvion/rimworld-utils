@@ -9,7 +9,7 @@
         //         "kind": "build",
         //         "isDefault": false
         //     },
-        //     "command": ".vscode/buildAll.sh",
+        //     "command": "scripts/build_all.sh",
         //     "problemMatcher": []
         // },
         {
@@ -19,7 +19,7 @@
                 "kind": "build",
                 "isDefault": false
             },
-            "command": ".vscode/build.sh",
+            "command": "scripts/build.sh",
             "args": [
                 "${input:rimWorldVersion}"
             ],
@@ -32,7 +32,7 @@
                 "kind": "build",
                 "isDefault": false
             },
-            "command": ".vscode/build.sh",
+            "command": "scripts/build.sh",
             "args": [
                 "1.6"
             ],
@@ -45,7 +45,7 @@
                 "kind": "build",
                 "isDefault": true
             },
-            "command": ".vscode/build.sh",
+            "command": "scripts/build.sh",
             "args": [
                 "1.7"
             ],
@@ -55,7 +55,7 @@
             // Runs until the game exits; counts as started once the game waits for a debugger
             "label": "start 1.7 for debugging",
             "type": "shell",
-            "command": "${workspaceFolder}/../rimworld-utils/debug-launch.sh",
+            "command": "scripts/debug-launch.sh",
             "args": [
                 "1.7"
             ],
@@ -78,7 +78,7 @@
             // running game; its restart prompts are answered in this task's terminal
             "label": "hot reload 1.7",
             "type": "shell",
-            "command": ".vscode/hot-reload.sh",
+            "command": "scripts/hot-reload.sh",
             "args": [
                 "1.7"
             ],

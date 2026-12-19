@@ -4,7 +4,7 @@
 # build.sh for each, emptying the target mod folder only before the first build so the result
 # contains every version's output, except that only the last version built keeps its test assemblies
 # and DevTools.dll (see build.sh).
-# Add it to your .vscode/ directory next to build.sh (as a symlink to this file).
+# Run it as scripts/build_all.sh, through the project's scripts symlink to rimworld-utils/scripts.
 #
 # Usage: build_all.sh [--rebuild] [version...]
 # - version...: Build only these versions.
@@ -15,13 +15,14 @@
 # Each version's build output goes to a log file. The script prints every distinct warning and error
 # per version, then a summary, and exits non-zero if any version failed to build.
 # Versions build one at a time: each dotnet build already uses every core.
-# Unless REFS_DIR is set, a repo with .deps/check_refs.sh also gets its tracked reference assemblies
-# checked while it builds; stale ones are listed after the summary, without failing the script.
+# Unless REFS_DIR is set, a repo with .deps/originals_config.sh also gets its tracked reference
+# assemblies checked while it builds; stale ones are listed after the summary, without failing the
+# script.
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-cd "$SCRIPT_DIR/.."
+# Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 rebuild=false
 versions=()
@@ -48,9 +49,9 @@ log_dir="$(mktemp -d "${TMPDIR:-/tmp}/build_all.XXXXXX")"
 echo "Build logs: $log_dir"
 
 refs_log=""
-if [[ -z "${REFS_DIR:-}" && -x .deps/check_refs.sh ]]; then
+if [[ -z "${REFS_DIR:-}" && -f .deps/originals_config.sh ]]; then
     refs_log="$log_dir/refs.log"
-    .deps/check_refs.sh --list >"$refs_log" 2>&1 &
+    scripts/check_refs.sh --list >"$refs_log" 2>&1 &
     refs_pid=$!
 fi
 
@@ -60,7 +61,7 @@ keep_mod_folder=false
 for version in "${versions[@]}"; do
     log="$log_dir/$version.log"
     status=0
-    REBUILD="$rebuild" SKIP_MOD_FOLDER_REMOVAL="$keep_mod_folder" ./.vscode/build.sh "$version" \
+    REBUILD="$rebuild" SKIP_MOD_FOLDER_REMOVAL="$keep_mod_folder" scripts/build.sh "$version" \
         >"$log" 2>&1 || status=$?
     keep_mod_folder=true
 
@@ -94,7 +95,7 @@ if [[ -n "$refs_log" ]] && ! wait "$refs_pid"; then
     echo
     echo "=== Reference assemblies (.deps/refs) ==="
     cat "$refs_log"
-    echo "Run .deps/check_refs.sh to build against fresh refs."
+    echo "Run scripts/check_refs.sh to build against fresh refs."
 fi
 
 [[ ${#failed[@]} -eq 0 ]]

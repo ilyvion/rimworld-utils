@@ -104,8 +104,8 @@ if [[ "$repo_url" != "$origin_normalized" ]]; then
 fi
 
 # --- Check that the mod still builds against the current versions of the mods it references ---
-if [[ "$skip_refs_check" != "true" && -x .deps/check_refs.sh ]]; then
-    if ! .deps/check_refs.sh; then
+if [[ "$skip_refs_check" != "true" && -f .deps/originals_config.sh ]]; then
+    if ! scripts/check_refs.sh; then
         echo "Aborting: the mod doesn't build against the current versions of the mods it references (pass --skip-refs-check to release anyway)."
         exit 1
     fi

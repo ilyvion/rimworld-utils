@@ -2,7 +2,7 @@
 
 Tests for a mod live in a sibling `<ModName>.Tests` project (e.g. `Source/ColonyManagerRedux.Tests`) and run in-process, in-game, via the sibling **RimTest Redux** mod (`../RimTest`, project `RimTestRedux.csproj`). This project is dev-only:
 
-To execute the suite, use `.vscode/run_tests.sh` (CLAUDE.md, "Running the test suite"); this file only covers writing tests.
+To execute the suite, use `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"); this file only covers writing tests.
 
 - It should be listed in the mod's `.sln` so it always builds locally (default `Debug` config), but the `.sln`'s `ProjectConfigurationPlatforms` section should deliberately omit a `Release|Any CPU.Build.0` line for its GUID, so a `Release` build (what CI/release always uses) skips it entirely and its output never ships. Don't "fix" this by adding the missing line.
 - **Only after adding or moving projects/references**, verify the split still holds: delete the built `<ModName>.Tests.dll`, build `Release` and confirm it stays absent, then rebuild `Debug` to restore normal dev state.
@@ -23,4 +23,4 @@ With DevTools, a test that needs another mod loaded is gated on that mod and run
 
 ## Running DevTools tests: filter first
 
-With DevTools, always run tests filtered (`.vscode/run_tests.sh --filter`, see CLAUDE.md) while writing or fixing them, to save time. Don't run the full unfiltered suite as part of a task; it runs once per release (CLAUDE.md, "Running the test suite").
+With DevTools, always run tests filtered (`scripts/run_tests.sh --filter`, see CLAUDE.md) while writing or fixing them, to save time. Don't run the full unfiltered suite as part of a task; it runs once per release (CLAUDE.md, "Running the test suite").

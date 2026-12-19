@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# Runs .deps/check_refs.sh in every mod repo next to this one that has it, then prints which repos
+# Runs scripts/check_refs.sh in every mod repo next to this one that has .deps/originals_config.sh
+# and a scripts symlink, then prints which repos
 # have stale reference assemblies and whether they still build against fresh ones.
 #
 # Usage: check_all_refs.sh [--list]
@@ -24,10 +25,12 @@ esac
 
 summary=()
 failed=false
-for check in "$projects_dir"/*/.deps/check_refs.sh; do
-    [[ -x "$check" ]] || continue
-    repo="$(basename "$(dirname "$(dirname "$check")")")"
+for config in "$projects_dir"/*/.deps/originals_config.sh; do
+    repo_dir="$(dirname "$(dirname "$config")")"
+    repo="$(basename "$repo_dir")"
     [[ "$repo" == "$(basename "$SCRIPT_DIR")" ]] && continue
+    check="$repo_dir/scripts/check_refs.sh"
+    [[ -x "$check" ]] || continue
 
     echo
     echo "##### $repo #####"

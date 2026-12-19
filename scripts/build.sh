@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 # This script builds a RimWorld mod and copies the necessary files to the target directory.
-# Add it to your .vscode/ directory. Meant to be used with the tasks.json file from this repository.
+# Run it from the project folder as scripts/build.sh, through the project's scripts symlink to
+# rimworld-utils/scripts. Meant to be used with the tasks.json file from this repository.
 #
 # Configuration is loaded from .vscode/build_config.sh.
 # The script expects the following variables to be set:
