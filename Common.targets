@@ -29,6 +29,10 @@
             />
         </ItemGroup>
     </Target>
+    <!-- Before 1.7, where PolySharp provides the polyfills; PolySharp doesn't generate a type the project declares itself -->
+    <ItemGroup Condition="'$(RimWorldVersion)' != '1.7'">
+        <Compile Include="$(MSBuildThisFileDirectory)IsExternalInit.cs" Link="IsExternalInit.cs" />
+    </ItemGroup>
     <!-- After the project file, so LanguageDataFile items it adds are included -->
     <ItemGroup Condition="'$(UseLanguageData)'=='true'">
         <AdditionalFiles Include="@(LanguageDataFile)" LanguageData="true" />
