@@ -65,7 +65,7 @@ The launcher is `gabs-launch.sh`, which runs `OBJ_DIR=obj/agent .vscode/build.sh
 
 ## Running the tests with DevTools
 
-**Filter runs.** While implementing, always run DevTools tests filtered (`testFilter`, e.g. `class == FooTests` or `method == Bar`) to save time. Run the full unfiltered suite only once, as the final regression run before considering an implementation done.
+**Filter runs.** While implementing, always run DevTools tests filtered (`testFilter`, e.g. `class == FooTests` or `method == Bar`) to save time. Don't run the full unfiltered suite as part of a task; it runs once per release (CLAUDE.md, "Running the test suite under GABS").
 
 **`testFilter` syntax: join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`.** For several fixtures, write `class == FooTests || class == BarTests`. `&` binds tighter than `|`, and parentheses group. A filter that fails to parse runs nothing: the game quits with exit code 2 and no `Test runner finished` line is written. The full grammar is in devtools.md ("Filter expressions").
 

@@ -23,4 +23,4 @@ With DevTools, a test that needs another mod loaded is gated on that mod and run
 
 ## Running DevTools tests: filter first
 
-With DevTools, always run tests filtered (`testFilter`, see `gabs.md`) while writing or fixing them, to save time. Run the full unfiltered suite only once, as the final regression run before considering an implementation done.
+With DevTools, always run tests filtered (`testFilter`, see `gabs.md`) while writing or fixing them, to save time. Don't run the full unfiltered suite as part of a task; it runs once per release (CLAUDE.md, "Running the test suite under GABS").
