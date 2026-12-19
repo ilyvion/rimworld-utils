@@ -111,6 +111,53 @@ if [[ "$skip_refs_check" != "true" && -x .deps/check_refs.sh ]]; then
     fi
 fi
 
+# --- Release checks: each needs its marker file, written by its bump-check-* skill ---
+# A marker with a fingerprint from other code is stale; a hand-made one (touch) skips its check.
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/bump_check_lib.sh"
+required_markers=()
+for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
+    if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" ]]; then
+        echo "No test project; not requiring $marker."
+        continue
+    fi
+    required_markers+=("$marker")
+done
+missing_markers=()
+stale_markers=()
+fingerprint="$(bump_check_fingerprint)"
+for marker in "${required_markers[@]}"; do
+    if [[ ! -f "$marker" ]]; then
+        missing_markers+=("$marker")
+        continue
+    fi
+    marker_fingerprint="$(bump_check_marker_fingerprint "$marker")"
+    if [[ -n "$marker_fingerprint" && "$marker_fingerprint" != "$fingerprint" ]]; then
+        stale_markers+=("$marker")
+    fi
+done
+if [[ ${#missing_markers[@]} -gt 0 ]]; then
+    echo "Aborting: release checks not done. For each, have an agent run its skill, or 'touch' the marker to skip it:"
+    for marker in "${missing_markers[@]}"; do
+        echo "  $marker  →  /${BUMP_CHECK_MARKERS[$marker]}"
+    done
+    exit 1
+fi
+if [[ ${#stale_markers[@]} -gt 0 ]]; then
+    echo "The mod's files (other than documentation) changed since these checks ran:"
+    for marker in "${stale_markers[@]}"; do
+        echo "  $marker (rerun /${BUMP_CHECK_MARKERS[$marker]})"
+    done
+    if [[ "$auto_yes" != "true" ]]; then
+        read -r -p "Release anyway? [y/N] " ans
+        case "$ans" in
+            [yY]|[yY][eE][sS]) ;;
+            *) echo "Aborting."; exit 1 ;;
+        esac
+    else
+        echo "Releasing anyway (--yes given)."
+    fi
+fi
+
 # --- Update About.xml ---
 if grep -q "<modVersion" "$about_file"; then
     sed -i -E "s|(<modVersion[^>]*>)[^<]+(</modVersion>)|\1${new_version}\2|" "$about_file"
@@ -170,6 +217,9 @@ if [[ "$overwrite_tag" == "true" ]]; then
     git tag -d "v${new_version}" >/dev/null
 fi
 git tag -s "v${new_version}" -m "Release v${new_version}"
+
+# --- Clear the release checks for the next release ---
+rm -f "${!BUMP_CHECK_MARKERS[@]}" .savedatafolder/bump-check-full-suite.state
 
 echo "Version bump complete, committed, and tagged."
 echo "Review the commit and tag; push when ready:"

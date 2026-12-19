@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Shared by bump_version.sh and the bump-check-* skills' helper scripts. Source it from a mod's
+# repository root; it defines functions only.
+#
+# A release gate is satisfied by a marker file in the mod's root (BUMP_CHECK_MARKERS). The skills
+# write a marker with a `fingerprint:` line; a hand-made marker (`touch .full_suite`) has none and
+# always counts.
+
+# Marker file → the skill that writes it.
+declare -A BUMP_CHECK_MARKERS=(
+    [.full_suite]=bump-check-full-suite
+    [.rimbridge_run]=bump-check-rimbridge
+)
+
+# RimWorld versions the test suite runs on, when the mod supports them.
+BUMP_CHECK_TEST_VERSIONS=(1.6 1.7)
+
+# Untracked, non-ignored files other than the markers.
+bump_check_untracked_files() {
+    git ls-files --others --exclude-standard | grep -vxF -e .full_suite -e .rimbridge_run || true
+}
+
+# Identifies the content under check: every tracked and untracked, non-ignored file in the working
+# tree, committed or not, except documentation (*.md, SteamDescription.txt), the markers, and
+# .savedatafolder (game launches rewrite its tracked config files).
+# Call it as a plain assignment (`fingerprint="$(bump_check_fingerprint)"`) so a failure stops the
+# caller under `set -e`.
+bump_check_fingerprint() {
+    local dir listing
+    dir="$(mktemp -d)"
+    if ! listing="$(
+        set -eo pipefail
+        export GIT_INDEX_FILE="$dir/index"
+        git read-tree HEAD
+        git add -A -- .
+        git ls-tree -r "$(git write-tree)"
+    )"; then
+        rm -rf "$dir"
+        echo "Couldn't compute the code fingerprint." >&2
+        return 1
+    fi
+    rm -rf "$dir"
+    grep -vP '\t(\.savedatafolder/|\.full_suite$|\.rimbridge_run$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing" \
+        | sha1sum | cut -c1-16
+}
+
+# The `fingerprint:` value recorded in a marker file, empty if it has none.
+bump_check_marker_fingerprint() {
+    sed -n 's/^fingerprint: //p' "$1" | head -n 1
+}
+
+# The versions in About/About.xml's <supportedVersions>, one per line.
+bump_check_supported_versions() {
+    tr '\n' ' ' <About/About.xml \
+        | grep -oP '<supportedVersions>.*?</supportedVersions>' \
+        | grep -oP '(?<=<li>)\s*[^<]+?(?=\s*</li>)' | tr -d ' \t' || true
+}
+
+# The versions from About/About.xml's <supportedVersions> that the test suite runs on.
+bump_check_test_versions() {
+    local supported version
+    supported="$(bump_check_supported_versions)"
+    for version in "${BUMP_CHECK_TEST_VERSIONS[@]}"; do
+        if grep -qxF "$version" <<<"$supported"; then
+            echo "$version"
+        fi
+    done
+}
+
+# The mod's test framework (DevTools or RimTest), empty if it has no test project.
+bump_check_test_framework() {
+    local csproj
+    for csproj in Source/*.Tests/*.csproj; do
+        [[ -f "$csproj" ]] || continue
+        if grep -q 'DevTools.csproj' "$csproj"; then
+            echo DevTools
+            return
+        elif grep -q 'RimTestRedux.csproj' "$csproj"; then
+            echo RimTest
+            return
+        fi
+    done
+}
+
+# The newest release tag (v*), empty before the first release.
+bump_check_last_tag() {
+    git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true
+}

@@ -1,6 +1,7 @@
 ---
 name: run
 description: "Launch and drive this RimWorld mod project in a live game session via GABS/RimBridgeServer for AI-driven verification, screenshots, mod inspection, and debug-action testing. Use when asked to run, start, or screenshot the game, or to confirm a change works in the real game."
+allowed-tools: mcp__gabs__games_connect
 ---
 
 # Running a RimWorld mod project via GABS
@@ -12,7 +13,7 @@ This project is driven through **GABS** (a local MCP server) bridging to **RimBr
 ## Prerequisites
 
 - The GABS tools (`mcp__gabs__*`) are deferred — load them first with `ToolSearch`, e.g. `select:mcp__gabs__games_list,mcp__gabs__games_status,mcp__gabs__games_start,mcp__gabs__games_connect,mcp__gabs__games_stop,mcp__gabs__games_get_attention,mcp__gabs__games_ack_attention,mcp__gabs__games_tool_names,mcp__gabs__games_tool_detail,mcp__gabs__games_call_tool`.
-- The GABS `gameId` convention for these mod projects is **the project's own directory name** (e.g. a repo at `.../RimWorld/colony-manager-redux` registers as `gameId: colony-manager-redux`). Determine it from the current working directory's basename unless told otherwise. Confirm this project is registered: `games_list` should include this `gameId`. If it isn't, **stop and tell the user** — do not attempt to `gabs games add` it yourself; that requires interactive choices (executable paths, Steam library layout) the user needs to make. Point them at this repo's `CLAUDE.md` section "Launching RimWorld under GABS to run the test suite" for the setup steps (`gabs-launch.sh` wrapper, required `Working Directory`, required `stopProcessName: RimWorldLinux`). Each mod project needs its own GABS entry (own `gameId`, own `Working Directory`) — GABS config is per-project, though every project can point `Target` at the same shared `gabs-launch.sh`.
+- Find the project's GABS `gameId` with `games_list`, then confirm it with `games_show`: its `workingDir` must be this repository. A `gameId` is often the directory name but not always (`TacticsMode` is `TacticsModeRedux`, `nutrient-dispenser-dispensable-fix` is `NutrientDispenserDispensableFix`). If no entry's `workingDir` is this repository, **stop and tell the user** — do not attempt to `gabs games add` it yourself; that requires interactive choices (executable paths, Steam library layout) the user needs to make. Point them at the setup steps in the header comment of rimworld-utils' `gabs-launch.sh` (CustomCommand launch mode, `Target` the project's `.vscode/gabs-launch.sh`, required `Working Directory`, the `launchInputs`). Each mod project needs its own GABS entry (own `gameId`, own `Working Directory`), though every project can point `Target` at the same shared `gabs-launch.sh`.
 - There's no guarantee `brrainz.rimbridgeserver` itself is enabled in the target instance's `ModsConfig.xml`. Since this skill is for driving an actual GABP bridge session (not just launching and quitting), confirm `brrainz.rimbridgeserver` is present and enabled first, the same way as for RimTest Redux in `gabs.md`'s test-run procedure (DevTools projects need no test-framework mod in `ModsConfig.xml`; `brrainz.rimbridgeserver` is still needed here).
 
 ## Launching
@@ -22,6 +23,8 @@ This project is driven through **GABS** (a local MCP server) bridging to **RimBr
    - `running-disconnected` → call `games_connect` (don't restart the game).
    - `running` with tools available → already good to go.
 2. The GABP connection sometimes drops once, early in startup, right after `games_start` reports success (`games_call_tool` fails with "GABP client connection closed"). This is expected — just call `games_connect` again once; no need to restart the game or treat it as a failure.
+
+`games_connect` is for this skill only: don't use it outside a session this skill drives. If it's unavailable (a `deny` rule in the user's settings removes it), check `games_status` again after a few seconds instead, since GABS keeps connecting in the background after `games_start`; if the bridge still isn't connected, tell the user.
 3. Confirm the tool surface came through with `games_tool_names` (brief=true) — expect on the order of 100+ `rimbridge/*`/`rimworld/*` tools once connected.
 
 ## Waiting for the game to be ready
@@ -53,10 +56,10 @@ Use `games_tool_names` (with a `query` filter, e.g. `"mod"`, `"screenshot"`, `"d
 
 **Do not call `games_stop`/`games_kill` while RimWorld is still loading** (defs/mods still initializing) — it handles a stop signal badly mid-load and can hang or crash instead of exiting cleanly. Wait until the game has reached the main menu or a loaded game first (see "Waiting for the game to be ready" above).
 
-`games_stop` can report `"stopped successfully"` even when the real game process didn't actually die — this happens when the game's `stopProcessName` isn't configured correctly in GABS (it should be `RimWorldLinux`; see this repo's `CLAUDE.md`). If in doubt, verify independently:
+GABS tracks only `gabs-launch.sh`'s process; on `games_stop`/`games_kill`, the script's signal trap kills the real game, which it finds by its unique `-savedatafolder=<repo>/.savedatafolder/<version>` argument. `games_stop` reporting `"stopped successfully"` doesn't prove the game exited (the executable is `RimWorldLinux` on 1.6 and earlier and `RimWorld` on 1.7). If in doubt, verify from the repository root (the `rg -v` drops the shell running the command, whose command line contains the pattern too):
 
 ```bash
-pgrep -af RimWorldLinux
+pgrep -af -- "-savedatafolder=$PWD/.savedatafolder/" | rg -v pgrep
 ```
 
-If processes remain after `games_stop`/`games_kill`, escalate manually as a last resort — find every process in the tree (`flatpak-spawn`, both `bwrap` layers, and the real `RimWorldLinux` process) and `kill` them, retrying with `kill -9` for anything that survives plain `SIGTERM`.
+If the game is still running after `games_stop`/`games_kill`, escalate manually as a last resort: `pkill -f -- "-savedatafolder=$PWD/.savedatafolder/<version>"`, then with `-9` if it survives.
