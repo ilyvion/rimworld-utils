@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "decompiler": {
+      "type": "stdio",
+      "command": "/home/alex/tools/decompiler-server/DecompilerServer",
+      "args": [],
+      "env": {
+        "DOTNET_hostBuilder__reloadConfigOnChange": "false"
+      }
+    },
+    "gabs": {
+      "type": "stdio",
+      "command": "/home/alex/.local/share/gabs/gabs",
+      "args": ["server"],
+      "env": {}
+    },
+    "debug-assistance": {
+      "type": "http",
+      "url": "http://localhost:3294/mcp"
+    }
+  }
+}

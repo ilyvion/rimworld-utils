@@ -42,6 +42,8 @@ RimWorld 1.7 (Steam/Flatpak):
 
 Assemblies for 1.3–1.6 are in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/Game Assemblies/<version>/`. Use these for anything specific to a version older than 1.7.
 
+The decompiler MCP has `Assembly-CSharp.dll` for each version registered as `rw13`, `rw14`, `rw15`, `rw16` and `rw17`. Pass the alias as `contextAlias` (or call `select_context`) instead of calling `load_assembly`; it loads on demand.
+
 ## RimWorld modding lore (`lore/`)
 
 Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole directory. Before working in an area below, or when an error or unexpected behavior shows up in one, read the matching file, or `rg '^## ' lore/<file>.md` and read only the relevant sections.
