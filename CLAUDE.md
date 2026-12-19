@@ -158,6 +158,8 @@ Code is formatted with `csharpier format .`, which `scripts/build_all.sh --forma
 
 ## CHANGELOG.md
 
+Add entries with `scripts/changelog_add.sh <Dependencies|Added|Changed|Fixed> "<entry>" ["<entry>"...]` instead of reading and editing the file. It applies the rules below and prints the resulting Unreleased section; read or edit `CHANGELOG.md` directly only to change existing entries.
+
 - No quotation marks ("..."); use apostrophes ('...').
 - Section order per release: Dependencies, Added, Changed, Fixed.
 - New entries go at the bottom of their section.
