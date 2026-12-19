@@ -1,6 +1,6 @@
 ---
 name: rimtest-to-devtools
-description: "Convert a RimWorld mod project's unit tests from RimTest Redux to SmashPhil's DevTools: csproj, test sources, load folders, result whitelisting, GABS launch inputs, and verification by an actual test run. Use when asked to migrate/convert a project's tests from RimTest (Redux) to DevTools."
+description: "Convert a RimWorld mod project's unit tests from RimTest Redux to SmashPhil's DevTools: csproj, test sources, load folders, result whitelisting, and verification by an actual test run. Use when asked to migrate/convert a project's tests from RimTest (Redux) to DevTools."
 ---
 
 # Converting a mod's tests from RimTest Redux to DevTools
@@ -15,8 +15,7 @@ Ask the user (AskUserQuestion) whenever something is unclear; don't guess. Do no
 
 - The project has one or more `<Mod>.Tests` projects referencing `RimTestRedux.csproj` (there can be several, e.g. `<Mod>.<Integration>.Tests`; convert all so no RimTestRedux reference remains).
 - DevTools is cloned at `../Third-Party/DevTools` (relative to the project root; remote `https://github.com/ilyvion/SmashPhil-DevTools.git`, branch `develop`). DevTools supports RimWorld 1.6 and 1.7 and needs the .NET 10 SDK. "The DevTools versions" below means whichever of 1.6 and 1.7 are in the mod's `About.xml` `<supportedVersions>`. If the clone is missing, ask the user where it is; never search the filesystem.
-- GABS >= 1.1.0 is used through its MCP tools only (never the `gabs` CLI).
-- Record the baseline: `grep -rc "\[Test\]"` over the test sources, summed, so you can compare it with the DevTools run's passed count at the end. Tests inside a file-level `#if` (e.g. `#if !v1_6_OR_GREATER` for a polyfill) don't compile for every version, so subtract them from the count if they're excluded on the version step 6 runs. If practical, run the RimTest Redux suite first (see `gabs.md`) to confirm the tests are green before changing anything.
+- Record the baseline: `grep -rc "\[Test\]"` over the test sources, summed, so you can compare it with the DevTools run's passed count at the end. Tests inside a file-level `#if` (e.g. `#if !v1_6_OR_GREATER` for a polyfill) don't compile for every version, so subtract them from the count if they're excluded on the version step 6 runs. If practical, run the RimTest Redux suite first (`.vscode/run_tests.sh`) to confirm the tests are green before changing anything.
 
 ## 1. Project files
 
@@ -58,11 +57,10 @@ Two behaviours differ from RimTest Redux and can surface after conversion: any l
 
 Warnings are not acceptable to leave.
 
-## 4. Whitelist and GABS launch inputs
+## 4. Whitelist
 
 - If the run in step 6 shows tests failing with `Logged warning/error not whitelisted for tests`, confirm the logging is the code under test's intended behaviour, then whitelist it with narrow-regex `[ErrorsAllowed(...)]`/`[WarningsAllowed(...)]` attributes (see devtools.md "Whitelisting"), not the global `warningsAllowed`/`errorsAllowed` lists in `Configs/UnitTestConfig.xml`. Put the attribute on the test method that logs. When every test in a fixture triggers the same log (e.g. each test scans the whole test assembly and hits a deliberately broken fixture class), put it on the fixture class, with a regex naming exactly the expected sources and a comment saying why.
 - A failing test's line shows only the **first** unwhitelisted log message, so fixing one can reveal another on the next run. Before rerunning, grep `.savedatafolder/<version>/Player.log` for every distinct message of that kind (e.g. `grep -oE "Skipping [^ ]+ while scanning" Player.log | sort | uniq -c`) and cover them all at once.
-- Check `games_show` for the project's GABS game: if it has no `runTests` launch input, tell the user and propose adding all three launch inputs (`runTests`, `testFilter`, `testPlan`; copy them from another converted game in `~/.gabs/config.json`, or from devtools.md "Verified workflow") to that game's entry (it's user config; get their go-ahead before editing). `games_show` reflects the edit immediately.
 
 ## 5. Verify the release split
 
@@ -70,7 +68,7 @@ Simulate CI, for each DevTools version: temporarily delete built `DevTools.dll` 
 
 ## 6. Run the tests
 
-Run the full suite once, on 1.7, or on 1.6 if the mod doesn't support 1.7; step 3's build covers the other versions. Follow `gabs.md` "Running the tests with DevTools" (a full, unfiltered run, since the passed count must match the baseline; use `testFilter` for any intermediate debugging runs): `games_start` with `launchInputs: {"runTests": true, "rimworldVersion": "<version>"}`, wait with `.vscode/wait_for_test_runner.sh <version>`, which prints the `[Passed]`/`[Failed]` counts. All baseline tests must pass and the passed count must equal that version's `[Test]` count from step 0. Investigate failures: a failure that is a logged warning/error is a whitelisting question (step 4), anything else is a real conversion mistake (commonly swapped operands: `AreEqual(expected, actual)`).
+Run the full suite once, on 1.7, or on 1.6 if the mod doesn't support 1.7; step 3's build covers the other versions. Use `.vscode/run_tests.sh <version>` (CLAUDE.md, "Running the test suite"; symlink it from `../../rimworld-utils/run_tests.sh` if `.vscode/` lacks it), unfiltered, since the passed count must match the baseline; use `--filter` for any intermediate debugging runs. It prints the `[Passed]`/`[Failed]` counts. All baseline tests must pass and the passed count must equal that version's `[Test]` count from step 0. Investigate failures: a failure that is a logged warning/error is a whitelisting question (step 4), anything else is a real conversion mistake (commonly swapped operands: `AreEqual(expected, actual)`).
 
 ## 7. Finish
 

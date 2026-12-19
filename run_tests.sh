@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Runs a mod's in-game tests and prints the result, in one call: launches gabs-launch.sh in the
+# background (without GABS) and waits with wait_for_test_runner.sh. It finds the project from its own
+# path, so it must be called through the project's .vscode/run_tests.sh symlink.
+#
+# Usage: .vscode/run_tests.sh [--filter EXPR] [--plan NAME] [--timeout SECONDS] [--keep-running] [VERSION]
+#        .vscode/run_tests.sh --stop [VERSION]
+#
+#   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
+#                   .vscode/build_config.sh, else 1.7.
+#   --filter EXPR   DevTools filter expression (--where), e.g. 'class == FooTests || method == Bar'.
+#   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests; --filter
+#                   then filters the plan's jobs' tests.
+#   --timeout       Passed to wait_for_test_runner.sh (default 590).
+#   --keep-running  RimTest Redux only: leave the game running at the main menu after the run.
+#   --stop          Stop this project's game for VERSION, as games_stop would, and exit.
+#
+# Exit codes are wait_for_test_runner.sh's, plus:
+#   6  a game or launch for this project is already running (GABS-launched or not); nothing started
+#
+# A DevTools game quits by itself at the end of the run, and this script returns once it has. On exit
+# code 5 this script stops the game; on 124 it leaves it running. RimTest Redux games are stopped after the run unless --keep-running.
+# The launcher's own output is in .savedatafolder/<version>/run_tests.log.
+
+set -euo pipefail
+
+SCRIPT="${BASH_SOURCE[0]}"
+PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
+
+FILTER=""
+PLAN=""
+TIMEOUT=""
+KEEP_RUNNING=false
+STOP=false
+VERSION=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --filter) FILTER="${2:?--filter needs a value}"; shift 2 ;;
+        --plan) PLAN="${2:?--plan needs a value}"; shift 2 ;;
+        --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
+        --keep-running) KEEP_RUNNING=true; shift ;;
+        --stop) STOP=true; shift ;;
+        -h|--help) sed -n '2,23p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "Unknown option: $1" >&2; exit 4 ;;
+        *) VERSION="$1"; shift ;;
+    esac
+done
+
+if [[ -z "$VERSION" ]]; then
+    VERSION="$(
+        set +eu
+        [[ -f "$PROJECT_DIR/.vscode/build_config.sh" ]] && source "$PROJECT_DIR/.vscode/build_config.sh" >/dev/null 2>&1
+        echo "${RIMWORLD_VERSION:-}"
+    )"
+    VERSION="${VERSION:-1.7}"
+fi
+
+SAVE_DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
+STOP_COMMAND=".vscode/run_tests.sh --stop $VERSION"
+
+# The bracket keeps the pattern from matching the pkill/pgrep command line itself.
+GAME_PATTERN="[-]savedatafolder=$SAVE_DIR"
+
+game_running() {
+    flatpak-spawn --host pgrep -f -- "$GAME_PATTERN" >/dev/null 2>&1
+}
+
+# A gabs-launch.sh started in this project, by GABS or by this script, that may still be building.
+launcher_running() {
+    local pid
+    for pid in $(pgrep -f 'gabs-launch[.]sh' || true); do
+        [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$PROJECT_DIR" ]] && return 0
+    done
+    return 1
+}
+
+# Ends the game; gabs-launch.sh then restores ModsConfig.xml and writes game-exited.
+stop_game() {
+    flatpak-spawn --host pkill -f -- "$GAME_PATTERN" || true
+    local deadline=$((SECONDS + 30))
+    while game_running && ((SECONDS < deadline)); do
+        sleep 1
+    done
+    if game_running; then
+        echo "The game for RimWorld $VERSION is still running 30 s after being told to stop." >&2
+        return 1
+    fi
+}
+
+if [[ "$STOP" == true ]]; then
+    if ! game_running; then
+        echo "No game for RimWorld $VERSION is running in $PROJECT_DIR."
+        exit 0
+    fi
+    stop_game
+    echo "Stopped the game for RimWorld $VERSION."
+    exit 0
+fi
+
+FRAMEWORK=""
+for csproj in "$PROJECT_DIR"/Source/*.Tests/*.csproj; do
+    [[ -f "$csproj" ]] || continue
+    if rg -q 'DevTools.csproj' "$csproj"; then
+        FRAMEWORK=DevTools
+    elif rg -q 'RimTestRedux.csproj' "$csproj"; then
+        FRAMEWORK=RimTest
+    fi
+    [[ -n "$FRAMEWORK" ]] && break
+done
+if [[ -z "$FRAMEWORK" ]]; then
+    echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
+    exit 4
+fi
+if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || -n "$PLAN" ) ]]; then
+    echo "--filter and --plan need a DevTools test project" >&2
+    exit 4
+fi
+
+if game_running || launcher_running; then
+    echo "A game or launch for this project is already running (started by GABS or run_tests.sh). Stop it with games_stop or $STOP_COMMAND first."
+    exit 6
+fi
+
+LAUNCH_ARGS=(--rimworld-version "$VERSION")
+if [[ -n "$PLAN" ]]; then
+    LAUNCH_ARGS+=(--test-plan "$PLAN" --exit)
+elif [[ "$FRAMEWORK" == DevTools ]]; then
+    LAUNCH_ARGS+=(--test --exit)
+fi
+[[ -n "$FILTER" ]] && LAUNCH_ARGS+=(--where "$FILTER")
+
+WAIT_ARGS=()
+[[ -n "$PLAN" ]] && WAIT_ARGS+=(--plan)
+[[ -n "$TIMEOUT" ]] && WAIT_ARGS+=(--timeout "$TIMEOUT")
+WAIT_ARGS+=("$VERSION")
+
+# Mark the launch as pending before the launcher starts, so the wait can't read the previous run's
+# game-exited/launch-failed. If the launcher dies before its own exit trap is set up, the wrapper
+# turns the leftover launch-pending into launch-failed.
+mkdir -p "$SAVE_DIR"
+rm -f "$SAVE_DIR/launch-failed" "$SAVE_DIR/game-exited"
+touch "$SAVE_DIR/launch-pending"
+(
+    cd "$PROJECT_DIR"
+    exec setsid bash -c '
+        save_dir=$1
+        shift
+        "$@"
+        status=$?
+        if [[ -e "$save_dir/launch-pending" ]]; then
+            echo "$status" > "$save_dir/launch-failed"
+            rm -f "$save_dir/launch-pending"
+        fi
+    ' bash "$SAVE_DIR" "$PROJECT_DIR/.vscode/gabs-launch.sh" "${LAUNCH_ARGS[@]}"
+) </dev/null >"$SAVE_DIR/run_tests.log" 2>&1 &
+
+set +e
+RUN_TESTS_STOP="$STOP_COMMAND" "$PROJECT_DIR/.vscode/wait_for_test_runner.sh" "${WAIT_ARGS[@]}"
+STATUS=$?
+set -e
+
+if [[ "$STATUS" == 5 ]] || [[ "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == false && "$STATUS" != 124 ]]; then
+    if game_running; then
+        stop_game && echo "Stopped the game."
+    fi
+fi
+
+# The result is in the log before the game has quit; wait for the launcher to exit, which restores
+# the instance's config, so the next run can start right away.
+if [[ "$STATUS" != 124 && ! ( "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == true ) ]]; then
+    deadline=$((SECONDS + 60))
+    while { launcher_running || game_running; } && ((SECONDS < deadline)); do
+        sleep 1
+    done
+    if launcher_running || game_running; then
+        echo "The game hasn't exited 60 s after the run; stop it with $STOP_COMMAND before the next run."
+    fi
+fi
+exit "$STATUS"

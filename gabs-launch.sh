@@ -41,6 +41,9 @@
 # Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout) on top. RimWorld 1.7
 # and later have no -logfile option, so their output is written to Player.log instead.
 #
+# run_tests.sh also runs this script directly, without GABS, for test runs; the GABP variables are
+# then not set and not forwarded.
+#
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
 # launch. To pick the version per launch and for DevTools test runs (see devtools.md), declare
@@ -209,7 +212,7 @@ if [[ "$RUNNING_TESTS" == true ]]; then
 
     # DevTools test plans can rewrite ModsConfig.xml. Keep timestamped copies (only when the
     # content changed, newest 5) so a run's actual mod list stays available, and remember the
-    # latest one in RESTORE_BACKUP so restore_mods_config (below) can put it back once the game
+    # latest one in RESTORE_BACKUP so restore_instance_config (below) can put it back once the game
     # exits.
     MODS_CONFIG="$SAVE_DIR/Config/ModsConfig.xml"
     RESTORE_BACKUP=""
@@ -223,11 +226,28 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     fi
 fi
 
-# Puts RESTORE_BACKUP (see above) back over ModsConfig.xml once the game has exited, so a
-# DevTools test run never leaves the mod list altered no matter how the game terminated. A no-op
-# outside test runs, or when no pre-run ModsConfig.xml existed to back up.
-restore_mods_config() {
-    [[ "$RUNNING_TESTS" == true && -n "$RESTORE_BACKUP" ]] && cp "$RESTORE_BACKUP" "$MODS_CONFIG"
+# An unfocused or hidden game stops updating, so its tests never start, unless it runs in the
+# background. Under GABS, RimBridgeServer turns that on; without GABS (run_tests.sh), the instance's
+# Prefs.xml is switched on for the launch and switched back once the game exits.
+PREFS="$SAVE_DIR/Config/Prefs.xml"
+RESTORE_PREFS_RUN_IN_BACKGROUND=false
+if [[ -z "${GABP_SERVER_PORT:-}" && -f "$PREFS" ]] \
+    && grep -q '<runInBackground>False</runInBackground>' "$PREFS"; then
+    sed -i 's#<runInBackground>False</runInBackground>#<runInBackground>True</runInBackground>#' "$PREFS"
+    RESTORE_PREFS_RUN_IN_BACKGROUND=true
+fi
+
+# Once the game has exited, however it terminated: puts RESTORE_BACKUP (see above) back over
+# ModsConfig.xml after a test run, so it never leaves the mod list altered, and switches
+# runInBackground back off if this launch switched it on.
+restore_instance_config() {
+    if [[ "$RUNNING_TESTS" == true && -n "$RESTORE_BACKUP" ]]; then
+        cp "$RESTORE_BACKUP" "$MODS_CONFIG"
+    fi
+    if [[ "$RESTORE_PREFS_RUN_IN_BACKGROUND" == true ]]; then
+        sed -i 's#<runInBackground>True</runInBackground>#<runInBackground>False</runInBackground>#' "$PREFS"
+    fi
+    return 0
 }
 
 # flatpak-spawn --host hands the game off to a host-side process tree that isn't a descendant of
@@ -238,7 +258,7 @@ restore_mods_config() {
 stop_game() {
     flatpak-spawn --host pkill -f -- "-savedatafolder=$SAVE_DIR" || true
     wait "$GAME_PID" 2>/dev/null
-    restore_mods_config
+    restore_instance_config
     exit 0
 }
 trap stop_game TERM INT
@@ -250,6 +270,17 @@ else
     CAPTURED_LOG="$SAVE_DIR/Player.log"
     # -NoFileLog (1.7+) keeps the game from writing its own Player.log into the main game directory.
     LOG_ARGS=(-NoFileLog)
+fi
+
+# Launched by run_tests.sh rather than GABS, there is no GABP server to forward, and RimBridgeServer
+# (if enabled) runs standalone.
+GABP_ENV=()
+if [[ -n "${GABP_SERVER_PORT:-}" ]]; then
+    GABP_ENV=(
+        --env=GABP_SERVER_PORT="$GABP_SERVER_PORT"
+        --env=GABP_TOKEN="${GABP_TOKEN:?GABP_TOKEN not set while GABP_SERVER_PORT is}"
+        --env=GABS_GAME_ID="${GABS_GAME_ID:-rimworld}"
+    )
 fi
 
 rm -f "$LAUNCH_PENDING"
@@ -270,9 +301,7 @@ flatpak-spawn --host bash -c '
   --filesystem="$PROJECT_DIR" \
   --filesystem="$GAME_DIR" \
   --env=HARMONY_LOG_FILE="$SAVE_DIR/Harmony.log" \
-  --env=GABP_SERVER_PORT="${GABP_SERVER_PORT:?GABP_SERVER_PORT not set; run this script through GABS}" \
-  --env=GABP_TOKEN="${GABP_TOKEN:?GABP_TOKEN not set; run this script through GABS}" \
-  --env=GABS_GAME_ID="${GABS_GAME_ID:-rimworld}" \
+  "${GABP_ENV[@]}" \
   --env=PRESSURE_VESSEL_FILESYSTEMS_RW="$PROJECT_DIR:$GAME_DIR" \
   --env=SteamAppId=294100 \
   --env=SteamGameId=294100 \
@@ -292,5 +321,5 @@ set +e
 wait "$GAME_PID"
 GAME_EXIT=$?
 set -e
-restore_mods_config
+restore_instance_config
 exit "$GAME_EXIT"

@@ -5,10 +5,13 @@
 #
 # Usage: full_suite.sh <command> [args]
 #
-#   plan                          List the runs, how to start each, and their recorded results.
+#   plan                          List the runs, the command for each, and their recorded results.
+#   run <version> <run> [--timeout SECONDS]
+#                                 Run it with .vscode/run_tests.sh and record its result. <run> is
+#                                 `suite` or `plan:<Name>`.
 #   wait <version> <run> [--timeout SECONDS]
-#                                 Wait for a started run with .vscode/wait_for_test_runner.sh and
-#                                 record its result. <run> is `suite` or `plan:<Name>`.
+#                                 Wait again for a run that timed out, with
+#                                 .vscode/wait_for_test_runner.sh, and record its result.
 #   skip <version> <run> <reason> Record a run as skipped (only with the user's agreement).
 #   status                        Show recorded results; exits 0 only when every run passed or
 #                                 was skipped on the current code.
@@ -35,7 +38,7 @@ FRAMEWORK="$(bump_check_test_framework)"
 mapfile -t VERSIONS < <(bump_check_test_versions)
 FINGERPRINT="$(bump_check_fingerprint)"
 
-# Each test plan's name (the first <name> in its file, which the testPlan launch input matches).
+# Each test plan's name (the first <name> in its file, which run_tests.sh --plan matches).
 plan_names() {
     [[ "$FRAMEWORK" == DevTools && -d TestPlans ]] || return 0
     local file
@@ -75,15 +78,17 @@ valid_run() {
     fi
 }
 
-start_args() {
-    local version="$1" run="$2"
-    if [[ "$FRAMEWORK" == RimTest ]]; then
-        echo "{\"rimworldVersion\": \"$version\"}"
-    elif [[ "$run" == suite ]]; then
-        echo "{\"rimworldVersion\": \"$version\", \"runTests\": true}"
-    else
-        echo "{\"rimworldVersion\": \"$version\", \"testPlan\": \"${run#plan:}\"}"
-    fi
+# Records a run_tests.sh/wait_for_test_runner.sh exit code as the run's result, then exits with it.
+record_status() {
+    local version="$1" run="$2" status="$3"
+    case "$status" in
+        0) record "$version" "$run" passed ;;
+        1) record "$version" "$run" failed "tests failed" ;;
+        2) record "$version" "$run" failed "run didn't finish" ;;
+        3) record "$version" "$run" failed "launch or build failed" ;;
+        *) echo "Not recorded: the run has no result yet (exit code $status)." ;;
+    esac
+    exit "$status"
 }
 
 # Prints the table of runs; returns 0 only if every run passed or was skipped on the current code.
@@ -130,40 +135,36 @@ case "$command" in
         echo "Versions: ${VERSIONS[*]}"
         echo "Code fingerprint: $FINGERPRINT"
         echo
-        echo "Runs, one at a time (games_start, then the wait command; <game-id> is this project's GABS game):"
+        echo "Runs, one at a time:"
         for version in "${VERSIONS[@]}"; do
             while IFS= read -r run; do
-                echo "  games_start {\"gameId\": \"<game-id>\", \"launchInputs\": $(start_args "$version" "$run")}"
-                echo "  $0 wait $version $run"
-                echo
+                echo "  $0 run $version $run"
             done < <(runs)
         done
+        echo
         echo "Recorded results:"
         show_status || true
         ;;
-    wait)
+    run | wait)
         require_tests
-        version="${1:?usage: wait <version> <run> [--timeout SECONDS]}"
-        run="${2:?usage: wait <version> <run> [--timeout SECONDS]}"
+        version="${1:?usage: $command <version> <run> [--timeout SECONDS]}"
+        run="${2:?usage: $command <version> <run> [--timeout SECONDS]}"
         shift 2
         valid_run "$version" "$run"
-        wait_args=()
-        [[ "$run" == plan:* ]] && wait_args+=(--plan)
         set +e
-        .vscode/wait_for_test_runner.sh "${wait_args[@]}" "$@" "$version"
+        if [[ "$command" == run ]]; then
+            run_args=()
+            [[ "$run" == plan:* ]] && run_args+=(--plan "${run#plan:}")
+            .vscode/run_tests.sh "${run_args[@]}" "$@" "$version"
+        else
+            wait_args=()
+            [[ "$run" == plan:* ]] && wait_args+=(--plan)
+            RUN_TESTS_STOP=".vscode/run_tests.sh --stop $version" \
+                .vscode/wait_for_test_runner.sh "${wait_args[@]}" "$@" "$version"
+        fi
         status=$?
         set -e
-        case "$status" in
-            0) record "$version" "$run" passed ;;
-            1) record "$version" "$run" failed "tests failed" ;;
-            2) record "$version" "$run" failed "run didn't finish" ;;
-            3) record "$version" "$run" failed "launch or build failed" ;;
-            *) echo "Not recorded: the run has no result yet (wait_for_test_runner.sh exit code $status)." ;;
-        esac
-        if [[ "$FRAMEWORK" == RimTest && ( "$status" == 0 || "$status" == 1 ) ]]; then
-            echo "RimTest Redux leaves the game running: stop it with games_stop before the next run."
-        fi
-        exit "$status"
+        record_status "$version" "$run" "$status"
         ;;
     skip)
         require_tests
@@ -199,7 +200,7 @@ case "$command" in
         echo "Recorded results cleared."
         ;;
     *)
-        sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
         [[ "$command" == -h || "$command" == --help ]] && exit 0
         exit 4
         ;;

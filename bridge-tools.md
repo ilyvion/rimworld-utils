@@ -60,7 +60,7 @@ The companion is one more project in the mod's solution, built like the test pro
 
 Nothing else changes: `LoadFolders.xml` already lists `<version>` (or the default folders apply), and `build.sh` copies the whole `<version>` folder.
 
-The mod has a `<version>/BridgeTools` folder for each version it was built for. Only RimWorld 1.7 is checked with GABS (CLAUDE.md, "Running the test suite under GABS").
+The mod has a `<version>/BridgeTools` folder for each version it was built for. Only RimWorld 1.7 is checked with GABS (CLAUDE.md, "Running the test suite").
 
 Verified: this layout builds with 0 warnings for 1.7 (`net10.0`) and 1.6 (`net481`) against `Common.props`.
 

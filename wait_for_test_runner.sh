@@ -23,6 +23,9 @@
 #   5    DevTools failed to start (its types didn't load), so no run will happen; the game is still
 #        running, so stop it with games_stop
 #   124  timed out; the run may still be going
+#
+# run_tests.sh sets RUN_TESTS_STOP to its stop command, which the messages for 5 and 124 then name
+# instead of games_stop/games_status.
 
 set -euo pipefail
 
@@ -35,7 +38,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -112,7 +115,11 @@ echo "Waiting for the $FRAMEWORK $([[ "$PLAN" == true ]] && echo "test plan" || 
 deadline=$((SECONDS + TIMEOUT))
 until finished; do
     if ((SECONDS >= deadline)); then
-        echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
+        if [[ -n "${RUN_TESTS_STOP:-}" ]]; then
+            echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with .vscode/wait_for_test_runner.sh, or stop it with $RUN_TESTS_STOP."
+        else
+            echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
+        fi
         exit 124
     fi
     sleep 2
@@ -132,7 +139,11 @@ if [[ -e "$FAILED" ]]; then
 fi
 
 if [[ ! -e "$EXITED" ]] && devtools_failed; then
-    echo "DevTools failed to start, so the tests won't run; the game is still running: stop it with games_stop."
+    if [[ -n "${RUN_TESTS_STOP:-}" ]]; then
+        echo "DevTools failed to start, so the tests won't run; the game is being stopped."
+    else
+        echo "DevTools failed to start, so the tests won't run; the game is still running: stop it with games_stop."
+    fi
     echo "First errors in $DIR/Player.log (an assembly that doesn't load, often a dependency mod not installed for this version):"
     grep -E "$DEVTOOLS_FAILED_PATTERN|Could not resolve type|ReflectionTypeLoadException getting types" "$DIR/Player.log" \
         | cut -c1-300 | awk '!seen[$0]++' | head -n 15

@@ -137,7 +137,7 @@ Rebuild all versions (`OBJ_DIR=obj/agent .vscode/build_all.sh`) before moving on
 ## Verify
 
 - `csharpier format .`
-- Run the test suite on 1.6 (see `gabs.md`). It's the regression check for the null checks and, when the mod has its own copy of the helpers or `Lock`, the runtime check for them and for the `StringBuilder.Append` and `Enum` shims.
+- Run the test suite on 1.6 (`.vscode/run_tests.sh 1.6`). It's the regression check for the null checks and, when the mod has its own copy of the helpers or `Lock`, the runtime check for them and for the `StringBuilder.Append` and `Enum` shims.
 - Players can't see any of these changes, so they don't need a changelog entry.
 - Summarize for the user:
     - the nullability fixes, by kind

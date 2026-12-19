@@ -2,7 +2,7 @@
 
 > This file is usually a symlink into sibling mod repos; its canonical home is `rimworld-utils/CLAUDE.md`. To edit it, write to `readlink -f CLAUDE.md` (writes through the symlink are refused).
 >
-> Every `.md` linked from here (`gabs.md`, `tests.md`, `lore/…`, etc.) exists only in the canonical directory, not in this repo. Resolve it once with `dirname "$(readlink -f CLAUDE.md)"` and read linked files from there; don't `readlink`/`ls` them individually. If that prints this repo's own path, read them directly.
+> Every `.md` linked from here (`tests.md`, `devtools.md`, `lore/…`, etc.) exists only in the canonical directory, not in this repo. Resolve it once with `dirname "$(readlink -f CLAUDE.md)"` and read linked files from there; don't `readlink`/`ls` them individually. If that prints this repo's own path, read them directly.
 >
 > A repo's own instructions live in its `CLAUDE.local.md` (loaded after this file); edit that, not this, for repo-specific changes.
 
@@ -92,14 +92,35 @@ Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestS
 - [DevTools reference](devtools.md): read before writing, converting or running DevTools tests.
 - To convert RimTest Redux to DevTools, use the `rimtest-to-devtools` skill.
 
-## Running the test suite under GABS
+## Running the test suite
 
-- [gabs.md](gabs.md): launching RimWorld under GABS to run the tests. Read only the sections for the project's framework (`grep -n '^## ' gabs.md`; DevTools projects skip the RimTest Redux "Running the tests" and "Before launching" sections). For full AI-driven game sessions, use the `run` skill instead.
+Run the tests with one foreground Bash call (`timeout: 600000`), which builds the version, launches the game, waits for the run and prints the result:
+
+```
+.vscode/run_tests.sh [--filter '<expr>'] [--plan <name>] [--timeout SECONDS] [<version>]
+```
+
+- `--filter` is a DevTools filter expression: `class == FooTests || method == Bar`. Join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`; full grammar in devtools.md, "Filter expressions". `--plan` runs `TestPlans/<name>.xml`. `<version>` defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
+- It prints the passed and failed counts, each failure's message (stack frames are in `.savedatafolder/<version>/Test.log`) and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Exit codes:
+
+  | Code | Meaning |
+  |---|---|
+  | 0 | The tests ran and passed |
+  | 1 | At least one test failed |
+  | 2 | The game exited without finishing the run (crash, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
+  | 3 | The build failed; it prints the errors |
+  | 4 | Usage error |
+  | 5 | DevTools failed to start; it prints the load errors (often a dependency mod not installed for this version: `OBJ_DIR=obj/agent .vscode/build_all.sh` in that mod installs every version) and stops the game |
+  | 6 | A game for this project is already running; stop it with `.vscode/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
+  | 124 | Timed out (default 590 s); the run may still be going: wait again with `.vscode/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
+
+- A RimTest Redux project needs RimTest Redux enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run. `--filter` and `--plan` are DevTools only. Its game is stopped after the run unless `--keep-running` is passed (pass it when the reply asks the user to check something in that game).
+- For a live game session (screenshots, UI, debug actions), use the `run` skill.
 - Run tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
-- **A task runs only the tests for what it changed, filtered (DevTools `testFilter`), never the full unfiltered suite.** The full suite (every tested version, every test plan) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts) still does one.
+- **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts) still does one.
 - [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, use the `add-bridge-tools` skill.
-- **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both. `games_start` can return before the old logs are replaced, so wait with `.vscode/wait_for_test_runner.sh` (see gabs.md), which ignores the old logs and also ends when the launch fails or the game exits.
-- Each project's GABS-launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
+- **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
+- Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
 
 ## Hot reload
 
@@ -113,7 +134,7 @@ Every code change needs tests where testable. See [tests.md](tests.md).
 
 - **Bug fix:** write the test reproducing the bug first and run it, filtered, before touching the code under test: it must fail on its assertion, not on a compile error. Then fix the bug and rerun it to see it pass. Don't revert a fix to check that a test catches it.
 - **Changing working behavior that has no coverage:** first write a passing test capturing current behavior, then change it and update the test.
-- **Checking a change in a live game:** don't launch a live game session unless asked to; running the test suite under GABS is fine. When asked, write and run the change's tests first (extracting the logic to test as tests.md describes). The in-game check confirms what the tests already cover; it doesn't replace them.
+- **Checking a change in a live game:** don't launch a live game session unless asked to; running the test suite is fine. When asked, write and run the change's tests first (extracting the logic to test as tests.md describes). The in-game check confirms what the tests already cover; it doesn't replace them.
 
 Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`. Shared DevTools scene and cleanup code lives in `TestKit/` (see [devtools.md](devtools.md)'s scene harness section); extend it rather than writing another copy in a mod.
 
@@ -123,7 +144,7 @@ Tests must never depend on the current value of any mod setting (this mod's or a
 - A change that only rewords existing translation text (Keyed or DefInjected values) or edits documentation needs no build or test run. Defs, XML patches, `About.xml`, and adding, removing or renaming a translation key or changing its placeholders (`LanguageData` is generated from them) do.
 - Success means 0 warnings and 0 errors. Fix warnings your change introduced and rebuild until clean.
 - While iterating, build only the version you test on, with `OBJ_DIR=obj/agent .vscode/build.sh <version>` (direct `dotnet build`: `--property BaseIntermediateOutputPath=obj/agent/<version>/`). The user's IDE uses `obj/<version>`; sharing it causes `CS0009: ... Image is too small` and missing-type errors. Never delete or clean `obj/<version>`.
-- Don't build before a GABS launch: `gabs-launch.sh` builds the launched version itself (with `OBJ_DIR` set), and a failed build makes `.vscode/wait_for_test_runner.sh` exit with code 3 and print the build's errors.
+- Don't build before a test run or GABS launch: `gabs-launch.sh` builds the launched version itself (with `OBJ_DIR` set), and a failed build makes `.vscode/run_tests.sh` exit with code 3 and print the build's errors.
 - Run `OBJ_DIR=obj/agent .vscode/build_all.sh` once, when the change is otherwise done, to verify every version in `About/About.xml` `<supportedVersions>`: it lists each version's distinct warnings and errors and ends with a per-version summary. Run it again only if fixing what it reports changes code. Pass versions as arguments to build only those.
 - Builds are incremental. A project recompiles, and reports all its warnings, when any of its source files changed; a project with nothing new to compile reports none. To list warnings in code you haven't changed, pass `--rebuild` (`REBUILD=true` for `build.sh`), which recompiles everything. Don't delete `obj/agent` unless the build output looks stale.
 

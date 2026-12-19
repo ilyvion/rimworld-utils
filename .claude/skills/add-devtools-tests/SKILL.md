@@ -1,6 +1,6 @@
 ---
 name: add-devtools-tests
-description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, .sln entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, GABS launch inputs. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
+description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, .sln entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, the test runner symlink. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
 ---
 
 # Adding a DevTools test project to an existing mod
@@ -72,13 +72,9 @@ For each DevTools version:
 
 No CI changes are needed: Release builds skip the test project, and a Release restore works without a DevTools checkout.
 
-## 6. GABS launch inputs
+## 6. Test runner
 
-Running the suite through GABS needs the mod's GABS game entry to declare the `runTests`, `testFilter` and `testPlan` launch inputs (devtools.md "Verified workflow").
-
-1. Check with `games_show` for the project's game. Use the GABS MCP tools only, never the `gabs` CLI.
-2. If the inputs are missing, propose adding them to that game's entry in `~/.gabs/config.json`, copied from another game that already has them. This is the user's own config, so get their go-ahead before editing.
-3. If the mod has no GABS game entry at all, tell the user. Don't create one unasked.
+Tests run with `.vscode/run_tests.sh` (CLAUDE.md, "Running the test suite"). If `.vscode/` has no `run_tests.sh`, add it as a symlink to `../../rimworld-utils/run_tests.sh`, like the other `.vscode/` scripts.
 
 ## 7. Finish
 
@@ -87,6 +83,6 @@ Summarize for the user:
 - the files created or changed;
 - the versions tests build for, and which versions get an empty test assembly;
 - the expected `CS0436`;
-- the GABS state.
+- whether `.vscode/run_tests.sh` was added.
 
 There are no tests yet, so nothing can be run. Suggest `/rimworld-testing-opportunities` to find what to test first. Leave the commit to the user.

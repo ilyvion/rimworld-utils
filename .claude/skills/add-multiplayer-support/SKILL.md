@@ -243,7 +243,7 @@ For features not being synced in this pass:
   - Follow `tests.md`.
 - **Build** every supported version per CLAUDE.md (0 warnings, 0 errors) and run `csharpier format .`.
 - **Startup check** (agent-runnable):
-  - Launch a Multiplayer-supported version with the Multiplayer mod active (the `run` skill or `gabs.md`).
+  - Launch a Multiplayer-supported version with the Multiplayer mod active (the `run` skill).
   - Confirm `Player.log` has no `Multiplayer ::` errors, `SerializationException`, `ILGenerator`, or "Error registering" lines mentioning the mod.
   - Registration problems surface here, at startup.
 - **Session test.** This needs the user, since it requires hosting. Ask them to:
