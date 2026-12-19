@@ -21,7 +21,7 @@ The marker records a fingerprint of the mod's files (documentation excluded); `b
 
 ## 2. Check in game
 
-1. Launch and connect by following the `rimworld-utils:run` skill's "Prerequisites", "Launching", "Waiting for the game to be ready" and "Attention items" sections directly (don't invoke the skill). For the `gameId`, `games_list`, then `games_show` to confirm the entry's `workingDir` is this repository; don't assume it equals the directory name.
+1. Invoke the `run` skill with the Skill tool, then launch and connect by following its "Prerequisites", "Launching", "Waiting for the game to be ready" and "Attention items" sections. For the `gameId`, `games_list`, then `games_show` to confirm the entry's `workingDir` is this repository; don't assume it equals the directory name.
 2. Version: check on the latest version in About.xml's `supportedVersions` that has a GABS launch (`rimworldVersion` launch input). Also check an older version when a change has code specific to it (`#if v1_6`, a version load folder).
 3. Get a colony: load a save from `.savedatafolder/<version>/Saves/` if one suits, otherwise start a new game through the bridge's tools (`games_tool_names` with a `query` such as `game`, `debug` or `colony`). Don't delete or overwrite saves you didn't create.
 4. For each item: drive the game to it (debug actions to spawn things or advance time, UI targets to open windows and click), take a screenshot (`rimworld/take_screenshot`) and look at it, and read the log (`rimbridge/list_logs`) for errors and warnings since the last check. Record for each item what you did and what you saw.

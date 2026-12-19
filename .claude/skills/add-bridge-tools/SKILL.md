@@ -39,7 +39,7 @@ Follow `bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry witho
 
 This skill's task includes a live game run; CLAUDE.md's "don't launch a live game session unless asked" doesn't apply to it.
 
-1. Launch as in the `run` skill (`brrainz.rimbridgeserver` enabled in the instance's `ModsConfig.xml`).
+1. Invoke the `run` skill with the Skill tool, then launch as it says (`brrainz.rimbridgeserver` enabled in the instance's `ModsConfig.xml`).
 2. `games_tool_names` with the mod prefix lists each new tool; `games_tool_detail` shows the expected parameters.
 3. Call each tool in the situation it's for (a loaded colony from `rimworld/start_debug_game_ready`, or a save), and check its result against what the game shows.
 4. Fix and relaunch (`games_stop`, `games_start`) until each tool does what it says. Stop the game when done, as the `run` skill says.
