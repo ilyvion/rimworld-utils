@@ -5,7 +5,7 @@ description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mo
 
 # Adding a DevTools test project to an existing mod
 
-Sets up an empty, buildable `<Mod>.Tests` project run in-game by DevTools. Writes no test fixtures and changes no mod behavior. Read `devtools.md` first, at least "Overview", "Referencing and discovery" and "Project setup used by RealisticOrbitalTrade". It sits in the shared directory next to `CLAUDE.md`; find that directory as described at the top of `CLAUDE.md`.
+Sets up an empty, buildable `<Mod>.Tests` project run in-game by DevTools. Writes no test fixtures and changes no mod behavior. Read `devtools/overview.md` and `devtools/project-setup.md` first. They sit in the shared directory next to `CLAUDE.md`; find that directory as described at the top of `CLAUDE.md`.
 
 **Reference project:** `../RealisticOrbitalTrade` (`Source/RealisticOrbitalTrade.Tests/RealisticOrbitalTrade.Tests.csproj` and `RealisticOrbitalTrade.sln`).
 
@@ -34,8 +34,8 @@ Create `Source/<Mod>.Tests/<Mod>.Tests.csproj` by copying RealisticOrbitalTrade'
 - **Version conditions:** keep the DevTools `ProjectReference` group conditioned on the DevTools versions. If only one of 1.6/1.7 is supported, drop the other from the condition.
 - **Groups for the other versions:** keep the `<Compile Remove="**/*.cs" />` group and the `CS0436` `NoWarn` group, conditioned on the other versions. If there are no other versions, delete both groups and their comments.
 - **Comments:** make them describe this mod's actual setup (its `.sln` name, the versions it builds tests for), with no RealisticOrbitalTrade-specific or historical narration.
-- **ILRepack:** if the main project ILRepacks dependencies, the 1.7 test build needs the main project to set `<ProduceReferenceAssembly>false</ProduceReferenceAssembly>` (see devtools.md "Project setup").
-- **Integration projects:** if the mod has them (`Source/<Mod>.<Integration>`), ask whether they should get their own test projects. Those keep their `Integrations/<X>/<version>/Assemblies` output (devtools.md, last bullet of "Project setup").
+- **ILRepack:** if the main project ILRepacks dependencies, the 1.7 test build needs the main project to set `<ProduceReferenceAssembly>false</ProduceReferenceAssembly>` (see `devtools/project-setup.md`).
+- **Integration projects:** if the mod has them (`Source/<Mod>.<Integration>`), ask whether they should get their own test projects. Those keep their `Integrations/<X>/<version>/Assemblies` output (`devtools/project-setup.md`, last bullet).
 
 ## 2. Solution
 

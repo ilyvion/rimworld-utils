@@ -1,0 +1,94 @@
+# DevTools: writing tests
+
+## Fixtures (test classes)
+
+```csharp
+using DevTools.Testing;
+
+namespace MyMod.Tests;
+
+[TestFixture(TestType.MainMenu)]
+internal class WithCountTests           // NOT static
+{
+    [Test]
+    public void CopiesAllFields()       // instance or static both work
+    {
+        Expect.AreEqual(4, copy.count);
+    }
+}
+```
+
+- `[TestFixture(TestType)]` on a class (`Testing/Test/Attributes/TestFixtureAttribute.cs`). **Static classes are silently skipped** (`type.IsAbstract` is true for static classes, `TryRegisterType` returns false without logging). A fixture must be non-abstract and have **exactly one public instance constructor**, otherwise `Log.Error("Unable to register X. It must have 1 public constructor.")` (`TestFixtureManager.TryRegisterType`). An implicit default constructor on an `internal` class satisfies this.
+- A **new instance is created per fixture run** (`Activator.CreateInstance`), shared across all `[Test]` methods of that fixture (fields persist between tests in the same run; not re-created per test). Setup/teardown and tests receive that instance; static test methods are invoked with it ignored.
+- Fixture name = `Type.Name` (no namespace) in logs and UI, followed by the constructor argument's text if it has one. Every fixture runs. Fixtures with the same full type name and argument text are numbered in registration order: the first has no number, the next ones end in `#2`, `#3`, etc., in both the label and `FullName` (`Namespace.Type(arg)#2.Method`). Different types with the same `Type.Name` (in other namespaces or nested in other classes) share a label but not a `FullName`.
+- `TestType` values: `MainMenu` (default program state, no game loaded), `Playing` (fresh world + map generated first, `Find.CurrentMap` valid), `PostGameExit` (game generated, then exits to main menu, tests run there). Fixtures run ordered by `TestType` (MainMenu, Playing, PostGameExit), then `[ExecutionPriority]` (higher first, `Priority.First = int.MaxValue`).
+- Scene changes happen only when the type changes (or the fixture has a save/custom game settings). Consecutive `Playing` fixtures share one map.
+
+## Attributes
+
+| Attribute | Target | Meaning |
+|---|---|---|
+| `[TestFixture(TestType)]` | class | Marks a fixture |
+| `[Test]` | method | A test. `void` = sync; `IEnumerator` = coroutine test (see below) |
+| `[TestCase(args..., ExpectedResult = x)]` (`AllowMultiple`; inherits `[Test]`) | method | Inline args; compares return value to `ExpectedResult` (floats via `Assert.AreApproximatelyEqual`, else `Assert.AreEqual`) |
+| `[SetUp]` / `[TearDown]` | method (`void` only) | Before/after each test. Multiple allowed, ordered by `[ExecutionPriority]`. TearDown runs in a `finally` |
+| `[OneTimeSetUp]` / `[OneTimeTearDown]` | method | Once per fixture run |
+| `[Parameters(a, b, ...)]` | test-method or **fixture-constructor** parameter | Inline values, one test/fixture per value. Only **one** parameter allowed per method/ctor |
+| `[ParametersSource("name")]` / `[ParametersSource(typeof(T), "name")]` | parameter | Static field (array) or static method returning `IEnumerable` |
+| `[DefsSource(params string[] packageIds)]` / `[DefsSource(typeof(T), "filterMethod", packageIds...)]` | parameter of `Def` type | All defs of that type (optionally from given mods, filter is a static `bool F(Def)`). `[DefParameters]` is `[Obsolete(error: true)]`, so using it fails the build |
+| `[Retry(n)]` | method | Retry a failed test up to `n` more times (also global `retryOnFailure` -> 1). Only the last attempt's result and failure details are kept, for the test and its fixture; each retry is logged as `Retrying...` at verbose level |
+| `[Disabled]` | class/method | Excluded entirely |
+| `[ExecutionPriority(int or Priority)]` | class/method | Ordering (higher first) |
+| `[TestCategory("a", "b")]` | class/method | Filterable metadata (`category`) |
+| `[WarningsAllowed(params string[] regexes)]` / `[ErrorsAllowed(params string[] regexes)]` | class/method | Logged warnings/errors matching a regex do not fail this fixture/test only |
+| `[TestDescription("...")]` | class/method | Tooltip in Test Explorer |
+| `[LoadSave("file")]` | class | Load this save instead of generating a game |
+| `[LoadIfModsActive(ids...)]`, `[LoadIfAnyModsActive(ids...)]` | class/method | Skip registration unless all/any of the mods are active (`ModLister.AllModsActiveNoSuffix`/`AnyModActiveNoSuffix`) |
+| `[LoadIfModsInactive(ids...)]` | class/method | Skip registration if any of the mods is active (`ModLister.AnyModActiveNoSuffix`) |
+| `[LoadIfRoyaltyActive]`, `[LoadIfIdeologyActive]`, `[LoadIfBiotechActive]`, `[LoadIfAnomalyActive]`, `[LoadIfOdysseyActive]` | class/method | DLC gates |
+
+There is no `[Ignore]`, `[Explicit]`, `[Timeout]`, `[ShouldThrow]`, or `[Values]`. `HideInUI` is internal.
+
+Fixture-level game settings are declared by implementing interfaces on the fixture class (`Testing/Test/Interfaces`): `IWorldGeneration { WorldGenerationSettings WorldGenerationSettings {get;} }`, `IMapGeneration { MapGenerationSettings MapGenerationSettings {get;} }`, `IScenario { Scenario Scenario {get;} }`, `IStoryteller { Storyteller Storyteller {get;} }`. Any of them makes the fixture regenerate the game/map; the environment is restored to default for the next fixture. `MapGenerationSettings` fields: `size` (150), `biome`, `mapGeneratorDef`, `extraGenStepDefs`, `postGenerationActions` (`List<Action>`), `Faction`. The default map is an all-concrete empty map with roofs and non-pawn things cleared (`MapGenerationSettings.Default`, `GenStep_EmptyMap`). Its `MapGeneratorDef` is added to the `DefDatabase` and its unspawned starting pawns are passed to the world (`PassStartingPawnsToWorld`), so a game saved from it loads again. `WorldGenerationSettings` fields: `percent` 0.05, `startingSeason` Summer, `startingPawnsRequired`, etc.
+
+## Test lifecycle (`TestRunner.TestRoutine`)
+
+1. `LongEventHandler.ExecuteWhenFinished` then a Unity coroutine (`CoroutineObject`) on the main thread; `Application.runInBackground = true` for the duration; it yields frames until no long event is queued or running (on 1.7 a yield can resume within the same frame, before `Root.uiRoot` exists).
+2. Seed: `Rand` is fixed (`randSeed` from config or random; `Starting tests with seed: N` is logged), with its iteration counter reset to 0, also before each world generation. Each world generation logs `Generating world with string: <seed string>` to `Test.log`.
+3. Per fixture: create instance -> scene change if needed (an exception in it fails the fixture with `Unable to transition scene to <TestType>`, marks its tests `Skipped`, and the next fixture regenerates the default game) -> `TestType.Playing`: camera jump to map -> pre-test actions (config; a failure fails the fixture, marks its tests `Skipped` and writes nothing to `Test.log` for it) -> `[OneTimeSetUp]` (an exception in it fails the fixture, but its tests still run) -> for each test: (`[SetUp]` -> test -> `[TearDown]`) with retries -> `[OneTimeTearDown]` -> post-test actions -> log fixture results.
+4. Each fixture and each test is wrapped in a `LogWatcher`: **any `Log.Warning`/`Log.Error`/exception logged during it fails the test** unless whitelisted (`[WarningsAllowed]`/`[ErrorsAllowed]` attributes, or the config's `failOnWarnings`/`failOnErrors`, default both `true`, and global `warningsAllowed`/`errorsAllowed` regex lists). Some logs the game writes by itself are always allowed (`LogWatcher.VanillaLogsAllowed`): the warnings `A hidden ritual precept was missing, adding: ...` (Ideology active), `Object with load ID Thing_... is referenced ... but is not deep-saved` and `did not find any valid rects to generate ruins in for bounds`, and the error `Faction ... contains ideo ... which was removed!` (Ideology active).
+5. At the end the game returns to the main menu (an exception from `GenScene.GoToMainMenu` is logged as `Exception thrown loading main menu.` and the run still finishes), `Tests finished in <ms> ms with <F> Failed, <P> Passed[, <S> Skipped.]` is written to `Test.log`, then `OnTestRunnerEnd`: optional report, and either `Application.Quit` (if `--exit`) or opens the Test Explorer.
+
+## Coroutine (multi-tick) tests
+
+A `[Test]` method returning `IEnumerator` is driven by the runner coroutine (`TestFunction.ExecuteRoutine`). An exception in the test, in any `IEnumerator` it yields at any depth, or in a `CustomYieldInstruction` such as a `WaitUntilTimeout` predicate fails that test; routines still suspended are disposed so their `finally`/`using` cleanup runs, and the run continues with the next test. A coroutine started separately with `StartCoroutine` is not covered. Yield `null` (next frame), any Unity yield instruction, or another `IEnumerator`, which starts in the same frame and resumes its parent in the frame it ends:
+
+```csharp
+[Test]
+public IEnumerator PawnFinishesJob()
+{
+    Pawn pawn = ...;
+    yield return new WaitTicks(60);                                  // game ticks
+    yield return new WaitUntilTimeout(() => pawn.Dead, maxTicksToWait: 600); // Test.Fail("Timed out") on timeout
+    yield return pawn.WaitJob(JobDefOf.Wait, timeoutTicks: 2500);            // WaitJobType.StartsJob | StartsAndFinishesJob | DoesntStartJob
+    yield return Test.Suspend(secondsTimeOut: 30, "Inspect the map");        // dialog; -1 = wait for close
+}
+```
+`WaitTicks`, `WaitUntilTimeout`, `WaitJob` count `Find.TickManager.TicksGame`; they only progress if the game is actually ticking (nothing in DevTools unpauses or sets speed) _(unverified in a live run)_. Async/`Task` and threads are not supported: tests run on the main thread.
+
+## Creating maps, pawns, things
+
+There are no factories for pawns/things. Use vanilla APIs (`ThingMaker.MakeThing`, `PawnGenerator.GeneratePawn`, `GenSpawn.Spawn`) on `Find.CurrentMap` in a `TestType.Playing` fixture, and clean up with `ScopeEntity`/`ScopeWorldObject`/`ScopeWindow` or `MapUtils.KillEverything(map)`. Pure-logic tests that only use `new Pawn()` / `new Thing()` (as the RimTest Redux tests do) work in `TestType.MainMenu`.
+
+## Whitelisting expected log output
+
+Any warning/error logged while a fixture runs fails it. Tests that intentionally trigger logging (e.g. an error path under test) opt out per test with `[WarningsAllowed]`/`[ErrorsAllowed]` (namespace `DevTools.Testing`; arguments are regexes, a partial match is enough):
+
+```csharp
+[Test]
+[ErrorsAllowed("Tradeable lacks AnyThing")]
+public static void ReturnsNullBoundsWhenTradeableHasNoThing() { ... }
+```
+Put the attribute on the test method that logs, not the fixture, so other tests in the fixture still fail on unexpected output. The exception is a fixture where every test triggers the same expected log (DebugAssistance's `PatchAttributeScannerTests`: each test scans the whole test assembly, which includes deliberately unresolvable patch classes); there the attribute goes on the fixture class, with a regex naming exactly those sources and a comment saying why. Do not use the global `warningsAllowed`/`errorsAllowed` config lists for this.
+
+TestKit's `ScribeRoundTrip` (`Save`, `Load`, `Run`) does a round trip in memory. A hand-built scribe round-trip harness (`CustomStreamReaderScribeLoader`) must call `Scribe.loader.crossRefs.RegisterForCrossRefResolve(loadTarget)` after `loadTarget.ExposeData()`; otherwise `FinalizeLoading` logs `Not all loadIDs which were read were consumed` for every reference field. It must also call `Scribe.loader.initer.RegisterForPostLoadInit(loadTarget)`, since `FinalizeLoading` runs the `PostLoadInit` pass only for registered objects; TestKit's `Load` registers its target for both.

@@ -1,0 +1,26 @@
+# DevTools: launching tests, command line and filter expressions
+
+- **In-game UI**: enable dev mode, open the debug-windows row; the "DevTools" icon (`TexButton.OpenStatsReport`) opens a mod/tool menu, then "Test Explorer". The window (`onlyDrawInDevMode`) has Run All, and a dropdown: Run Failed / Not Run / Passed Tests, Run Until Failure, Clear All Test Results; right-click selection -> Run Selected; "Open Log" opens `Test.log`. Runs work from the main menu or in-game (the runner replaces the current game with generated ones and returns to the main menu at the end).
+- **Command line** (`Testing/CommandRunner.cs`, parsed from `Environment.GetCommandLineArgs()` at startup):
+
+| Arg | Meaning |
+|---|---|
+| `--pid <packageId>` | **Required.** Must equal the target mod's `PackageIdPlayerFacing` (case-insensitive); with no match nothing runs and an error is logged. Checked per running mod; the first match wins. A match runs unit tests even without `--test` |
+| `--test` / `-t` | Run unit tests (all fixtures of that mod) |
+| `--smoke-test` / `-s` | Run smoke tests |
+| `--test-plan <name>` / `-p <name>` | Run a test plan (`<mod>/TestPlans/*.xml`, spawns a child game process). An unknown or missing name logs an error and runs nothing |
+| `--test-file <file>` | Run only the fixtures and tests whose `FullName` is listed in `<file>`, one per line |
+| `--where <expr>` / `-w <expr>` / `--filter <expr>` | Filter (below). Combined with `--test-file` or a plan's filter, a test must pass all of them |
+| `--exit` / `-e` | Quit at the end with exit code 0 (passed) or 1 (failed), or 2 if there was nothing to run |
+| `--no-audio` | Pauses audio output at startup, through Waylith's `AudioBackend` on 1.7 and `AudioListener.pause` on 1.6. Every `--pid` run also sets `AudioListener.volume` to 0 once DevTools has initialized (`MuteAudio`), without changing the saved volume preferences |
+| `-NoWindow` | 1.7 engine flag. DevTools also treats it as `--exit` |
+| `--port <port>` / `--session <id>` | Stream results over TCP (see `results.md`, "TCP result stream"); 1.7 only, 1.6 logs a warning |
+| `--test-discovery=<packageId>` | Handled by `DevMod`, independent of `--pid`: once the game reaches the main menu, saves `ModsConfig` and writes the test manifest for that mod's unit tests. It shuts the game down only with `-QuitAfterBoot` |
+
+Note: `Application.Quit` is only called by `--exit` (or `-NoWindow`); `--test` alone runs everything and leaves the Test Explorer open. The `--config` argument was removed (commit `d1df300`).
+
+- **Filter expressions** (`Testing/Test/Expressions/ExpressionFilter.cs`, compatible with `dotnet test --filter`): `key op value`, joined with `&`/`&&` and `|`/`||`. `&` binds tighter than `|`, and parentheses group. Keys: `category`, `class`, `fullyqualifiedname`, `method`, `module`, `name`, `namespace`, `type` (`MainMenu`/`Playing`/`PostGameExit`), `status` (`Failed`, `NotRun`, ...), or any metadata key. Ops: `=`/`==`, `!=`, `~`/`=~` (contains), `!~`. Keys and values are case-insensitive. Double-quote a value containing spaces or operator characters, or escape those characters with `\`. A bare word with no operator is a substring match on the test's `FullName`. Examples: `--where "class == WithCountTests"`, `--where "namespace =~ MyMod.Tests && type == MainMenu"`, `--where "class == FooTests | class == BarTests"`, `--where "(class == A | class == B) & type == Playing"`.
+  - **`and` and `or` are not operators.** `class == A or class == B` fails to parse. A filter that fails to parse logs `Unable to parse filter` in `Player.log` and runs nothing; with `--exit` the game quits with exit code 2, and without it the game stays open.
+  - `class ==` matches the fixture's `Name`, `FullName` or assembly-qualified name; `method ==` matches `Method`, `Class.Method` or `Namespace.Class.Method`. `=~` is a substring match on the same strings.
+
+- **`<log><folder>`** must be a directory the Flatpak sandbox can write (the launcher grants `--filesystem=$PROJECT_DIR`). The test mod must be enabled in `ModsConfig.xml` (it carries DevTools.dll, so DevTools needs no entry).

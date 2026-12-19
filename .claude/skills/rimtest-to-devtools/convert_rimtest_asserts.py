@@ -8,7 +8,7 @@ Rewrites in place (BOMs preserved):
 - `[TestSuite] [internal|public] static class` -> `[TestFixture(TestType.MainMenu)] ... sealed class`
 - `[BeforeEach]` / `[AfterEach]`               -> `[SetUp]` / `[TearDown]`
 - Assert.That / Assert.ThatCollection chains (multi-line safe, operands swapped where DevTools
-  takes `expected` first) -> Expect.* (see devtools.md's translation table).
+  takes `expected` first) -> Expect.* (see devtools/rimtest-translation.md).
 
 Anything it cannot translate (ThatFunc, Between*, ShouldThrow, Null, SameReferenceAs, ...) is
 left untouched and listed on stderr with file:line for manual conversion; exit status is 1 then.

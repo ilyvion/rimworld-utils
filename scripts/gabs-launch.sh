@@ -45,7 +45,7 @@
 #
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
-# launch. To pick the version per launch and for DevTools test runs (see devtools.md), declare
+# launch. To pick the version per launch and for DevTools test runs (see devtools/results.md), declare
 # launch inputs in the GABS game config, e.g.:
 #
 #   "launchInputs": {

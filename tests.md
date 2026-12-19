@@ -1,4 +1,4 @@
-**Which framework?** If the `<ModName>.Tests` project references `RimTestRedux.csproj`, it uses RimTest Redux: follow this file's RimTest Redux text as written. If it references `DevTools.csproj`, it uses DevTools (SmashPhil): the project/`.sln` structure and testability guidance below still apply, but the test-writing mechanics (attributes, assertions, running, result retrieval) are in [devtools.md](devtools.md) — the RimTest Redux-specific sentences below (`[TestSuite]`, `Assert.That`, `TESTING START/END`, the `../RimTest` repo) do not apply. Where a DevTools test project's layout differs (output goes to `<version>/Assemblies`, no `LoadFolders.xml` entry, `Configs/UnitTestConfig.xml` whitelist), devtools.md's "Project setup" section is authoritative.
+**Which framework?** If the `<ModName>.Tests` project references `RimTestRedux.csproj`, it uses RimTest Redux: follow this file's RimTest Redux text as written. If it references `DevTools.csproj`, it uses DevTools (SmashPhil): the project/`.sln` structure and testability guidance below still apply, but the test-writing mechanics (attributes, assertions, running, result retrieval) are in `devtools/` (CLAUDE.md, "DevTools reference", says which file to read) — the RimTest Redux-specific sentences below (`[TestSuite]`, `Assert.That`, `TESTING START/END`, the `../RimTest` repo) do not apply. Where a DevTools test project's layout differs (output goes to `<version>/Assemblies`, no `LoadFolders.xml` entry, `Configs/UnitTestConfig.xml` whitelist), [devtools/project-setup.md](devtools/project-setup.md) is authoritative.
 
 Tests for a mod live in a sibling `<ModName>.Tests` project (e.g. `Source/ColonyManagerRedux.Tests`) and run in-process, in-game, via the sibling **RimTest Redux** mod (`../RimTest`, project `RimTestRedux.csproj`). This project is dev-only:
 
@@ -19,7 +19,7 @@ Prefer test names and bodies that state the behavior being guarded (e.g. `Failed
 
 ## Tests that need another mod
 
-With DevTools, a test that needs another mod loaded is gated on that mod and runs through a test plan that loads it. How to set one up is in [devtools.md](devtools.md)'s "Test plans: tests that need another mod" section.
+With DevTools, a test that needs another mod loaded is gated on that mod and runs through a test plan that loads it. How to set one up is in [devtools/test-plans.md](devtools/test-plans.md).
 
 ## Running DevTools tests: filter first
 

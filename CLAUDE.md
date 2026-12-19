@@ -2,7 +2,7 @@
 
 > This file is usually a symlink into sibling mod repos; its canonical home is `/home/alex/Documents/Projects/RimWorld/rimworld-utils/CLAUDE.md`. To edit it, write to that path (writes through the symlink are refused).
 >
-> Every `.md` linked from here (`tests.md`, `devtools.md`, `lore/…`, etc.) exists only in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/`, not in this repo. Read linked files from there.
+> Every `.md` linked from here (`tests.md`, `devtools/…`, `lore/…`, etc.) exists only in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/`, not in this repo. Read linked files from there.
 >
 > A repo's own instructions live in its `CLAUDE.local.md` (loaded after this file); edit that, not this, for repo-specific changes.
 
@@ -95,8 +95,24 @@ A project with `<UseLanguageData>true</UseLanguageData>` gets a generated intern
 
 Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestSuite]`) means **RimTest Redux**; `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`) means **DevTools**. Test instructions have a branch for each.
 
-- [DevTools reference](devtools.md): read before writing, converting or running DevTools tests.
 - To convert RimTest Redux to DevTools, use the `rimtest-to-devtools` skill.
+
+### DevTools reference (`devtools/`)
+
+Before writing or changing DevTools tests or test projects, read the files below that match the work, not the whole directory. Paths in parentheses inside them are relative to the DevTools repo, `/home/alex/Documents/Projects/RimWorld/Third-Party/DevTools`.
+
+| File | Read when |
+| --- | --- |
+| `devtools/writing-tests.md` | Writing any test: fixtures, attributes, test lifecycle, coroutine tests, creating maps/pawns/things, whitelisting expected log output |
+| `devtools/assertions.md` | `Expect` methods and their gaps, `Test.Fail`/`Skip`, helper types (`WaitTicks`, `ScopedMethodHook`, `MockGameTicks`, …) |
+| `devtools/scene-harness.md` | `TestType.Playing` tests with a live colony: TestKit's `TestScene`/`SceneFixture`, cleanup, ticking, settings |
+| `devtools/test-plans.md` | Tests that need another mod loaded: `TestPlans/*.xml`, `run_tests.sh --plan` |
+| `devtools/gotchas.md` | A test fails, hangs or isn't discovered for no obvious reason |
+| `devtools/results.md` | Reading `Test.log` beyond what `run_tests.sh` prints: format, exit codes, reports, TCP stream |
+| `devtools/launching.md` | DevTools command-line arguments, the in-game Test Explorer, filter expression grammar |
+| `devtools/project-setup.md` | Creating or changing a `.Tests` csproj, DevTools `ProjectReference`, `UseTestKit`, integration test projects |
+| `devtools/overview.md` | DevTools' subsystems and build, how it discovers fixtures, fetching it, source map of the DevTools repo |
+| `devtools/rimtest-translation.md` | Converting RimTest Redux tests (the `rimtest-to-devtools` skill) |
 
 ## Running the test suite
 
@@ -106,7 +122,7 @@ Run the tests with one foreground Bash call (`timeout: 600000`), which builds th
 scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--timeout SECONDS] [<version>]
 ```
 
-- `--filter` is a DevTools filter expression: `class == FooTests || method == Bar`. Join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`; full grammar in devtools.md, "Filter expressions". `--plan` runs `TestPlans/<name>.xml`. `<version>` defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
+- `--filter` is a DevTools filter expression: `class == FooTests || method == Bar`. Join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`; full grammar in `devtools/launching.md`, "Filter expressions". `--plan` runs `TestPlans/<name>.xml`. `<version>` defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 - It prints the passed and failed counts, each failure's message (stack frames are in `.savedatafolder/<version>/Test.log`) and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Exit codes:
 
   | Code | Meaning |
@@ -142,7 +158,7 @@ Every code change needs tests where testable. See [tests.md](tests.md).
 - **Changing working behavior that has no coverage:** first write a passing test capturing current behavior, then change it and update the test.
 - **Checking a change in a live game:** don't launch a live game session unless asked to; running the test suite is fine. When asked, write and run the change's tests first (extracting the logic to test as tests.md describes). The in-game check confirms what the tests already cover; it doesn't replace them.
 
-Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`. Shared DevTools scene and cleanup code lives in `TestKit/` (see [devtools.md](devtools.md)'s scene harness section); extend it rather than writing another copy in a mod.
+Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`. Shared DevTools scene and cleanup code lives in `TestKit/` (see [devtools/scene-harness.md](devtools/scene-harness.md)); extend it rather than writing another copy in a mod.
 
 ## Verifying a build succeeds
 
