@@ -92,3 +92,12 @@ public static void ReturnsNullBoundsWhenTradeableHasNoThing() { ... }
 Put the attribute on the test method that logs, not the fixture, so other tests in the fixture still fail on unexpected output. The exception is a fixture where every test triggers the same expected log (DebugAssistance's `PatchAttributeScannerTests`: each test scans the whole test assembly, which includes deliberately unresolvable patch classes); there the attribute goes on the fixture class, with a regex naming exactly those sources and a comment saying why. Do not use the global `warningsAllowed`/`errorsAllowed` config lists for this.
 
 TestKit's `ScribeRoundTrip` (`Save`, `Load`, `Run`) does a round trip in memory. A hand-built scribe round-trip harness (`CustomStreamReaderScribeLoader`) must call `Scribe.loader.crossRefs.RegisterForCrossRefResolve(loadTarget)` after `loadTarget.ExposeData()`; otherwise `FinalizeLoading` logs `Not all loadIDs which were read were consumed` for every reference field. It must also call `Scribe.loader.initer.RegisterForPostLoadInit(loadTarget)`, since `FinalizeLoading` runs the `PostLoadInit` pass only for registered objects; TestKit's `Load` registers its target for both.
+
+## Saving and loading the whole game
+
+A test that saves and reloads the real game (DevTools' `Test_DevTools/Test_SaveLoad.cs`, colony-manager-redux's `GameSaveLoadSceneTests`):
+
+- Its fixture implements `IWorldGeneration` (`WorldGenerationSettings => new()`), so it gets a world of its own and the next fixture regenerates the shared one.
+- `GameDataSaveLoader.SaveGame(name)` saves synchronously. `GameDataSaveLoader.LoadGame(name)` queues a long event; wait with `while (Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) yield return null;` under a timeout. Delete `GenFilePaths.FilePathForSavedGame(name)` in a `finally`.
+- `Game.LoadGame` runs one `TickManager.DoSingleTick()` once loading finishes, whatever `Prefs.PauseOnLoad` is, so the loaded game has already ticked once when the test sees it (a pawn's job driver has run one tick).
+- A `TestScene` can't span the load, since its map is replaced. Pin settings with a `StateRestorer` in the test instead, and find things in the loaded game again by `thingIDNumber` or label.
