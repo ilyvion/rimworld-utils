@@ -181,3 +181,5 @@ Add entries with `scripts/changelog_add.sh <Dependencies|Added|Changed|Fixed> "<
 - No quotation marks ("..."); use apostrophes ('...').
 - Section order per release: Dependencies, Added, Changed, Fixed.
 - New entries go at the bottom of their section.
+
+After adding or changing entries, run `scripts/steam_changelog_check.sh`. It prints the Unreleased section's size once converted to Steam markup, and warns and exits with 1 if that is over Steam's 8000-byte change note limit; tell the user when it does.
