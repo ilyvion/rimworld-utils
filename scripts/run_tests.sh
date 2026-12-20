@@ -9,8 +9,8 @@
 #   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
 #                   .vscode/build_config.sh, else 1.7.
 #   --filter EXPR   DevTools filter expression (--where), e.g. 'class == FooTests || method == Bar'.
-#   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests; --filter
-#                   then filters the plan's jobs' tests.
+#   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Not with
+#                   --filter: each job's tests are chosen by the --where in its commandLineArgs.
 #   --timeout       Passed to wait_for_test_runner.sh (default 590).
 #   --keep-running  RimTest Redux only: leave the game running at the main menu after the run.
 #   --stop          Stop this project's game for VERSION, as games_stop would, and exit.
@@ -113,6 +113,11 @@ if [[ -z "$FRAMEWORK" ]]; then
 fi
 if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || -n "$PLAN" ) ]]; then
     echo "--filter and --plan need a DevTools test project" >&2
+    exit 4
+fi
+# DevTools applies a plan run's --where to the plan's jobs, never to the tests the jobs' child games run.
+if [[ -n "$FILTER" && -n "$PLAN" ]]; then
+    echo "--filter can't be combined with --plan: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/$PLAN.xml" >&2
     exit 4
 fi
 

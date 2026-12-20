@@ -122,7 +122,7 @@ Run the tests with one foreground Bash call (`timeout: 600000`), which builds th
 scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--timeout SECONDS] [<version>]
 ```
 
-- `--filter` is a DevTools filter expression: `class == FooTests || method == Bar`. Join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`; full grammar in `devtools/launching.md`, "Filter expressions". `--plan` runs `TestPlans/<name>.xml`. `<version>` defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
+- `--filter` is a DevTools filter expression: `class == FooTests || method == Bar`. Join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`; full grammar in `devtools/launching.md`, "Filter expressions". `--plan` runs `TestPlans/<name>.xml`; it can't be combined with `--filter` (exit code 4), since a plan job's tests are chosen by the `--where` in its `commandLineArgs`. `<version>` defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 - It prints the passed and failed counts, each failure's message (stack frames are in `.savedatafolder/<version>/Test.log`) and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Exit codes:
 
   | Code | Meaning |

@@ -10,7 +10,7 @@
 | `--smoke-test` / `-s` | Run smoke tests |
 | `--test-plan <name>` / `-p <name>` | Run a test plan (`<mod>/TestPlans/*.xml`, spawns a child game process). An unknown or missing name logs an error and runs nothing |
 | `--test-file <file>` | Run only the fixtures and tests whose `FullName` is listed in `<file>`, one per line |
-| `--where <expr>` / `-w <expr>` / `--filter <expr>` | Filter (below). Combined with `--test-file` or a plan's filter, a test must pass all of them |
+| `--where <expr>` / `-w <expr>` / `--filter <expr>` | Filter (below). Combined with `--test-file`, a test must pass both. With `--test-plan` it filters the plan's jobs, each one fixture of DevTools' `TestProcess`, and is not passed on to the child games, so it can't select tests inside a job; a job's tests are chosen by the `--where` in its `commandLineArgs` |
 | `--exit` / `-e` | Quit at the end with exit code 0 (passed) or 1 (failed), or 2 if there was nothing to run |
 | `--no-audio` | Pauses audio output at startup, through Waylith's `AudioBackend` on 1.7 and `AudioListener.pause` on 1.6. Every `--pid` run also sets `AudioListener.volume` to 0 once DevTools has initialized (`MuteAudio`), without changing the saved volume preferences |
 | `-NoWindow` | 1.7 engine flag. DevTools also treats it as `--exit` |
