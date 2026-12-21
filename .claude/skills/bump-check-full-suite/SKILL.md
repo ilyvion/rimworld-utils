@@ -1,6 +1,8 @@
 ---
 name: bump-check-full-suite
 description: "Release check for a RimWorld mod: run its full test suite (unfiltered suite plus every DevTools test plan) on every supported test version (1.6, 1.7) with scripts/run_tests.sh, and write the .full_suite marker that bump_version.sh requires once all of it passes. Use when asked to run /bump-check-full-suite, the full-suite release check, or the full test suite before a release."
+model: haiku
+effort: medium
 ---
 
 # Release check: full test suite
