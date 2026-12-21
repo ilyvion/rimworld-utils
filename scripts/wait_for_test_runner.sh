@@ -14,7 +14,7 @@
 #
 # Exit codes:
 #   0    the tests ran and passed
-#   1    the tests ran and at least one failed
+#   1    the tests ran and at least one failed; the failures and the run seed are printed
 #   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse), or
 #        the filter matched no test; see Player.log
 #   3    the launch failed before the game started, usually in the build; launch-build.log's errors
@@ -179,6 +179,11 @@ if ((failed > 0)); then
         /^(--\t)?\[(Passed|Failed|NotRun|Canceled|Skipped|Pending)\]/ { show = ($0 ~ /\[Failed\]/) }
         show && !/^[[:space:]]+at / { print }
     ' "$LOG"
+    # Scenes that use TestScene.UseOwnRand() draw the same numbers again with the same run seed.
+    seeds="$(sed -n 's/^Starting tests with seed: \([0-9]*\).*/\1/p' "$LOG" | sort -u | paste -sd ' ')"
+    if [[ -n "$seeds" ]]; then
+        echo "Run seed: $seeds (repeat a failure with scripts/run_tests.sh --seed <seed> --filter '<the failed test>')"
+    fi
 fi
 echo "Passed: $passed, Failed: $failed"
 grep -E "$END_PATTERN" "$LOG" | tail -n 1

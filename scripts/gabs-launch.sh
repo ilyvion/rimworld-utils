@@ -41,7 +41,8 @@
 # and later have no -logfile option, so their output is written to Player.log instead.
 #
 # run_tests.sh also runs this script directly, without GABS, for test runs; the GABP variables are
-# then not set and not forwarded.
+# then not set and not forwarded. With TEST_RAND_SEED set in its environment, a DevTools test run
+# uses that run seed (the config's randSeed) instead of a random one.
 #
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
@@ -206,6 +207,11 @@ if [[ "$RUNNING_TESTS" == true ]]; then
             printf '<TestConfig>\n</TestConfig>\n' > "$TARGET/Configs/$name.xml"
         fi
         sed -i "s#</TestConfig>#<log><folder>$SAVE_DIR</folder></log></TestConfig>#" "$TARGET/Configs/$name.xml"
+        if [[ -n "${TEST_RAND_SEED:-}" ]]; then
+            sed -i -e 's#<randSeed>[^<]*</randSeed>##' \
+                -e "s#</TestConfig>#<randSeed>$TEST_RAND_SEED</randSeed></TestConfig>#" \
+                "$TARGET/Configs/$name.xml"
+        fi
     done
     rm -f "$SAVE_DIR/Test.log"
 

@@ -1,3 +1,4 @@
+using DevTools;
 using DevTools.Testing;
 
 namespace ilyvion.TestKit;
@@ -47,7 +48,12 @@ internal class TestScene : IDisposable
     // The game draws from Rand every frame as well as every tick, and how many frames pass depends
     // on wall-clock time, so a scene with its own random state sets it aside while a frame passes.
     private bool ownRand;
+    private uint runSeed;
     private ulong randStateOutsideScene;
+
+    // The test whose scenes UseOwnRand() last seeded, and how many it seeded.
+    private static ITestGroup? seededTest;
+    private static int seededScenesInTest;
     private ulong sceneRandState;
     private bool sceneRandSetAside;
 
@@ -134,10 +140,51 @@ internal class TestScene : IDisposable
     /// </summary>
     internal void UseOwnRand(ulong seed)
     {
-        randStateOutsideScene = Rand.StateCompressed;
+        if (!ownRand)
+        {
+            runSeed =
+                open.FirstOrDefault(scene => scene != this && scene.ownRand)?.runSeed
+                ?? RandBlockPersistent.CurrentSeed;
+            randStateOutsideScene = Rand.StateCompressed;
+        }
         Rand.StateCompressed = seed;
         ownRand = true;
     }
+
+    /// <summary>
+    /// Like <see cref="UseOwnRand(ulong)"/>, with a seed made from the run seed (logged at the top
+    /// of <c>Test.log</c>), the test's full name and how many of the test's scenes called this
+    /// before. Each run draws different numbers, and a run with the same run seed
+    /// (<c>run_tests.sh --seed</c>) draws the same ones for this test whatever else runs.
+    /// </summary>
+    internal void UseOwnRand()
+    {
+        if (owner != seededTest)
+        {
+            seededTest = owner;
+            seededScenesInTest = 0;
+        }
+        var runSeed = ownRand
+            ? this.runSeed
+            : open.FirstOrDefault(scene => scene != this && scene.ownRand)?.runSeed
+                ?? RandBlockPersistent.CurrentSeed;
+        UseOwnRand(
+            OwnRandSeed(runSeed, owner?.TestCase.FullName ?? string.Empty, seededScenesInTest++)
+        );
+    }
+
+    /// <summary>
+    /// The seed <see cref="UseOwnRand()"/> gives the <paramref name="sceneIndex"/>th scene of the
+    /// test named <paramref name="testName"/> in a run with <paramref name="runSeed"/>.
+    /// </summary>
+    internal static ulong OwnRandSeed(uint runSeed, string testName, int sceneIndex) =>
+        unchecked(
+            (uint)
+                Gen.HashCombineInt(
+                    Gen.HashCombineInt((int)runSeed, GenText.StableStringHash(testName)),
+                    sceneIndex
+                )
+        );
 
     /// <summary>Sets whether <paramref name="cell"/> is in the home area until dispose.</summary>
     internal void SetHome(IntVec3 cell, bool value)
@@ -374,7 +421,7 @@ internal class TestScene : IDisposable
     }
 
     /// <summary>
-    /// Lets a frame pass. With <see cref="UseOwnRand"/> on any open scene, the game's per-frame work
+    /// Lets a frame pass. With <see cref="UseOwnRand(ulong)"/> on any open scene, the game's per-frame work
     /// draws from the random state outside the outermost such scene. Tests let frames pass only
     /// through this or the tick helpers.
     /// </summary>

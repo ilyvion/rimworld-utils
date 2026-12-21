@@ -3,12 +3,14 @@
 # background (without GABS) and waits with wait_for_test_runner.sh. It finds the project from its own
 # path, so it must be called through the project's scripts symlink (scripts/run_tests.sh).
 #
-# Usage: scripts/run_tests.sh [--filter EXPR] [--plan NAME] [--timeout SECONDS] [--keep-running] [VERSION]
+# Usage: scripts/run_tests.sh [--filter EXPR] [--plan NAME] [--seed N] [--timeout SECONDS] [--keep-running] [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #
 #   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
 #                   .vscode/build_config.sh, else 1.7.
 #   --filter EXPR   DevTools filter expression (--where), e.g. 'class == FooTests || method == Bar'.
+#   --seed N        DevTools only: use run seed N (printed with a failed run's failures) instead of a
+#                   random one, to repeat a failure that depends on random rolls.
 #   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Not with
 #                   --filter: each job's tests are chosen by the --where in its commandLineArgs.
 #   --timeout       Passed to wait_for_test_runner.sh (default 590).
@@ -29,6 +31,7 @@ PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
 
 FILTER=""
 PLAN=""
+SEED=""
 TIMEOUT=""
 KEEP_RUNNING=false
 STOP=false
@@ -40,7 +43,8 @@ while [[ $# -gt 0 ]]; do
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
         --keep-running) KEEP_RUNNING=true; shift ;;
         --stop) STOP=true; shift ;;
-        -h|--help) sed -n '2,23p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --seed) SEED="${2:?--seed needs a value}"; shift 2 ;;
+        -h|--help) sed -n '2,25p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -111,8 +115,12 @@ if [[ -z "$FRAMEWORK" ]]; then
     echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
     exit 4
 fi
-if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || -n "$PLAN" ) ]]; then
-    echo "--filter and --plan need a DevTools test project" >&2
+if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || -n "$PLAN" || -n "$SEED" ) ]]; then
+    echo "--filter, --plan and --seed need a DevTools test project" >&2
+    exit 4
+fi
+if [[ -n "$SEED" && ! "$SEED" =~ ^[0-9]+$ ]]; then
+    echo "--seed needs a non-negative whole number" >&2
     exit 4
 fi
 # DevTools applies a plan run's --where to the plan's jobs, never to the tests the jobs' child games run.
@@ -147,6 +155,7 @@ rm -f "$SAVE_DIR/launch-failed" "$SAVE_DIR/game-exited"
 touch "$SAVE_DIR/launch-pending"
 (
     cd "$PROJECT_DIR"
+    [[ -n "$SEED" ]] && export TEST_RAND_SEED="$SEED"
     exec setsid bash -c '
         save_dir=$1
         shift
