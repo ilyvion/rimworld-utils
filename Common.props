@@ -187,6 +187,9 @@
         />
         <Publicize Include="Assembly-CSharp:RimWorld.AlertsReadout.activeAlerts" />
         <Publicize Include="Assembly-CSharp:RimWorld.Autosaver.ticksSinceSave" />
+        <Publicize Include="Assembly-CSharp:RimWorld.LearningReadout.activeConcepts" />
+        <Publicize Include="Assembly-CSharp:RimWorld.PlayerKnowledgeDatabase.data" />
+        <Publicize Include="Assembly-CSharp:RimWorld.PlayerKnowledgeDatabase+ConceptKnowledge" />
         <Publicize Include="Assembly-CSharp:Verse.Prefs.data" />
         <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
     </ItemGroup>
