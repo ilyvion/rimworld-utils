@@ -21,9 +21,9 @@ Results are tied to a fingerprint of the mod's files (documentation excluded), s
 
 For each run `plan` lists, in order:
 
-1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. It runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (CLAUDE.md, "Running the test suite"); on top of that:
+1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. For a mod that uses `ilyvion.Laboratory`, it first installs Laboratory for every test version if a build is missing or outdated; if that fails it exits with 3 and records nothing. Then it runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (CLAUDE.md, "Running the test suite"); on top of that:
    - **124** (timed out): the run may still be going. `full_suite.sh wait <version> <run>` waits for the same run again and records it. For a plan expected to take over 10 minutes, pass a larger `--timeout` and use `run_in_background: true`, then end the turn until the completion notification arrives.
-   - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version; `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version. Fix that only if it is a missing install, not code, then rerun.
+   - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version; `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version. Don't pass it a single version: it empties the mod folder first, so that would uninstall the others. Fix that only if it is a missing install, not code, then rerun.
    - **6** (a game for this project is already running): ask the user before stopping it with `scripts/run_tests.sh --stop <version>`.
 2. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
 

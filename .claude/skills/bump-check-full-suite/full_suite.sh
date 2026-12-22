@@ -8,7 +8,9 @@
 #   plan                          List the runs, the command for each, and their recorded results.
 #   run <version> <run> [--timeout SECONDS]
 #                                 Run it with scripts/run_tests.sh and record its result. <run> is
-#                                 `suite` or `plan:<Name>`.
+#                                 `suite` or `plan:<Name>`. If the mod uses ilyvion.Laboratory, that
+#                                 is first built and installed for every test version, unless its
+#                                 current source already is.
 #   wait <version> <run> [--timeout SECONDS]
 #                                 Wait again for a run that timed out, with
 #                                 scripts/wait_for_test_runner.sh, and record its result.
@@ -72,7 +74,8 @@ valid_run() {
         echo "Version $version isn't one the suite runs on here (${VERSIONS[*]})." >&2
         exit 4
     fi
-    if ! runs | grep -qxF "$run"; then
+    # Not a pipe: grep -q's early exit could fail it with 141 and reject a valid run.
+    if ! grep -qxF "$run" <<<"$(runs)"; then
         echo "Unknown run '$run'; expected one of: $(runs | tr '\n' ' ')" >&2
         exit 4
     fi
@@ -115,6 +118,67 @@ show_status() {
     return "$complete"
 }
 
+LAB_DIR="$(dirname "$UTILS_DIR")/ilyvion.Laboratory"
+# build.sh's default TARGET for Laboratory.
+LAB_INSTALL="$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RimWorld/Mods/ilyvion.Laboratory"
+# The fingerprint of the Laboratory source that ensure_laboratory last installed. It has to be in a
+# folder bump_check_fingerprint leaves out, or writing it would change the fingerprint.
+LAB_STAMP="$LAB_DIR/.savedatafolder/bump-check-full-suite-install.fingerprint"
+
+# Whether this mod is built against Laboratory (and isn't Laboratory itself).
+uses_laboratory() {
+    [[ "$(pwd -P)" != "$(readlink -f "$LAB_DIR")" ]] || return 1
+    local file
+    for file in Directory.Build.props Source/*/*.csproj; do
+        if [[ -f "$file" ]] && grep -q '<UseLaboratory>true</UseLaboratory>' "$file"; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Whether every test version of Laboratory is installed, built from the source with fingerprint $1.
+# Test assemblies and DevTools.dll are ignored: each mod's build removes other mods' copies.
+laboratory_installed() {
+    [[ -f "$LAB_STAMP" && "$(<"$LAB_STAMP")" == "$1" ]] || return 1
+    local version dll name
+    for version in "${BUMP_CHECK_TEST_VERSIONS[@]}"; do
+        [[ -f "$LAB_INSTALL/$version/Assemblies/0ilyvion.Laboratory.dll" ]] || return 1
+        for dll in "$LAB_DIR/$version/Assemblies/"*.dll; do
+            name="$(basename "$dll")"
+            [[ "$name" == DevTools.dll || "$name" == *.Tests.dll ]] && continue
+            cmp -s "$dll" "$LAB_INSTALL/$version/Assemblies/$name" || return 1
+        done
+    done
+}
+
+# Installs Laboratory for all test versions unless that is already done. They are built in one
+# build_all.sh call, which empties the mod folder only before the first version. Exits with 3 if the
+# build fails and 6 if a game is running, without recording a result.
+ensure_laboratory() {
+    uses_laboratory || return 0
+    if [[ ! -d "$LAB_DIR" ]]; then
+        echo "This mod uses ilyvion.Laboratory, but $LAB_DIR doesn't exist." >&2
+        exit 3
+    fi
+    local fingerprint
+    fingerprint="$(cd "$LAB_DIR" && bump_check_fingerprint)"
+    if laboratory_installed "$fingerprint"; then
+        return 0
+    fi
+    if flatpak-spawn --host pgrep -f -- '[-]savedatafolder=' >/dev/null 2>&1; then
+        echo "ilyvion.Laboratory needs to be installed, but a RimWorld game that may be using it is running." >&2
+        exit 6
+    fi
+    echo "Installing ilyvion.Laboratory for ${BUMP_CHECK_TEST_VERSIONS[*]}"
+    if ! (cd "$LAB_DIR" && OBJ_DIR=obj/agent scripts/build_all.sh "${BUMP_CHECK_TEST_VERSIONS[@]}"); then
+        echo "Not recorded: ilyvion.Laboratory failed to build, so the tests weren't started." >&2
+        exit 3
+    fi
+    mkdir -p "$(dirname "$LAB_STAMP")"
+    echo "$fingerprint" >"$LAB_STAMP"
+}
+
 require_tests() {
     if [[ -z "$FRAMEWORK" ]]; then
         echo "This mod has no test project; bump_version.sh doesn't require $MARKER for it."
@@ -151,6 +215,7 @@ case "$command" in
         run="${2:?usage: $command <version> <run> [--timeout SECONDS]}"
         shift 2
         valid_run "$version" "$run"
+        [[ "$command" == wait ]] || ensure_laboratory
         set +e
         if [[ "$command" == run ]]; then
             run_args=()
@@ -200,7 +265,7 @@ case "$command" in
         echo "Recorded results cleared."
         ;;
     *)
-        sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
         [[ "$command" == -h || "$command" == --help ]] && exit 0
         exit 4
         ;;
