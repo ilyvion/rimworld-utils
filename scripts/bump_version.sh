@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# --- Check for --yes / --allow-staged / --skip-refs-check flags ---
+# --- Check for --yes / --allow-staged / --skip-refs-check / --skip-release-checks flags ---
 auto_yes="false"
 allow_staged="false"
 skip_refs_check="false"
+skip_release_checks="false"
 args=()
 for arg in "$@"; do
     if [[ "$arg" == "--yes" ]]; then
@@ -13,6 +14,8 @@ for arg in "$@"; do
         allow_staged="true"
     elif [[ "$arg" == "--skip-refs-check" ]]; then
         skip_refs_check="true"
+    elif [[ "$arg" == "--skip-release-checks" ]]; then
+        skip_release_checks="true"
     else
         args+=("$arg")
     fi
@@ -44,7 +47,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--skip-refs-check]"
+    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--skip-refs-check] [--skip-release-checks]"
     if [[ "$first_release" == "true" ]]; then
         echo "No release has been tagged yet (in-project version is: $old_version)"
     else
@@ -113,15 +116,20 @@ fi
 
 # --- Release checks: each needs its marker file, written by its bump-check-* skill ---
 # A marker with a fingerprint from other code is stale; a hand-made one (touch) skips its check.
+# --skip-release-checks requires no markers.
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/bump_check_lib.sh"
 required_markers=()
-for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
-    if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" ]]; then
-        echo "No test project; not requiring $marker."
-        continue
-    fi
-    required_markers+=("$marker")
-done
+if [[ "$skip_release_checks" == "true" ]]; then
+    echo "Skipping the release checks (--skip-release-checks given)."
+else
+    for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
+        if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" ]]; then
+            echo "No test project; not requiring $marker."
+            continue
+        fi
+        required_markers+=("$marker")
+    done
+fi
 missing_markers=()
 stale_markers=()
 fingerprint="$(bump_check_fingerprint)"
@@ -136,7 +144,7 @@ for marker in "${required_markers[@]}"; do
     fi
 done
 if [[ ${#missing_markers[@]} -gt 0 ]]; then
-    echo "Aborting: release checks not done. For each, have an agent run its skill, or 'touch' the marker to skip it:"
+    echo "Aborting: release checks not done. For each, have an agent run its skill, or 'touch' the marker to skip it (--skip-release-checks skips them all):"
     for marker in "${missing_markers[@]}"; do
         echo "  $marker  →  /${BUMP_CHECK_MARKERS[$marker]}"
     done
