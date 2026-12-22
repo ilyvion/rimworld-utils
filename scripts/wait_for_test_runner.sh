@@ -146,7 +146,7 @@ if [[ ! -e "$EXITED" ]] && devtools_failed; then
     fi
     echo "First errors in $DIR/Player.log (an assembly that doesn't load, often a dependency mod not installed for this version):"
     grep -E "$DEVTOOLS_FAILED_PATTERN|Could not resolve type|ReflectionTypeLoadException getting types" "$DIR/Player.log" \
-        | cut -c1-300 | awk '!seen[$0]++' | head -n 15
+        | cut -c1-300 | awk '!seen[$0]++ && ++count <= 15' # not head: its early exit fails the pipe with 141
     exit 5
 fi
 
