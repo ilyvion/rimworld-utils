@@ -130,7 +130,7 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
   | 0 | The tests ran and passed |
   | 1 | At least one test failed |
   | 2 | The game exited without finishing the run (crash, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
-  | 3 | The build failed; it prints the errors |
+  | 3 | The build failed, or the game never started (e.g. Steam isn't running); it prints the errors |
   | 4 | Usage error |
   | 5 | DevTools failed to start; it prints the load errors (often a dependency mod not installed for this version: `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version) and stops the game |
   | 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |

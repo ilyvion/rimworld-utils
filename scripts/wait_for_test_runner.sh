@@ -18,7 +18,7 @@
 #   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse), or
 #        the filter matched no test; see Player.log
 #   3    the launch failed before the game started, usually in the build; launch-build.log's errors
-#        are printed
+#        are printed, or, if the build succeeded (e.g. Steam isn't running), the launcher's output
 #   4    usage error
 #   5    DevTools failed to start (its types didn't load), so no run will happen; the game is still
 #        running, so stop it with games_stop
@@ -148,6 +148,20 @@ if [[ ! -e "$EXITED" ]] && devtools_failed; then
     grep -E "$DEVTOOLS_FAILED_PATTERN|Could not resolve type|ReflectionTypeLoadException getting types" "$DIR/Player.log" \
         | cut -c1-300 | awk '!seen[$0]++' | head -n 15
     exit 5
+fi
+
+# Every launch replaces Player.log once the game starts.
+if [[ -e "$EXITED" ]] && ! is_current "$DIR/Player.log"; then
+    echo "The game never started (exit code $(cat "$EXITED"))."
+    if [[ -n "${RUN_TESTS_STOP:-}" && -f "$DIR/run_tests.log" ]]; then
+        echo "The launcher's output after the build, from $DIR/run_tests.log:"
+        # run_tests.log starts with the same build output as launch-build.log.
+        build_lines="$(wc -l 2>/dev/null <"$BUILD_LOG" || echo 0)"
+        tail -n "+$((build_lines + 1))" "$DIR/run_tests.log" | tail -n 40
+    else
+        echo "Check the launcher's output, and that Steam is running."
+    fi
+    exit 3
 fi
 
 if ! log_is_current || ! grep -qE "$END_PATTERN" "$LOG" 2>/dev/null; then
