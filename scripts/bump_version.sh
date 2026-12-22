@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# --- Check for --yes / --allow-staged / --skip-refs-check / --skip-release-checks flags ---
+# --- Check for --yes / --allow-staged / --allow-dirty / --skip-refs-check / --skip-release-checks flags ---
 auto_yes="false"
 allow_staged="false"
+allow_dirty="false"
 skip_refs_check="false"
 skip_release_checks="false"
 args=()
@@ -12,6 +13,8 @@ for arg in "$@"; do
         auto_yes="true"
     elif [[ "$arg" == "--allow-staged" ]]; then
         allow_staged="true"
+    elif [[ "$arg" == "--allow-dirty" ]]; then
+        allow_dirty="true"
     elif [[ "$arg" == "--skip-refs-check" ]]; then
         skip_refs_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
@@ -22,11 +25,7 @@ for arg in "$@"; do
 done
 set -- "${args[@]}"
 
-# --- Don't allow staged changes ---
-if [[ "$allow_staged" != "true" ]] && ! git diff --cached --quiet; then
-    echo "There are already staged changes. Please commit or unstage them first (or pass --allow-staged)."
-    exit 1
-fi
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/bump_check_lib.sh"
 
 # --- Config ---
 about_file="About/About.xml"
@@ -47,7 +46,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--skip-refs-check] [--skip-release-checks]"
+    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-refs-check] [--skip-release-checks]"
     if [[ "$first_release" == "true" ]]; then
         echo "No release has been tagged yet (in-project version is: $old_version)"
     else
@@ -56,6 +55,41 @@ if [[ $# -lt 1 ]]; then
     exit 1
 fi
 new_version="$1"
+
+# --- Don't allow any changes to the files this script edits and commits ---
+own_changes="$(git status --porcelain -- "$about_file" "$props_file" "$changelog_file")"
+if [[ -n "$own_changes" ]]; then
+    echo "Aborting: files that the release commit edits have uncommitted changes. Commit or stash them first:"
+    echo "$own_changes"
+    exit 1
+fi
+
+# --- Don't allow staged changes ---
+if [[ "$allow_staged" != "true" ]] && ! git diff --cached --quiet; then
+    echo "There are already staged changes. Please commit or unstage them first (or pass --allow-staged)."
+    exit 1
+fi
+
+# --- Don't allow other unstaged changes or untracked files ---
+# The release checks' markers and .savedatafolder don't count: running those checks changes them.
+if [[ "$allow_dirty" != "true" ]]; then
+    dirty_files="$(
+        git diff --name-only -- . ':!.savedatafolder'
+        bump_check_untracked_files | { grep -v '^\.savedatafolder/' || true; }
+    )"
+    if [[ -n "$dirty_files" ]]; then
+        echo "Aborting: the working tree has unstaged changes or untracked files (pass --allow-dirty to release without them):"
+        sed 's/^/  /' <<<"$dirty_files"
+        exit 1
+    fi
+fi
+
+# --- Require commits since the last release ---
+last_tag="$(bump_check_last_tag)"
+if [[ -n "$last_tag" && "$(git rev-list --count "$last_tag..HEAD")" == 0 ]]; then
+    echo "Aborting: there are no commits since $last_tag."
+    exit 1
+fi
 
 # --- Today date ---
 today=$(date +%Y-%m-%d)
@@ -117,7 +151,6 @@ fi
 # --- Release checks: each needs its marker file, written by its bump-check-* skill ---
 # A marker with a fingerprint from other code is stale; a hand-made one (touch) skips its check.
 # --skip-release-checks requires no markers.
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/bump_check_lib.sh"
 required_markers=()
 if [[ "$skip_release_checks" == "true" ]]; then
     echo "Skipping the release checks (--skip-release-checks given)."
