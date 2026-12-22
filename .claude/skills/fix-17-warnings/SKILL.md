@@ -1,5 +1,6 @@
 ---
 name: fix-17-warnings
+disable-model-invocation: true
 description: "Fix the build warnings a mod's RimWorld 1.7 (net10.0) build produces once 1.7 support has been added: first nullability warnings (CS86xx), then CA1510/CA1512 (ArgumentNullException.ThrowIfNull / ArgumentOutOfRangeException.ThrowIf* throw helpers, shimmed for 1.6 and earlier), then IDE0330 (System.Threading.Lock, shimmed for 1.6 and earlier), then CA1305 on StringBuilder.Append with an interpolated string (shimmed for 1.6 and earlier), then CA2263 on the non-generic Enum lookups (Enum.GetValues<TEnum> etc., shimmed for 1.6 and earlier), then stop and report what's left. Use when asked to fix, clean up or address 1.7 warnings, or the warnings left behind by update-to-17."
 ---
 

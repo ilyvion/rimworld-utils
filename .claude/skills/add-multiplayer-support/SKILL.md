@@ -1,5 +1,6 @@
 ---
 name: add-multiplayer-support
+disable-model-invocation: true
 description: "Make a RimWorld mod compatible with the RimWorld Multiplayer mod (rwmt.Multiplayer): audit what the mod mutates and from where, add the Multiplayer API package, register [SyncMethod]/[SyncWorker]s, route UI actions (gizmos, float menus, windows, ITabs, settings) through synced commands, fix non-deterministic simulation code, and gate what can't be synced. Use when asked to add multiplayer support/compatibility (full or partial) to a mod, make a mod 'MP compatible', or fix multiplayer desyncs in a mod."
 ---
 

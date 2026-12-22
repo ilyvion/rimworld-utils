@@ -1,5 +1,6 @@
 ---
 name: rimworld-testing-opportunities
+disable-model-invocation: true
 description: "Find more testing opportunities in a RimWorld mod project and produce a report. Invoke with /rimworld-testing-opportunities or /rimworld-testing-opportunities [--file <filename>]."
 argument-hint: "[--file <filename>]"
 ---

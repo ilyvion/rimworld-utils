@@ -1,5 +1,6 @@
 ---
 name: add-bridge-tools
+disable-model-invocation: true
 description: "Add bespoke GABS tools to a RimWorld mod: a Debug-only <Mod>.BridgeTools companion project whose [Tool] methods RimBridgeServer registers, so one games_call_tool call can set up a scenario, run the mod's code and report the state to check. Creates the project if it doesn't exist, then writes or extends the requested tools and checks them in a live game. Use when asked to add, write or extend custom/bespoke GABS or RimBridge tools or commands for a mod, to implement entries of a bridge-tools-opportunities report, or when verifying a feature in game would otherwise take many manual GABS calls."
 argument-hint: "[<REPORT-FILE> <ENTRY-ID...>] [WHAT-THE-TOOLS-SHOULD-DO...]"
 ---

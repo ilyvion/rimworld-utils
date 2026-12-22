@@ -89,13 +89,13 @@ A project with `<UseLanguageData>true</UseLanguageData>` gets a generated intern
 
 - Translate a key through it (`LanguageData.Common.GoToJob(jobName)`, `LanguageData.Common.Manage.Self`), never with `"Key".Translate(...)`. Pass a raw key where an API takes one as `LanguageData.Keys.…`. Keys that differ only in an enum member's name get a key group (`<!-- group: Prefix.{mode: ModeEnum} -->`, GUIDE.md's "Key groups") and are translated through its method, not built with `$"Prefix.{mode}"`. Only keys built at runtime from other values (strings, def names) stay strings.
 - A new key with placeholders gets a `<!-- params: {0}: name -->` comment in the English file naming each parameter.
-- Moving a project without it onto it: use the `convert-langdata` skill.
+- Moving a project without it onto it: ask the user to type `/convert-langdata` (agents can't start that skill).
 
 ## Which test framework a project uses
 
 Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestSuite]`) means **RimTest Redux**; `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`) means **DevTools**. Test instructions have a branch for each.
 
-- To convert RimTest Redux to DevTools, use the `rimtest-to-devtools` skill.
+- To convert RimTest Redux to DevTools, ask the user to type `/rimtest-to-devtools` (agents can't start that skill).
 
 ### DevTools reference (`devtools/`)
 
@@ -139,8 +139,8 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
 - A RimTest Redux project needs RimTest Redux enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run. `--filter` and `--plan` are DevTools only. Its game is stopped after the run unless `--keep-running` is passed (pass it when the reply asks the user to check something in that game).
 - For a live game session (screenshots, UI, debug actions), use the `run` skill.
 - Run tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
-- **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts) still does one.
-- [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, use the `add-bridge-tools` skill.
+- **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires and only the user can start, by typing `/bump-check-full-suite`. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts) still does one.
+- [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, ask the user to type `/add-bridge-tools` (agents can't start that skill).
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
 - Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
 

@@ -1,5 +1,6 @@
 ---
 name: add-devtools-tests
+disable-model-invocation: true
 description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, .sln entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, the scripts symlink. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
 ---
 
@@ -16,7 +17,7 @@ Ask the user (AskUserQuestion) whenever something is unclear; don't guess. Do no
 Check these first and stop with an explanation if one fails:
 
 - **No test project exists yet.**
-  - A `<Mod>.Tests` project referencing `RimTestRedux.csproj` needs the `rimtest-to-devtools` skill instead.
+  - A `<Mod>.Tests` project referencing `RimTestRedux.csproj` needs the `rimtest-to-devtools` skill instead; ask the user to type `/rimtest-to-devtools` (agents can't start it).
   - One referencing `DevTools.csproj` means there's nothing to do.
 - **The mod uses the shared tooling:** `Directory.Build.props` imports `../rimworld-utils/Common.props`. If it doesn't, the `convert-rimworld-shared` command comes first.
 - **DevTools can build for at least one supported version.** DevTools supports only RimWorld 1.6 and 1.7.

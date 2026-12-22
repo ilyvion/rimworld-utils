@@ -1,5 +1,6 @@
 ---
 name: bridge-tools-opportunities
+disable-model-invocation: true
 description: "Find where a RimWorld mod would benefit from its own GABS tools (RimBridgeServer companion tools), before anyone hits a slow manual check, and produce a report of proposed tools. Research only: writes no code. Use when asked to find, plan or propose bespoke/custom GABS or RimBridge tools for a mod, or invoked as /bridge-tools-opportunities [--file <filename>]."
 argument-hint: "[--file <filename>] [FOCUS...]"
 ---

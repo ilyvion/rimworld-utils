@@ -177,7 +177,7 @@ for marker in "${required_markers[@]}"; do
     fi
 done
 if [[ ${#missing_markers[@]} -gt 0 ]]; then
-    echo "Aborting: release checks not done. For each, have an agent run its skill, or 'touch' the marker to skip it (--skip-release-checks skips them all):"
+    echo "Aborting: release checks not done. For each, type its command in Claude Code (agents can't start it), or 'touch' the marker to skip it (--skip-release-checks skips them all):"
     for marker in "${missing_markers[@]}"; do
         echo "  $marker  →  /${BUMP_CHECK_MARKERS[$marker]}"
     done

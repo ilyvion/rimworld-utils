@@ -1,5 +1,6 @@
 ---
 name: rimtest-to-devtools
+disable-model-invocation: true
 description: "Convert a RimWorld mod project's unit tests from RimTest Redux to SmashPhil's DevTools: csproj, test sources, load folders, result whitelisting, and verification by an actual test run. Use when asked to migrate/convert a project's tests from RimTest (Redux) to DevTools."
 ---
 

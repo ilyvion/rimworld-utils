@@ -1,5 +1,6 @@
 ---
 name: git-blame-ignore-revs
+disable-model-invocation: true
 description: |
     Use when the user asks to update, refresh, or regenerate this repo's `.git-blame-ignore-revs` file, or asks to find commits that should be ignored by `git blame`.
     - Scans git history for purely mechanical commits (formatting, lint fixes, whitespace-only changes) and writes their hashes to `.git-blame-ignore-revs`, each with a brief comment explaining why it's ignored.

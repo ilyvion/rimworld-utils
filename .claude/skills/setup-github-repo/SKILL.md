@@ -1,5 +1,6 @@
 ---
 name: setup-github-repo
+disable-model-invocation: true
 description: |
     Use when the user asks to set up, create, or initialize a GitHub repo for the current project using `gh` (e.g. "set up a repo on github for this project using gh").
     - Creates the GitHub repo and wires up the local `origin` remote; commits tracked changes if asked to.

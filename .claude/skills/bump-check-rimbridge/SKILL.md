@@ -1,5 +1,6 @@
 ---
 name: bump-check-rimbridge
+disable-model-invocation: true
 description: "Release check for a RimWorld mod: verify in a live game, through GABS/RimBridge, the changes since the last release that unit tests can't check (UI, defs, textures, translations, integrations), and write the .rimbridge_run marker that bump_version.sh requires. Use when asked to run /bump-check-rimbridge, the RimBridge or in-game release check, or to check unreleased changes in game before a release."
 model: sonnet
 effort: high

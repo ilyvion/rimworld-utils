@@ -1,5 +1,6 @@
 ---
 name: update-to-17
+disable-model-invocation: true
 description: "Add RimWorld 1.7 support to a mod project that already builds for 1.6 with the shared rimworld-utils tooling: load folders, csproj conditions, test project, #if v1_7 code paths for CoreCLR/Waylith/HarmonyMod differences, and verification by building every supported version. Use when asked to add 1.7 support, port/convert/migrate a mod to RimWorld 1.7, or make a mod work on 1.7."
 ---
 

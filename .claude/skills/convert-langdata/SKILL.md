@@ -1,5 +1,6 @@
 ---
 name: convert-langdata
+disable-model-invocation: true
 description: "Move a RimWorld mod's code from string translation keys (\"Key\".Translate(...)) onto the generated LanguageData class: turn on UseLanguageData in its projects, set the key prefix to strip, and rewrite the call sites with a script instead of by hand. Use when asked to convert a mod or project to LanguageData/UseLanguageData, or to replace its hard-coded translation keys."
 ---
 
