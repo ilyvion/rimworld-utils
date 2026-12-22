@@ -1,5 +1,6 @@
 using DevTools;
 using DevTools.Testing;
+using RimWorld.Planet;
 
 namespace ilyvion.TestKit;
 
@@ -280,7 +281,8 @@ internal class TestScene : IDisposable
 
     /// <summary>
     /// Generates pawns until one satisfies <paramref name="accept"/>. Random pawns can lack a work
-    /// type, capacity or age a test needs, which would make it depend on luck.
+    /// type, capacity or age a test needs, which would make it depend on luck. Rejected pawns are
+    /// discarded, so <paramref name="accept"/> must not keep them for later use.
     /// </summary>
     internal static Pawn GeneratePawn(
         PawnKindDef kind,
@@ -295,6 +297,9 @@ internal class TestScene : IDisposable
             {
                 return pawn;
             }
+            // Generation can give existing pawns relations to this one. Discarding it removes them;
+            // otherwise they'd be saved without the pawn they point to, which fails loading.
+            Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.Discard);
             if (attempt >= MaxPawnGenerationAttempts)
             {
                 throw new InvalidOperationException(
