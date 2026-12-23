@@ -1,4 +1,5 @@
 ## Any class with a static Texture2D field needs [StaticConstructorOnStartup] or RimWorld warns
+<!-- hint cs: \bstatic (readonly )?Texture2D \w+ -->
 
 RimWorld's startup runs a reflection scan over all loaded types looking for static `Texture2D` / `Material` / `Shader` fields. Any class that has one but lacks `[StaticConstructorOnStartup]` fires the warning:
 
@@ -11,12 +12,14 @@ Fix: add `[StaticConstructorOnStartup]` to the class. You do NOT need an actual 
 *Why it's tricky:* lazy-load patterns suppress no errors at runtime (your code works) but produce a startup warning per class, polluting the log. The warning attribution lands on `[RimWorld]` even though the offending type is yours — easy to misclassify as "not my problem."
 
 ## When coloring world-map tiles per-tile via a WorldDrawLayer, use WorldMaterials.VertexColorTransparent, not WorldOverlayTransparent
+<!-- hint cs,search: \bWorldDrawLayer|\bWorldOverlayTransparent\b -->
 
 To color individual planet tiles by writing `subMesh.colors` (per-vertex) in a custom `WorldDrawLayer.Regenerate()`, the material's shader MUST read mesh vertex colors. Use `new Material(WorldMaterials.VertexColorTransparent)` — this is exactly what vanilla's `WorldDrawLayer_DebugNoise` uses for per-tile color.
 
 *Why it's tricky:* `ShaderDatabase.WorldOverlayTransparent` (and the pollution shader) tint by the **material's** single color and ignore per-vertex `subMesh.colors` entirely. A mesh built with correct verts/tris/colors will regenerate without error and report thousands of claimed tiles, but render **completely invisibly** — no error, no warning, just nothing on the map. The fix is the material/shader, not the mesh. Build the tile quad by fan-triangulating `Find.WorldGrid.GetTileVertices(tile, verts)` (lift verts ~0.012 along their normal so the tint sits above terrain), and register the layer by appending its type to the Surface `PlanetLayerDef`'s `worldDrawLayers` list via a `PatchOperationAdd`.
 
 ## Graphic_StackCount expects a directory of PNGs, not a single file — use Graphic_Single for one-texture items
+<!-- hint defs: \bGraphic_StackCount\b -->
 
 `Graphic_StackCount` (used by vanilla drugs / stackable items) treats `<texPath>` as a **directory** and loads every PNG inside. Vanilla ships drugs as `Things/Item/Drug/Penoxycyline/Penoxycyline_a.png`, `_b.png`, `_c.png` for low/medium/full stack appearance. If you copy the def shape but drop a single PNG at the literal path, it fails with:
 
@@ -35,6 +38,7 @@ Fix options:
 *Why it's tricky:* the `<texPath>` field in both `Graphic_Single` and `Graphic_StackCount` looks identical in XML and most copy-paste examples use `Graphic_StackCount` because that's what vanilla drugs use. The user's mental model is "this is the path to the icon" — which is right for `Graphic_Single` but wrong for `Graphic_Collection` subclasses.
 
 ## When loading a texture for a Mod-class UI, never ContentFinder.Get in a field/static initializer
+<!-- hint cs: \bstatic (readonly )?Texture2D \w+\s*=\s*ContentFinder -->
 
 `ContentFinder<Texture2D>.Get(...)` MUST run on the main thread. A `Verse.Mod` subclass is constructed via `LoadedModManager.CreateModClasses` on a **worker thread** during `LoadAllActiveMods`, so any texture loaded in the Mod class's field initializer or static constructor throws:
 

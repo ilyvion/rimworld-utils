@@ -1,4 +1,5 @@
 ## Start a vanilla GameCondition from your own code
+<!-- hint cs,search: \bGameConditionMaker\b|\bRegisterCondition\b -->
 
 ```csharp
 var condition = GameConditionMaker.MakeCondition(GameConditionDefOf.Aurora, durationTicks);
@@ -10,6 +11,7 @@ condition.End();
 *Why it's tricky:* there's no `StartAurora` / `AddAurora` helper — easy to grep for one and find nothing. The two-step Maker + RegisterCondition pattern isn't obvious from the API surface.
 
 ## Faction leader death must be detected by patching Notify_LeaderDied, NOT by polling — vanilla auto-replaces the leader immediately
+<!-- hint cs,search: \bNotify_LeaderDied\b -->
 
 When you want to react to a faction leader's death (a letter, an incident, a state change, anything), the obvious "check `faction.leader == null` or `faction.leader.Dead` every slow tick" approach **does not work**.
 

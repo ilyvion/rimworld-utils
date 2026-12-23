@@ -1,4 +1,5 @@
 ## PreceptDef random-generation uses defaultSelectionWeight, NOT selectionWeight — defaults to 0
+<!-- hint defs: <PreceptDef\b|<selectionWeight> -->
 
 PreceptDef has TWO weight fields and they do different things:
 
@@ -14,6 +15,7 @@ Fix: every PreceptDef that should appear in random ideos needs `<defaultSelectio
 > **Unverified:** The `selectionWeight` vs `defaultSelectionWeight` defaults and where each is used were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## Hide a ritual QualityFactor row when it doesn't apply: override Applies AND GetQualityFactor
+<!-- hint cs,search: \bGetQualityFactor\b -->
 
 A `RitualOutcomeComp_Quality` subclass needs TWO methods to fully hide itself from both the runtime quality math AND the ritual-preview UI when its precondition isn't met:
 

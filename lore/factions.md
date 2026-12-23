@@ -1,4 +1,5 @@
 ## Hidden factions with `requiredCountAtGameStart` are NOT guaranteed at world gen — lazy-create them
+<!-- hint defs: <requiredCountAtGameStart> -->
 
 For any hidden mod-defined faction (`<hidden>true</hidden>`), do not rely on `requiredCountAtGameStart` to put it on the world. The world-creation UI calls `FactionGenerator.GenerateFactionsIntoWorldLayer(layer, factions)` with an explicit factions list; inside `InitializeFactions`, when that list is non-null the loop early-returns without walking `requiredCountAtGameStart` at all. Result: in scenarios driven by that UI path (which is most of them), the faction never spawns and `Find.FactionManager.FirstFactionOfDef(MyFaction)` returns null forever.
 
@@ -21,6 +22,7 @@ Vanilla uses this same pattern in `BackCompatibility` for DLC factions (Empire, 
 > **Unverified:** The `FactionGenerator` early-return behavior and the claim that vanilla `BackCompatibility` uses the same lazy-create pattern were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## FactionDef.styles only applies when fixedIdeo=true — randomly generated ideos silently drop your styles list
+<!-- hint defs: <fixedIdeo>|<styles> -->
 
 `<styles>` on a `FactionDef` is **silently ignored** unless the FactionDef ALSO declares `<fixedIdeo>true</fixedIdeo>`. Without `fixedIdeo`, the faction's ideology is built by `IdeoGenerator.GenerateIdeo` → `IdeoFoundation.Init` → `RandomizeStyles`, and `RandomizeStyles()` only pulls categories from `culture.thingStyleCategories` and each meme's `thingStyleCategories`. It never consults `parms.styles`. With `<fixedIdeo>true</fixedIdeo>`, `MakeFixedIdeo` runs instead, and it **explicitly clears** the random style categories and adds exactly the ones from `parms.styles`.
 

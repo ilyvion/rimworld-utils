@@ -1,28 +1,33 @@
 ## SubSoundDef volumeRange is on a 0–100 scale, not 0–1
+<!-- hint defs: <volumeRange> -->
 
 Use `<volumeRange><min>85</min><max>100</max></volumeRange>` — `SubSoundDef.RandomizedVolume()` divides by 100f internally. Most other RimWorld float fields are 0–1, so this is easy to get wrong.
 
 *Why it's tricky:* using 0–1 values produces audible-but-near-silent playback with NO log error. The only signal is "I hear nothing." The `/100f` is in `SubSoundDef.RandomizedVolume()`.
 
 ## Camera/UI sounds need `<onCamera>true</onCamera>` on every subSound
+<!-- hint defs: <SoundDef\b -->
 
 For SoundDefs played via `PlayOneShotOnCamera` or sustainers spawned from `SoundInfo.OnCamera(...)`, every `<li>` under `<subSounds>` must contain `<onCamera>true</onCamera>`.
 
 *Why it's tricky:* without it the engine logs `Tried to play <Def> on camera but it has no on-camera subSounds.` and nothing plays. Sustainer templates copied from vanilla often have it; one-shot defs copy-pasted from worldspace examples often don't.
 
 ## SoundDef `<clipPath>` is relative to `Sounds/`, no extension, no leading slash
+<!-- hint defs: <clipPath> -->
 
 `<clipPath>Emission/emission_warning</clipPath>` resolves to `Sounds/Emission/emission_warning.ogg`. Writing `Sounds/Emission/...` or including `.ogg` resolves to nothing.
 
 *Why it's tricky:* the failure mode is `Could not load AudioClip at '...' in any active mod` — looks like a missing-file error but is almost always a path-shape error.
 
 ## Play a one-shot SoundDef from C# with `PlayOneShotOnCamera()` — the optional Map argument is only a filter
+<!-- hint cs,search: \bPlayOneShotOnCamera\b -->
 
 `mySoundDef.PlayOneShotOnCamera()` plays the sound on the camera. Its optional `Map onlyThisMap` parameter is a guard, not a target: the sound is skipped unless `Find.CurrentMap == onlyThisMap` and `WorldRendererUtility.DrawingMap` is true, so it plays nothing when a different map is current or the world view is showing. Omit it unless you want that filter. The method also returns silently when called off the main thread (`!UnityData.IsInMainThread`).
 
 *Why it's tricky:* the Map parameter reads like it routes the sound to a map, but it only suppresses playback, with no log line. A sound that "does nothing" is often one of these silent guards.
 
 ## Spawn a sustainer with `MaintenanceType.None`, store the handle, call `.End()` later
+<!-- hint cs,search: \bTrySpawnSustainer\b -->
 
 ```csharp
 var sustainer = mySoundDef.TrySpawnSustainer(SoundInfo.OnCamera(MaintenanceType.None));
@@ -41,6 +46,7 @@ Add `using Verse.Sound;` to use `PlayOneShotOnCamera`, `TrySpawnSustainer`, etc.
 *Why it's tricky:* `SoundDef` itself lives in `Verse`, so `using Verse;` looks sufficient and the methods just appear missing.
 
 ## TrySpawnSustainer requires SoundDef.sustain=true — pre-flight check or you spam the log every tick
+<!-- hint cs,search: \bTrySpawnSustainer\b -->
 
 `SoundDef.TrySpawnSustainer(SoundInfo)` only works on defs with `<sustain>True</sustain>` in their XML. Calling it on a one-shot def (`PsychicSootheGlobal`, `PsychicPulseGlobal`, `LetterArrive_*`, all combat/impact sounds, etc.) fires `Log.Error("Tried to spawn a sustainer from non-sustainer sound X.")` and returns null — NOT a thrown exception, so a `try/catch` around the call doesn't help.
 
@@ -65,6 +71,7 @@ Vanilla sustainer SoundDefs (base game, no DLC needed) — see `Data/Core/Defs/S
 *Why it's tricky:* the name doesn't tell you. `PsychicSootheGlobal` SOUNDS like a sustained-feel global hum (and is — when played as a one-shot it has a long tail). But its def has no `<sustain>True</sustain>`, so the engine refuses to drive it as a Sustainer. Always check the def XML, don't go by the name.
 
 ## Positional SoundDef distRange must account for camera altitude (min 15, max 65)
+<!-- hint defs: <distRange> -->
 
 RimWorld's `CameraDriver.MinAltitude = 15f` and `MaxAltitude = 65f` — the camera (and AudioListener) is **never closer than 15 units to the map surface**, even fully zoomed in. A worldspace SoundDef with `<distRange>4~14</distRange>` is **silent at every zoom level** because the listener is always farther than `maxDistance`. There is no log error — the sound plays into the void.
 
@@ -73,6 +80,7 @@ For audible-only-when-zoomed-in proximity sounds, use `<distRange>15~30</distRan
 *Why it's tricky:* every reference (vanilla sounds mostly use `0~50`) just covers the whole altitude range, so you never see the constraint stated. The default `distRange` of `25~70` works by accident. Setting a "tight, intimate" range under 15 produces the exact symptom of "code fires, no error, no sound" — indistinguishable from a broken `.ogg`. Look at `Verse.CameraDriver.MinAltitude` if you suspect this.
 
 ## When you need a chained-clip Sustainer to play its current clip in full and then stop
+<!-- hint cs: \b[sS]ustainer\??\.End\( -->
 
 RimWorld's `SampleSustainer.Volume` formula bakes a per-clip volume ramp into the **last `sustainRelease` seconds** of every clip (typically 0.5s). During normal chaining this is masked by the next clip's `sustainAttack`. But if you "freeze" new clips (so the current one can finish in isolation when a job ends), the release ramp fades **the music itself** instead of silence — sounds like the song is mid-fading even though scheduledEndTime hasn't been reached.
 

@@ -18,6 +18,7 @@ When in doubt, look the symbol up with the decompiler MCP server (`search_types`
 *Why it's tricky:* RimWorld's namespace split is not aligned with what the type does. `JobDef` is in `Verse` but everything that *uses* it is in `Verse.AI`. `WorldPawnsUtility` (which defines the `IsWorldPawn` extension) is in `RimWorld.Planet` even though the extended type (`Pawn`) is in `Verse`. Importing `Verse` and `RimWorld` does not transitively import their child namespaces.
 
 ## MapComponent.FinalizeInit runs on a background thread during map generation — do NOT call Unity graphics APIs there
+<!-- hint cs: :\s*MapComponent\b -->
 
 `MapComponent.FinalizeInit()` is called from `Map.FinalizeInit()` which runs inside `LongEventHandler.RunEventFromAnotherThread` during map generation. This means it executes on a background thread, NOT the Unity main thread.
 
@@ -43,6 +44,7 @@ public override void MapComponentUpdate()
 *Why it's tricky:* the crash is a native Unity crash (`Got a UNKNOWN while executing native code`), not a clean C# exception. The stack trace shows `Mono JIT Code` mixed with `UnityPlayer` native frames. Easy to misattribute to GPU drivers or Unity bugs when it's actually a threading violation.
 
 ## Mod constructor runs on a background thread via LongEventHandler — do NOT call Unity graphics APIs (Shader.Find, new Material, Texture2D, etc.) there
+<!-- hint cs: \(ModContentPack \w+\)\s*:\s*base -->
 
 The Mod constructor (`Mod(ModContentPack)`) is called from `LoadedModManager.CreateModClasses()` which runs inside `PlayDataLoader.DoPlayLoad()` → `LongEventHandler.RunEventFromAnotherThread`. This means the Mod constructor executes on a background thread, NOT the Unity main thread.
 
@@ -63,6 +65,7 @@ Fix: defer all Unity API calls to the first render frame (`Camera.onPostRender`)
 Type names rarely match what you'd guess (`WeatherOverlay_Rain` lives in `RimWorld`, not `Verse`). Search the assembly with the decompiler MCP server (`search_types`) rather than guessing a name.
 
 ## 1.4 → 1.6 tick-batched job system: GainComfortFromCellIfPossible / JoyTickCheckEnd now require a delta
+<!-- hint cs,search: \b(GainComfortFromCellIfPossible|JoyTickCheckEnd)\b -->
 
 RimWorld 1.6 batches job ticks to amortize cost. APIs that used to be called every tick now take an `int delta` parameter (how many ticks to advance):
 
@@ -75,6 +78,7 @@ In a `Toil.AddPreTickAction` (runs every tick), pass `delta=1`. In a toil that u
 *Why it's tricky:* the second arg to `JoyTickCheckEnd` used to be `JoyTickFullJoyAction`; in 1.6 that's argument 3. A literal `JoyTickFullJoyAction.None` in arg 2 surfaces as CS1503 ("cannot convert from JoyTickFullJoyAction to int") rather than as a count mismatch, which is the giveaway.
 
 ## Bare ampersand (&) in About.xml description breaks entire mod loading with cryptic EntityName parse error
+<!-- hint about: &(?!\w+;|#) -->
 
 In `About.xml`, the `<description>` field is raw XML text, not CDATA. If you write `[b]Compatibility & Resilience Pack[/b]`, the bare `&` triggers `System.Xml.XmlException: An error occurred while parsing EntityName` because XML treats `&` as the start of an entity reference. The mod fails to load entirely — no defs parsed, no assemblies loaded, button doesn't appear — and the only clue is a vague log line: `Exception loading file at ...\About\About.xml. Loading defaults instead.`
 
@@ -83,6 +87,7 @@ In `About.xml`, the `<description>` field is raw XML text, not CDATA. If you wri
 *Why it's tricky:* the `About.xml` parser runs before any defs or code, so the entire mod is invisible. The log message says "Loading defaults instead" which makes it look like a minor issue, but it means the mod is completely dead.
 
 ## Reaching non-public members of a referenced assembly: `Publicize`, not reflection
+<!-- hint cs: \bAccessTools\.(Field|Method|Property\w*|FieldRefAccess(<[^(\n]*>)?)\(\s*typeof\(|\bTraverse\.Create|\.Get(Field|Method|Property)\([^;]*BindingFlags\.NonPublic -->
 
 `Common.props` references `Krafs.Publicizer` in every project. To use a private or internal member of a referenced assembly (RimWorld, another mod being integrated with), add a `Publicize` item to that project's `.csproj` instead of using `AccessTools`/`System.Reflection`:
 

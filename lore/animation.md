@@ -1,4 +1,5 @@
 ## PawnRenderer.RenderPawnAt NREs on off-map fake pawns — use a custom texture instead
+<!-- hint cs,search: \bRenderPawnAt\b -->
 
 Trying to render a real `Pawn` (e.g. a Shambler-mutant human) at an arbitrary world position for a custom visual effect by calling `pawn.Drawer.renderer.RenderPawnAt(drawLoc)` on a `ThingMaker.MakeThing(ThingDefOf.Human)` pawn that was never spawned does NOT work. The renderer cascades through:
 
@@ -16,6 +17,7 @@ Trying to render a real `Pawn` (e.g. a Shambler-mutant human) at an arbitrary wo
 > **Unverified:** The Anomaly mote names (`Mote_ShamblerAlert`, `Mote_ShamblerRaiseMist`), the `CompStatue` special-casing, and the render-cascade details were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## Procedural pawn breathing/scale must patch ScaleFor's .z (not .y) and feed time from a main-thread per-frame snapshot
+<!-- hint cs,search: \bScaleFor\b -->
 
 To make idle pawns visibly breathe/scale via Harmony on `PawnRenderNodeWorker.ScaleFor` (Verse), there are three non-obvious traps:
 
@@ -32,6 +34,7 @@ To make idle pawns visibly breathe/scale via Harmony on `PawnRenderNodeWorker.Sc
 > **Unverified:** The `ScaleFor` / `GetTransform` / `DynamicDrawPhaseAt` behavior, the threading claim and the `ZoomRootSize > 18f` cutoff were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## To animate/shake a single plant (tree) per-frame, skip it in Plant.Print and redraw it yourself
+<!-- hint cs,search: \bPlant\.Print\b -->
 
 Plants are **printed into the map's static section mesh** (`Plant.Print` → `Printer_Plane.PrintPlane`), not drawn each frame, so you cannot move one by nudging a DrawPos — the geometry is baked until the section is regenerated. Wind sway is GPU-side (per-vertex sway weights × a *global* wind uniform), so it can't target one plant either.
 

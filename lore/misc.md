@@ -28,6 +28,7 @@ Common 1.5→1.6 renames that produce CS0115/CS0117/CS1061 in C# mods being port
 *Why it's tricky:* most of these surface as "no definition" or "no override" errors that look like the type is missing, when really it's a signature/visibility change. Look up the new shape with the decompiler MCP server rather than trusting old tutorials.
 
 ## LookTargets in RimWorld is a CLASS not a struct — default(LookTargets) is null, optional params need null-check
+<!-- hint cs: \bdefault\(LookTargets\)|\bLookTargets \w+ = (default|null) -->
 
 `Verse.LookTargets` is `public class LookTargets : IExposable` (Verse/LookTargets.cs), NOT a struct. This means `default(LookTargets)` is `null` and any method that accepts `LookTargets lookTargets = default` as an optional parameter will receive `null` when callers omit it. Touching `.targets` without a null check NPEs with "Object reference not set to an instance of an object."
 
@@ -36,6 +37,7 @@ Recipe: any helper that takes `LookTargets` as an optional/default parameter mus
 *Why it's tricky:* RimWorld has several Verse types that feel struct-like by name and usage (`GlobalTargetInfo`, `TargetInfo`, `LocalTargetInfo` — all real structs; `LookTargets` — class). When you write a letter-dispatching helper inspired by `Find.LetterStack.ReceiveLetter(label, body, def, lookTargets, faction)`, it's natural to assume the parameter is uninitialised-safe like a struct. It isn't. The default-parameter convention you'd use for a struct produces a null reference at runtime.
 
 ## default(CellRect) is NOT empty — it's a 1×1 rect at (0,0) with Area==1
+<!-- hint cs: \bdefault\(CellRect\)|\bCellRect \w+ = default -->
 
 In RimWorld, `CellRect.Width => (minX > maxX) ? 0 : maxX - minX + 1`. For `default(CellRect)` all fields are 0, so minX==maxX==0 → Width = 0-0+1 = **1**, Height = 1, and **Area == 1** — a 1×1 cell at the map corner (0,0,0). So `return default;` as a "no rect found" sentinel is a trap: every `rect.Area > 0` validity check reads it as a real room at (0,0), and `rect.CenterCell` is (0,0,0).
 
@@ -44,6 +46,7 @@ Example failure: a placement helper returns `default` when no slot fits; the cal
 Fix: use an explicit Area-0 sentinel `new CellRect(0, 0, 0, 0)` — the 4-arg constructor sets `maxX = minX + width - 1 = -1`, so minX(0) > maxX(-1) → Width=0 → Area=0, which `Area > 0` correctly rejects. Never use `default(CellRect)` to mean "none". Same caution applies to any struct field left at its default value and later gated on `.Area`.
 
 ## When you want a second camera/viewport to render the RimWorld map, widen CurrentViewRect (scoped) — the renderer is single-camera and view-rect-culled
+<!-- hint cs,search: \bCurrentViewRect\b -->
 
 RimWorld's map renderer is built around ONE camera. A second Unity `Camera` pointed at the map (e.g. a split-screen viewport) renders BLACK everywhere the main camera isn't looking — and shows only a tiny patch when the main camera is zoomed in.
 

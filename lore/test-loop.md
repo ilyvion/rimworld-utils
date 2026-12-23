@@ -5,6 +5,7 @@ Cross-reference errors like `Could not resolve cross-reference: No Verse.ThingDe
 *Why it's tricky:* the log mixes all loaded mods together and a freshly-loaded mod easily produces a wall of unrelated XML errors that look damning at first glance. Reflex: debug the first error you see. Right reflex: grep your own source first. Wasted hours come from chasing other people's bugs.
 
 ## Dev-menu "advance time" jumps TicksGame and bypasses MakeIntervalIncidents — drive once-per-day work from GameComponentUpdate with a catch-up loop
+<!-- hint cs,search: \bMakeIntervalIncidents\b -->
 
 RimWorld's dev menu "advance time by N days" / "pass time" actions call `Find.TickManager.DebugSetTicksGame(TicksGame + duration)`. This directly increments the tick counter **without running simulation**, so:
 

@@ -1,4 +1,5 @@
 ## When a custom WorldObject is held in your own collection, scribe it as a Reference, not Deep — and never override its ID
+<!-- hint cs: :\s*WorldObject\b -->
 
 If you subclass `WorldObject` and also keep your objects in your own `Dictionary`/`List` on a GameComponent/WorldComponent, that collection must scribe them with `LookMode.Reference`, NOT `LookMode.Deep`. `Find.WorldObjects` already deep-saves every live WorldObject; deep-saving again from your collection throws `<TypeName> was already deepsaved at .` (a warning, ×N per object, attributed to your mod). Reference scribing works because WorldObject implements `ILoadReferenceable` (`GetUniqueLoadID()` returns `"WorldObject_" + ID`).
 
@@ -7,6 +8,7 @@ Also: `WorldObjectMaker.MakeWorldObject` already assigns a globally-unique `obj.
 *Why it's tricky:* the object saves and loads fine in a fresh session (no error until the SECOND save of the same live object), and the error is only a yellow warning, so it's easy to miss until savegames start corrupting army references.
 
 ## Static caches and Sustainers leak across exit-to-menu + load; reset them in a GameComponent FinalizeInit
+<!-- hint cs: \bstatic (readonly )?(Dictionary|List|HashSet)<(Pawn|Thing|Map|Faction|int)\b[^\n(]*> \w+\s*(;|=(?!>)) -->
 
 Any `static` Dictionary/List/HashSet you use as a transient cache (pawn→leader maps, pending-event queues, rolling counters, letter digests, portrait caches) is NOT cleared when the player exits to the main menu and loads a different save — statics live for the whole process. Result: a prior game's state leaks into the new one. The classic symptom is recycled `thingIDNumber`s resolving to a stale cached entry, or per-world-tile keys injecting content onto the wrong map.
 
@@ -19,6 +21,8 @@ Separately: a `Sustainer` (looping sound, e.g. an ambient hum on a special pawn)
 > **Unverified:** The claim that a `Sustainer` does not auto-stop when its owner goes away was not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## Natural rock and chunks can't be saved by reference — save their cell and def
+<!-- hint cs: \bScribe_References\.Look\(ref \w*([tT]hing|[rR]ock|[cC]hunk|[mM]ineable|[tT]arget)\w* -->
+<!-- hint cs,search: saveCompressible|Compressib -->
 
 Things whose def has `saveCompressible` set (natural rock, rock chunks) are usually written to the map's compressed grid instead of being saved individually, so a `Scribe_References` reference to one can't be resolved after loading. They are only saved individually in some cases (`CompressibilityDeciderUtility.IsSaveCompressible`), such as when they're damaged, designated or reserved.
 
@@ -27,6 +31,7 @@ Save the thing's cell and def instead, and look it up with `map.thingGrid.Things
 *Why it's tricky:* a reference to a rock that happens to be designated or damaged when the game is saved loads fine, so a test with such a rock passes.
 
 ## An object whose ExposeData throws while loading is null or half loaded, depending on the pass
+<!-- hint cs,search: \b(DoAllPostLoadInits|ResolveAllCrossReferences|SaveableFromNode)\b -->
 
 `ExposeData` runs in three passes when loading, and Scribe catches and logs exceptions in all of them:
 

@@ -1,4 +1,5 @@
 ## Declaring an injected field
+<!-- hint cs: \bConditionalWeakTable\b|\[InjectedField\b -->
 
 `Waylith.Injection.InjectedFieldAttribute` adds a field to a class you don't own, replacing a hand-rolled `ConditionalWeakTable`. On RimWorld 1.7 the game provides it and adds a real instance field. On 1.6 and earlier, ilyvion's Laboratory 0.29.0 or later provides the same attribute and stores the values in a `ConditionalWeakTable`. The same source works on every version, with no `#if`.
 
@@ -33,6 +34,7 @@ internal static class TradeShipExtensions
 Laboratory's `Source/ilyvion.Laboratory.Tests/InjectedFieldShimTests.cs` has a working example of each form, using a test copy of the attribute.
 
 ## An `Initializer` runs at different times on 1.7 and on 1.6 and earlier
+<!-- hint cs: \[InjectedField\([^\n]*Initializer -->
 
 `Initializer = nameof(Method)` names a static method in the same static class that returns the field's starting value and takes the target instance or nothing.
 

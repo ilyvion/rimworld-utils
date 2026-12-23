@@ -72,6 +72,8 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | `lore/test-loop.md` | `Player.log` errors, time-advance debug actions in tests |
 | `lore/misc.md` | 1.5 → 1.6 porting, `LookTargets`/`CellRect` defaults, second camera, stray right-click |
 
+A hook (`~/.claude/hooks/suggest-lore.py`) points out entries that match an edit or a decompiler search; it matches by pattern, so no hint doesn't mean there is no entry. An entry's patterns are in `<!-- hint cs,search: <regex> -->` comments directly below its heading; the hook's header lists the kinds. Give a new entry a hint if a specific API name or tag reveals that it applies.
+
 Verify entries marked `> **Unverified:**` with the decompiler MCP or vanilla defs before relying on them.
 
 ## Generating game art

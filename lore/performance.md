@@ -1,4 +1,5 @@
 ## "Leak suspected in object pool for PawnPaths" — bulk-spawning past the pool cap
+<!-- hint search: PawnPathPool -->
 
 `Leak suspected in object pool for PawnPaths, created: 40, expected less than 39. Dispose them so they can be reused by the pool.` fires when a mod spawns enough pawns in a single tick that every spawned pawn requests a `PawnPath` before any prior path is recycled. RimWorld's `PawnPathPool` defaults to ~39 active paths; once you exceed that on the same tick the engine assumes a leak rather than a legitimate horde.
 
@@ -30,6 +31,7 @@ If your design lets pawns skip needs entirely (mechs, custom races with `<race><
 > **Unverified:** The cost ranking of the trackers and the claim that skipping needs is the biggest win were not measured; only the 150-tick need interval was checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## MapComponentTick freezes during pause — use MapComponentUpdate for player-facing work
+<!-- hint cs: override void MapComponentTick\b -->
 
 `MapComponent.MapComponentTick()` only fires while the game is ticking — it does NOT fire while paused. `Find.TickManager.TicksGame` is frozen during pause too. Any system that the player triggers during pause (dev-mode spawns, inspect-pane clicks, watching the colonist bar before unpause, mod-options actions) will see its tick-based dispatch HANG indefinitely. UI animations using `Time.realtimeSinceStartup` keep going so the user sees spinners / loading indicators / etc., but the actual work behind them never advances. Symptom: "the spinner spins forever but nothing happens, until I unpause and then it works".
 
@@ -38,6 +40,7 @@ If your design lets pawns skip needs entirely (mechs, custom races with `<race><
 *Why it's tricky:* every example in the wild uses `MapComponentTick`, so it feels like the canonical choice. The pause failure mode only surfaces when a real user starts hammering dev tools during testing — which is exactly when you don't notice it because the right-click → manual-trigger path works fine and you blame your queue logic. The actual culprit is the framework method choice. The diagnosis tell: "manual path works, queue/background path hangs, spinners run".
 
 ## When caching an AccessTools.TypeByName result that can be null, use a separate _searched bool
+<!-- hint cs: \bAccessTools\.TypeByName\b -->
 
 The pattern `if (cached != null) return cached; cached = AccessTools.TypeByName("X"); return cached;` silently breaks when the type is absent: `cached` stays `null` forever and `AccessTools.TypeByName` (a full AppDomain type scan, O(all types in all loaded assemblies)) fires on **every call**, causing severe frame-rate drops when called from per-frame code.
 
@@ -54,6 +57,7 @@ static Type? GetXType() {
 *Why it's tricky:* the null-check cache appears correct and the bug only manifests when the optional mod is absent — which usually isn't tested until users remove the dependency.
 
 ## When prefixing a per-tick engine method like Projectile.Tick, gate on a cached per-map flag before any pawn scan
+<!-- hint cs: \[HarmonyPatch\([^\n]*\b(Tick|TickInterval)\b -->
 
 A Harmony prefix on `Projectile.Tick` (or any per-tick, per-instance engine method) runs an enormous number of times — once per projectile per tick. Never do a `map.mapPawns.AllPawnsSpawned` loop or a LINQ `.OfType<T>().FirstOrDefault()` hediff scan inside it. Even gating on a world-level condition (e.g. "any legendary exists anywhere") is wrong, because a distant unrelated entity makes every projectile on the player's map pay the cost.
 

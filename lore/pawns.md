@@ -1,4 +1,5 @@
 ## When a system refers to colonists by name, use Nick (LabelShort) not NameTriple.First
+<!-- hint cs: \bNameTriple\b[^\n]*\.First\b -->
 
 RimWorld colonists carry a `NameTriple(First, Nick, Last)`. The in-game UI — colonist bar, inspector, letters, chat bubbles — always shows the **Nick**, not the **First**. Vanilla generation often produces pairs like `("Otto", "Crane", "Jacobson")` where the player only ever sees "Crane".
 
@@ -9,6 +10,7 @@ For pawn lookup by name from an external string (user input, file, network), mat
 *Why it's tricky:* NameTriple looks like a flat name tuple, and `First` is the obvious thing to reach for. There's no compile-time signal that you've picked the wrong field — the test only fails when a player happens to roll a vanilla pawn whose First differs from their Nick (which is most of them).
 
 ## Vanilla trait names in the UI are often degree labels of a spectrum TraitDef, not standalone defs
+<!-- hint cs: \bTraitDef\.Named\b|\bDefDatabase<TraitDef>|\bHasTrait\( -->
 
 When the in-game trait label is something like "nervous", "kind", "hard worker", "lazy", "depressive", the *displayed* word is usually one degree of a spectrum `TraitDef` — the defName itself names the spectrum. `nervous` is degree `-1` of `Nerves`. `hard worker` is degree `1` of `Industriousness`. `pessimist` is degree `-1` of `NaturalMood`. The dead giveaway is a lookup failing for the displayed name — it doesn't resolve through `DefDatabase<TraitDef>.GetNamed`.
 
@@ -17,6 +19,7 @@ Recipe to find the real (defName, degree): grep the vanilla defs for `<label>ner
 *Why it's tricky:* TraitDef lookup-by-defName fails silently for the most common-sounding labels because the wiki, in-game tooltips, and player intuition all use the per-degree label. Guessing other defNames never converges if the symbol you want is a spectrum degree, not a standalone TraitDef.
 
 ## Making a humanlike crawl-attack when downed requires faking the IsMutant gates
+<!-- hint cs,search: \bIsMutant\b -->
 
 Vanilla humanlikes never crawl-attack when downed — the whole system (introduced for Anomaly shamblers) is gated behind `pawn.IsMutant`. Three places need to flip for a humanlike to behave like a shambler:
 
@@ -31,6 +34,7 @@ Don't try to fake `IsMutant` itself — `mutant` is null for non-Anomaly pawns a
 > **Unverified:** The three `IsMutant` gates (`MakeDowned` / `ClearMind_NewTemp`, `CanAttackWhileCrawling`, `isCrawlingIfDowned`) were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When you want a colonist to live abroad without being on any map, use DeSpawn + WorldPawns.PassToWorld(KeepForever)
+<!-- hint cs,search: \bPassToWorld\b -->
 
 For mechanics where a colonist needs to be *somewhere else* for an extended period — diplomatic postings, deep covers, long quests, hostage exchanges, exile, sabbaticals — the right vanilla pattern is:
 
@@ -60,18 +64,23 @@ Key points:
 > **Unverified:** The `WorldPawns` GC, aging and death-notification behavior was not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When finding a Pawn by ThingID across maps/caravans, use PawnsFinder with the British double-L "Travelling"
+<!-- hint cs: \bPawnsFinder\.\w*Travel -->
+<!-- hint search: PawnsFinder -->
 
 To resolve a pawn that may be on a map OR in a caravan/transporter, use `PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive` (or the `_FreeColonists` variant for colonists). Map-only is `Find.Maps[...].mapPawns.AllPawns`.
 
 *Why it's tricky:* RimWorld spells it **"Travelling"** with two L's (British spelling), so `AllCaravansAndTravelingTransportPods_AliveOrDead` and `AllMapsCaravansAndTravelingTransporters_Alive` (one L) both fail to compile with `CS0117: 'PawnsFinder' does not contain a definition`. The single-L American spelling is the natural guess and is wrong. When in doubt, list `PawnsFinder`'s members with the decompiler MCP (`list_members`) and copy the exact member name.
 
 ## When assigning fixed names to humanlike pawns, keep NameTriple not NameSingle
+<!-- hint cs: \bnew NameSingle\b -->
 
 Humanlike pawn relation generation assumes parent names are `NameTriple`: `PawnRelationWorker_Parent.ResolveMyName` casts `generatedChild.GetFather().Name` / `GetMother().Name` to `NameTriple` when giving a child a parent surname. If you set a faction leader or other humanlike pawn to `new NameSingle("...")`, later pawn generation can throw `InvalidCastException: Specified cast is not valid` from `PawnRelationWorker_Parent.ResolveMyName`. Use `new NameTriple(first, nick, last)` even for mysterious/fixed names; put the display name in `Nick` because RimWorld's short label uses Nick.
 
 > **Unverified:** The `NameTriple` cast in `PawnRelationWorker_Parent.ResolveMyName` was not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## To let a pawn eat or sleep during a long custom job, call CheckForJobOverride with a minimum priority
+<!-- hint cs,search: \bCheckForJobOverride\b -->
+<!-- hint cs: \bToilCompleteMode\.Never\b -->
 
 A pawn in a long toil doesn't stop to eat or sleep by itself. Every few hundred ticks, check whether it is hungry or tired enough for a break (`pawn.needs?.food`, `pawn.needs?.rest`; either can be null), and only then call `pawn.jobs.CheckForJobOverride(minPriority)`. Without the need check and the minimum priority, any other work the think tree finds can interrupt the job.
 

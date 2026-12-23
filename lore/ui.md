@@ -1,10 +1,12 @@
 ## Multi-select gizmos work via shared defaultLabel — let RimWorld merge
+<!-- hint cs: \bnew Command_(Action|Toggle)\b -->
 
 Don't try to detect multi-select up front. Just yield your `Command_Action` from `Thing.GetGizmos()` on every selected instance with the *same* `defaultLabel` — the gizmo bar dedupes by label across `Find.Selector.SelectedObjects` and runs the first one's action. Inside the action, iterate `Find.Selector.SelectedObjects` to operate on the full selection.
 
 *Why it's tricky:* there's no "multi-select gizmo" API. The merge is implicit, label-keyed, and only documented by reading `GizmoGridDrawer`. Easy to over-engineer with custom MapComponents or a separate "bulk" entrypoint when the engine already does this for you.
 
 ## GizmoGridDrawer transforms the gizmo list (sort → group → skip) before drawing; firstGizmos is private-static
+<!-- hint cs,search: \bGizmoGridDrawer\b -->
 
 The gizmos drawn on the command bar are NOT the raw list you yield (e.g. `DesignationCategoryDef.ResolvedAllowedDesignators`, or a thing's `GetGizmos()`). `Verse.GizmoGridDrawer.DrawGizmoGrid` runs three transforms first: (1) sort by `Gizmo.Order`, (2) group via `Gizmo.GroupsWith` and pick a representative (first non-disabled, else first), (3) skip `!Visible` ones. So if you need to know which gizmo sits where — for an overlay, hit-testing, or layout math — mirror that pipeline; indexing the raw list selects the wrong gizmo and produces "empty cells".
 
@@ -15,6 +17,8 @@ Layout constants for the architect bar (uniform 75-px designators): `GizmoSpacin
 > **Unverified:** The architect-bar layout constants (`GizmoSpacing`, the 147/210 offsets) and the `firstGizmos` clearing behavior were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## ChoiceLetter with custom buttons — subclass ChoiceLetter, instantiate manually, push via Find.LetterStack.ReceiveLetter
+<!-- hint cs: :\s*ChoiceLetter\b -->
+<!-- hint search: ChoiceLetter -->
 
 To send a letter with custom click-action buttons (instead of plain text + the default Close):
 
@@ -44,6 +48,7 @@ Find.LetterStack.ReceiveLetter(let);
 *Why it's tricky:* `LetterMaker.MakeLetter(def)` does `Activator.CreateInstance(def.letterClass)`, so it only works if you've defined a `LetterDef` XML pointing at your subclass. For ad-hoc letter subclasses (no XML), instantiate directly and skip the maker — but you MUST still set `def` and `ID` manually or the letter won't render. Also, button-click handlers MUST call `Find.LetterStack.RemoveLetter(this)` themselves; `resolveTree = true` alone doesn't dismiss the letter.
 
 ## FloatMenu.vanishIfMouseDistant defaults true — menus opened away from the cursor self-close in ~0.5 s
+<!-- hint cs,search: \bvanishIfMouseDistant\b -->
 
 `Verse.FloatMenu.vanishIfMouseDistant` defaults to **true**. When the cursor is >95 px from the menu rect, `UpdateBaseColor()` fades `baseColor` toward transparent and then **calls `Close(doCloseSound: false)` + `Cancel()`** — the menu silently disappears within roughly half a second.
 
@@ -56,6 +61,7 @@ This is correct for context menus that follow the mouse (right-click → menu op
 *Why it's tricky:* you'll search for `Close`, `TryRemove`, `MouseDown`, the FloatMenuOption.DoGUI path, and find nothing wrong. The close happens in `UpdateBaseColor()`, which sounds cosmetic. The 95-px threshold + the half-second fade hide that this is what kills the menu — read FloatMenu.cs to the bottom or you'll miss it.
 
 ## Convert local widget Rect to global GUI space with GUIToScreenPoint, not GUI.matrix
+<!-- hint cs: \bGUI\.matrix\b|\bGUIToScreenPoint\b -->
 
 When patching `Widgets.*` postfixes to record rects for a later overlay draw, the captured `Rect` is in the **current GUI coordinate space** — local to whatever group/window is active. To draw the outline later (e.g., from a `WindowStack.WindowStackOnGUI` postfix where the global scaled GUI is active), use the **structural** offset from the currently-drawn Window:
 
@@ -73,6 +79,7 @@ return local; // not inside a Window — already global GUI
 *Why it's tricky:* `GUIUtility.GUIToScreenPoint` is **not** UIScale-safe inside RimWorld windows. `Verse.Window.WindowOnGUI` calls `GUI.Window`, which resets `GUI.matrix` to identity inside the callback (Unity 2018+). So at UIScale=2, `GUIToScreenPoint` returns pre-matrix coordinates inside windows but post-matrix screen pixels outside — there is **no single divisor** that works for both contexts at non-1x scale. The symptom is window contents (pause menu, dialogs) appearing at half-position-near-center while non-window UI (main button bar, colonist bar) lands correctly. Bypass `GUIToScreenPoint` entirely; use `window.windowRect + window.Margin`, which is set in scaled-GUI space before `GUI.Window` is invoked and is UIScale-agnostic. `Window.InnerWindowOnGUI` does `BeginGroup(rect.AtZero().ContractedBy(Margin))` before calling `DoWindowContents`, so widgets inside content are offset by `(windowRect.x + Margin, windowRect.y + Margin)`. Edge case: close buttons drawn outside the inner BeginGroup are over-offset by Margin (~15px); acceptable for debug overlays.
 
 ## Custom LetterDef letterClass must be a CONCRETE bare class name, NOT FQN, and NOT ChoiceLetter
+<!-- hint defs: <letterClass> -->
 
 In a `LetterDef`, the `<letterClass>` tag takes a bare class name (e.g. `DeathLetter`, `NewQuestLetter`, `ChoiceLetter_RansomDemand`) — RimWorld looks it up by short name across loaded assemblies. Two traps:
 
@@ -90,6 +97,7 @@ This is useful for input interception: to drive a scroll view programmatically, 
 *Why it's tricky:* early attempts often check mouse position over the scroll bar rect, but the bar is drawn *inside* the method you're patching, so its rect coordinates are hard to predict. The content-height comparison is robust regardless of mouse position or scroll bar visibility.
 
 ## DiaOption's GUI method is OptOnGUI, not DoGUI (and DiaOption.text is protected — publicize it)
+<!-- hint cs,search: \bOptOnGUI\b|\bDiaOption\b -->
 
 Two common mistakes when patching `Verse.DiaOption` (used in `Dialog_NodeTree` choices like Letters and confirmation dialogs):
 
@@ -109,6 +117,7 @@ static void Postfix(DiaOption __instance, Rect rect)
 *Why it's tricky:* Harmony's `[HarmonyPatch(typeof(T), "DoGUI")]` won't throw if `DoGUI` doesn't exist on `T` — it just silently fails to attach (or your TargetMethod returns null and the patch class is skipped). The mistake is invisible unless you read the actual class.
 
 ## Don't mutate state from DoWindowContents postfixes - OnGUI runs multiple passes per frame
+<!-- hint cs: \[HarmonyPatch\([^\n]*\bDoWindowContents\b -->
 
 Harmony Postfix patches on `Window.DoWindowContents` (or any vanilla `MainTabWindow.DoWindowContents` override) fire **multiple times per frame** — once each for `EventType.Layout`, `EventType.Repaint`, plus any `MouseMove` / `MouseDown` / `KeyDown` events Unity processed that tick. If your postfix MUTATES persistent state (a cached rect, a counter, an offset), each pass applies the mutation again and you get cumulative drift. The first frame might look fine, but after a few frames the state is off by Npasses × delta.
 
@@ -124,6 +133,7 @@ The Update-phase Tick is the cleanest: read the plain fields you need (safe to r
 *Why it's tricky:* If you test by tabbing to one cell and looking, the first frame looks correct. The drift compounds over many frames so the broken state only appears after some seconds, or after switching tabs and coming back. Easy to convince yourself the fix worked when it actually only worked once. Always read OnGUI patches with "this runs multiple times per frame" in mind — drawing-only operations are idempotent so it doesn't matter, but state mutation must be deduped.
 
 ## For mod windows you want on the vanilla bottom button bar, author MainButtonDefs with a MainTabWindow wrapper — don't inherit MainTabWindow on your real window
+<!-- hint cs: :\s*MainTabWindow\b -->
 
 The cleanest path for "add my window to the bottom button bar" is: (1) author a `MainButtonDef` with `<iconPath>`, `<order>`, `<tabWindowClass>` pointing at a thin wrapper class, `<validWithoutMap>true</validWithoutMap>`, `<minimized>True</minimized>`; (2) write the wrapper as `MainTabWindow_X : MainTabWindow` whose only job is to delegate `DoWindowContents` to the real `Window` subclass via composition. Keep the real window as a plain `Window` so it stays draggable, has its own doCloseX, and can also be opened independently (e.g. from a different button).
 
@@ -138,6 +148,7 @@ Icon path is relative to any active mod's Textures/ folder. Vanilla uses `UI/But
 > **Unverified:** The vanilla `MainButtonDef` order values (Factions 90, Menu 500), the `doCloseX` behavior of `MainTabWindow` and the icon-path conventions were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## Persist mod state with a GameComponent — name the static accessor Instance, not Current (Current shadows Verse.Current)
+<!-- hint cs: :\s*GameComponent\b -->
 
 To persist mod state across save/load (a queue, favorites, per-map config), use a `GameComponent` — it lives in the save graph and is auto-`ExposeData`'d:
 
@@ -216,6 +227,7 @@ The combination guarantees the visual layout is correct on every UI-scale / reso
 *Why it's tricky:* without the BeginGroup, a single forgotten bounds check paints text past the body bottom — and because the footer rect is drawn separately at a fixed Y, the overflowing body text appears OVER the footer or even outside the panel entirely. You can spend a lot of time hunting for "why does my panel have a smaller black area than I computed?" when the real bug is the body content painting past its bounds, not the panel being too small.
 
 ## In 1.6, add right-click options via a `FloatMenuOptionProvider` subclass — don't Harmony-patch `AddHumanlikeOrders`
+<!-- hint cs,search: \b(AddHumanlikeOrders|FloatMenuMakerMap|FloatMenuOptionProvider)\b -->
 
 RimWorld 1.6 replaced the old `FloatMenuMakerMap.AddHumanlikeOrders` (huge monolithic method that legacy guides tell you to transpile) with `FloatMenuOptionProvider`. `FloatMenuMakerMap.Init()` calls `typeof(FloatMenuOptionProvider).AllSubclassesNonAbstract()` and instantiates every concrete subclass — zero registration. Override:
 
@@ -239,6 +251,7 @@ For a player-driven order, return a `FloatMenuOption(label, () => { var job = Jo
 *Why it's tricky:* old tutorials and decompiled examples on the internet still show the `[HarmonyPatch(typeof(FloatMenuMakerMap), "AddHumanlikeOrders")]` pattern. That method still exists but the providers come first and cleanly slot into reach/reservation/manipulation gates that you'd otherwise reimplement.
 
 ## Inspector pane: open/close/highlight a specific ITab programmatically
+<!-- hint cs,search: \bInspectPaneUtility\b|\bIInspectPane\b -->
 
 To programmatically open a pawn-info / inspector tab on the currently-selected thing, call `RimWorld.InspectPaneUtility.OpenTab(typeof(ITab_Pawn_Needs))`. To collapse the open tab without deselecting, cast `MainButtonDefOf.Inspect.TabWindow` to `IInspectPane` and call `pane.CloseOpenTab()`. To check whether any tab is open, test `(MainButtonDefOf.Inspect.TabWindow as IInspectPane)?.OpenTabType != null`. The tab list lives on `pane.CurTabs` (`IEnumerable<InspectTabBase>`, sometimes also `IList`). The class names don't perfectly match the labels — "Bio" is `ITab_Pawn_Character`. Other relevant ones: `ITab_Pawn_Health`, `ITab_Pawn_Needs`, `ITab_Pawn_Social`, `ITab_Pawn_Gear`, `ITab_Pawn_Log`.
 
@@ -247,6 +260,7 @@ To draw your own indicator on the open tab, postfix-patch the **private** `RimWo
 *Why it's tricky:* The tab labels and the C# class names diverge ("Bio" vs `ITab_Pawn_Character`), and there's no public draw hook for individual tabs — only the private `DoTabs` helper. Skipping `!IsVisible` AND `Hidden` items is required, otherwise the rect math drifts.
 
 ## Never call Widgets/GUI from GameComponentUpdate or input-handler code — runaway "GUI functions from inside OnGUI" cascade
+<!-- hint cs: override void GameComponentUpdate\b -->
 
 `GameComponent.GameComponentUpdate` (and anything it calls, e.g. input handlers) runs in Unity's Update phase, NOT OnGUI. Any call into `Widgets.*`, `GUI.*`, or `Event.current` from there throws `System.ArgumentException: You can only call GUI functions from inside OnGUI.` and the exception fires every single frame the offending code path runs — easily 1000+ errors in seconds.
 
@@ -255,6 +269,7 @@ Recipe: keep `Update`-phase code purely state-only (mutate fields, read input). 
 *Why it's tricky:* `Event.current?.type == EventType.Repaint` returns `null` cleanly outside OnGUI so a null-check looks safe, but the moment you actually call any `Widgets.DrawBox`/`GUI.color`/etc., Unity throws. The cascade is silent in dev unless you watch Player.log — it doesn't visually fail.
 
 ## Never hardcode Tiny-font pixel heights — the 'Use tiny text' accessibility setting changes them
+<!-- hint cs: \bGameFont\.Tiny\b -->
 
 RimWorld's Options > Accessibility has a **"Use tiny text in some UIs"** toggle. When the user has it OFF, `GameFont.Tiny` renders noticeably taller (closer to Small), so any rect sized with a hardcoded 12 / 14 px will **clip the bottom of labels** and **truncate longer labels mid-string** ("HEALTH" → "HEAL").
 
@@ -269,6 +284,7 @@ Cache these once per frame (e.g. at the top of your Draw method), then use the c
 *Why it's tricky:* the user's setting silently swaps the font implementation, and most modders only test with their own setting (usually default = tiny ON). The bug never appears for you, only your players. Same applies to `GameFont.Small` if the user has UI scale > 1.0 — measuring is always correct, hardcoding never is.
 
 ## Never write `y += Helper(ref y, ...)` when the helper mutates y via ref — C# overwrites the increment
+<!-- hint cs: \+=\s*[\w.]+\(\s*ref \w -->
 
 When you have a Listing-style helper that advances a flowing `y` cursor via `ref float y` AND also returns a value, NEVER call it as `y += Helper(width, ref y, ...);`. C# evaluates the LHS `y` first (snapshotting the original value), then runs the call (which mutates y by ref), then assigns `originalY + returnValue` back to y — completely overwriting the ref-mutation. Net effect: every advance gets thrown away, all your sections stack at y=0, and the visible symptom is wildly overlapping section headers / labels / cards in the rendered panel.
 
@@ -277,12 +293,14 @@ Recipe: either have the helper advance y by ref AND return void (then call it ba
 *Why it's tricky:* it compiles cleanly, the helper looks correct in isolation, and the bug is invisible until you actually render the panel — at which point it presents as a layout issue that looks like a sub-label wrapping problem or a scroll-view clipping problem, not an arithmetic problem.
 
 ## Postfixing InspectPaneUtility.InspectPaneOnGUI draws in window-local coords, not screen-absolute
+<!-- hint cs,search: \bInspectPaneOnGUI\b -->
 
 A Harmony `Postfix` on `InspectPaneUtility.InspectPaneOnGUI` runs inside the owning window's `GUI.Window` group (it's invoked from `MainTabWindow_Inspect.DoWindowContents`, which Verse.Window.InnerWindowOnGUI calls inside `GUI.Window(ID, windowRect, …)` + its own `BeginGroup(rect3)`). So when you `GUI.DrawTexture` / `Widgets.DrawBox` in the postfix, the origin (0,0) is the window's top-left, NOT the screen. Using screen-absolute coordinates like `UI.screenHeight - 192` puts your draw far below the window's clip region and you see nothing.
 
 *Why it's tricky:* `GUI.Window` callbacks are coord-translated, whereas a `Window.WindowOnGUI` postfix DOES run in screen space because it fires after `GUI.Window` returns — so mirroring screen-space coordinates at `InspectPaneOnGUI` silently fails. The Unity GUI silently clips draws outside the active group instead of erroring, so the bug is invisible without a "why isn't my highlight showing" investigation.
 
 ## Text.LineHeight is the cap height (W with no descender), NOT the full rendered text height
+<!-- hint cs: \bText\.LineHeight\b -->
 
 RimWorld's `Verse.Text.LineHeight` is initialized as `CalcHeight("W", 999f)` — a capital W with no descenders. So `LineHeight` is the **cap height**, not the height needed to render a string that contains 'p', 'y', 'g', 'j', 'q'.
 
@@ -302,6 +320,8 @@ If you need a height value up-front (for layout budgeting before draw time), use
 *Why it's tricky:* `Text.LineHeight` reads exactly like "the line height in pixels" — the trap is that RimWorld computed it from "W" specifically. The clipping is silent: no log, no exception, just slightly chopped letters that look like a rendering glitch.
 
 ## Vanilla RimWorld 1.6 reserves F10 (TakeScreenshot) and F11 (ToggleScreenshotMode); F1-F9 and F12 are free
+<!-- hint cs: \bKeyCode\.F\d -->
+<!-- hint defs: <defaultKeyCodeA>F\d -->
 
 When picking F-key hotkeys for mod windows, the only two F-keys vanilla RimWorld 1.6 reserves are F10 (TakeScreenshot) and F11 (ToggleScreenshotMode), both defined in Core/Defs/Misc/KeyBindings/KeyBindings.xml. F1–F9 and F12 are all free for mod use by default.
 
@@ -312,6 +332,7 @@ Recipe: bind player-facing windows to adjacent F-keys for muscle memory (e.g. an
 > **Unverified:** Only Core `KeyBindings.xml` was checked (F10 and F11); DLC key bindings were not. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When a Listing_Standard widget is missing inside Widgets.BeginScrollView, the viewRect height is shorter than your content
+<!-- hint cs: \bWidgets\.BeginScrollView\b -->
 
 `Widgets.BeginScrollView(outRect, ref scrollPos, viewRect)` treats `viewRect.height` as the **total** scrollable content area. Anything you draw past that Y position is silently clipped — not scrollable, just gone. The label might render but the slider directly below it can vanish if the slider's Y falls past `viewRect.height`.
 
@@ -320,6 +341,7 @@ Pattern that works: count your sections (each `Header` ≈ 60px including the Ga
 *Why it's tricky:* the label often renders fine because it sits just before the clip line, while the slider one row below crosses the boundary. The visible symptom is "I can see the label and value, but there's no slider" — easy to mistake for a wiring bug in the slider call itself when it's actually a scroll-view sizing bug. Always update `viewRect.height` when you add a new section.
 
 ## Converting Camera.WorldToScreenPoint to GUI/windowRect space: flip Y, then divide by UIScale
+<!-- hint cs: \bWorldToScreenPoint\b -->
 
 `WindowStack.GetWindowAt` and `Window.windowRect` are in GUI space: `(0,0)` top-left, y increases downward, in GUI units (`screen pixels / Prefs.UIScale`). `Camera.WorldToScreenPoint` returns y-from-**bottom** in screen pixels. To test a world position against a window rect (or place a UI element over a world point), convert:
 
@@ -334,6 +356,7 @@ if (Find.WindowStack.GetWindowAt(pUI) != null) { /* a window covers this point *
 *Why it's tricky:* the name "Inverted" suggests the unusual direction, but it's the one windowRects are stored in. Using `s3.y / uiScale` (y-from-bottom) instead of `(Screen.height - s3.y) / uiScale` silently fails — `GetWindowAt` returns null for every position even when a window clearly covers the point.
 
 ## When generating gradient textures for IMGUI, RimWorld renders texture-Y=0 at the BOTTOM of the rect (no Y-flip)
+<!-- hint cs: \bnew Texture2D\( -->
 
 When you build a small runtime `Texture2D` for a vertical gradient and use `GUI.DrawTexture(rect, tex)` to stretch it, the mapping in RimWorld's IMGUI is:
 
@@ -358,12 +381,14 @@ tex.Apply();
 *Why it's tricky:* The instinct from screen-space code is "y=0 is the top, so texture pixel 0 must be the top". That's wrong here — and the failure mode is visually obvious (gradient inverted) so it's a 1-iteration fix, but only after you've burned a build cycle deploying the wrong direction. Pin the convention so the second time you generate a gradient you don't repeat the experiment.
 
 ## When reading FloatMenuOption.tooltip, access .Value.text not .Value directly
+<!-- hint cs: \bFloatMenuOption\b[^\n]*\.tooltip\b|\boption\.tooltip\b -->
 
 `FloatMenuOption.tooltip` is declared as `public TipSignal? tooltip`. When unwrapping the nullable, access `tooltip.Value.text` to get the string — `TipSignal` itself does not implicitly convert to `string` (it only has implicit conversions *from* string/TaggedString). Attempting `tooltip = __instance.tooltip.Value` produces CS0029 "Cannot implicitly convert type 'Verse.TipSignal' to 'string'".
 
 *Why it's tricky:* `TipSignal` has `implicit operator TipSignal(string)` and `implicit operator TipSignal(TaggedString)`, but no reverse conversion. The struct's `.text` field is the actual string payload.
 
 ## When replacing a vanilla full-window draw, gizmos drawn inside DoWindowContents are clipped by Window.InnerWindowOnGUI's nested groups — draw from a Window.WindowOnGUI Postfix instead
+<!-- hint cs,search: \bInnerWindowOnGUI\b|\bWindowOnGUI\b -->
 
 `Window.InnerWindowOnGUI` wraps `DoWindowContents` in TWO nested GUI groups:
 
@@ -396,12 +421,14 @@ Also: you may need `doWindowBackground = false` on the window in addition to the
 > **Unverified:** The `Window.InnerWindowOnGUI` nested-group and clip-rect explanation was not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When suppressing gizmo hotkey label text, don't touch GizmoGridDrawer.drawnHotKeys in a Prefix
+<!-- hint cs,search: \bdrawnHotKeys\b -->
 
 To suppress only the *visual* hotkey label on a gizmo without killing keyboard input: let vanilla's `Command.GizmoOnGUIInt` run fully (key press + `drawnHotKeys.Add` all happen normally), then in a **Postfix** overdraw the label area with the button background texture using `GUI.BeginGroup(labelRect)` + `GenUI.DrawTextureWithMaterial(new Rect(-offsetX, -offsetY, butRect.width, butRect.height), Command.BGTex, mat)` + `GUI.EndGroup()`. Unity's immediate-mode GUI composites in draw order within a frame, so the user only ever sees the final overdrawn result.
 
 *Why it's tricky*: Adding the hotkey's `KeyCode` to `GizmoGridDrawer.drawnHotKeys` in a Prefix (the "obvious" way to suppress the label) pre-blocks vanilla's `if (keyCode != KeyCode.None && !drawnHotKeys.Contains(keyCode))` check — which contains **both** `Widgets.Label` (visual) **and** `hotKey.KeyDownEvent` (the actual key-press handler). The result: all gizmo keyboard hotkeys stop working entirely. Track via `__state` in the Prefix whether the gizmo *would* draw a label (keyCode not None, not already in drawnHotKeys), then erase in the Postfix.
 
 ## Faction info in different UI surfaces comes from different methods — patch the right one for the surface you want
+<!-- hint cs,search: \bGetInfoText\b|\bFactionUIUtility\b -->
 
 RimWorld renders faction info in several distinct UI surfaces, each pulling from a different method. Patching the wrong method = your text only shows in places the player doesn't look. There is no single "faction info" entry point.
 
@@ -425,6 +452,7 @@ When you write a "draw section header then body" helper that advances a `float y
 *Why it's tricky:* the code compiles and runs without errors, the layout calls return sane-looking values, but the section header and section body silently target slightly different y variables. Refactor: change the signature to `static void DrawSection(Rect inner, ref float y, string title, Action body, float gap)` and let body mutate the same ref-y. The closure compiles identically — the only change is who owns the variable.
 
 ## When iterating QuestManager.QuestsListForReading filter out grammar-failed quests
+<!-- hint cs,search: \bQuestsListForReading\b -->
 
 Vanilla quest generation can leave a `Quest` in a half-baked state when its `QuestNode_X` throws — `q.description.Resolve()` then returns a string starting with `"ERR:"` containing raw `[placeholder]` tokens (`[settlement_label]`, `[RequestedThingCount]`, etc.) instead of resolved grammar. Filter these out at iteration time:
 
@@ -441,6 +469,7 @@ static bool IsMalformedQuest(Quest q) {
 *Why it's tricky:* Displaying these quests shows the user gibberish text, AND iterating through them tends to cascade `Error while processing a quest signal: NullReferenceException` and `Error in QuestPart cleanup: NullReferenceException` because their `QuestPart`s reference null fields. One filter solves both the display issue and gets your mod off the attribution list for those cascade NREs. Common in dev quick-test maps that boot before factions are fully baked (`QuestNode_TradeRequest_RandomOfferDuration` NRE, `Grammar unresolvable. Root 'questDescription'`).
 
 ## When re-skinning a vanilla menu that builds its option list inline, patch the renderer helper not the outer method
+<!-- hint cs,search: \bOptionListingUtility\b|\bDoMainMenuControls\b -->
 
 When vanilla draws a menu that builds options inline then hands them to a small renderer (e.g. `MainMenuDrawer.DoMainMenuControls` → `OptionListingUtility.DrawOptionListing`), DON'T Prefix-skip the outer method and replicate vanilla's option-building logic. Instead:
 
@@ -452,6 +481,7 @@ Vanilla keeps building the list with all its conditional entries (Save vs Load v
 *Why it's tricky:* Replicating the option-list-building branches works initially but rots fast — every Ludeon patch that adds a main-menu entry breaks your version. Hooking at the renderer instead means the option list is whatever vanilla wants it to be. Also covers BOTH `MainMenuDrawer.MainMenuOnGUI` (title screen, Entry) AND `MainTabWindow_Menu.DoWindowContents` (in-game ESC menu) automatically since both call into `DoMainMenuControls` → `DrawOptionListing` — one patch, two surfaces.
 
 ## Widgets.HorizontalSlider mutates its own rect.y before drawing — capture the rect in a Prefix if you patch it
+<!-- hint cs: \[HarmonyPatch\([^\n]*\bHorizontalSlider\b -->
 
 `Verse.Widgets.HorizontalSlider` mutates its `rect` parameter at the **top** of the method, before drawing:
 
@@ -472,6 +502,7 @@ static void Postfix(Rect __state, ...) { /* position off __state, not the postfi
 *Why it's tricky:* the mutation is invisible at the call site, and a Postfix is the natural place to read a final rect — for every other widget it's correct. You end up chasing coordinate-transform red herrings instead of the parameter mutation.
 
 ## WorkTags.LabelTranslated() only maps a SINGLE flag — split combined values or it logs every frame
+<!-- hint cs: \bLabelTranslated\( -->
 
 `WorkTags.LabelTranslated()` (Verse.WorkTypeDefsUtility) is a `switch` over individual `WorkTags` enum values. Passing a COMBINED flag value (e.g. a pawn's `CombinedDisabledWorkTags`, which is usually multiple flags OR'd together) hits the `default` branch and calls `Log.Error("Unknown or mixed worktags for naming: " + (int)tags)`. In a per-frame draw (an inspector tab, a HUD), that's thousands of identical errors.
 
@@ -487,6 +518,7 @@ Vanilla's `CharacterCardUtility` labels each tag separately — it never labels 
 *Why it's tricky:* a single-disabled-tag pawn works fine (the switch matches), so it only repros on pawns with 2+ disabled work tags — easy to miss until a test pawn happens to have a multi-tag incapability, then the log explodes.
 
 ## 1.4 → 1.6 TimeAssignmentSelector grid became a horizontal row, not 2×2
+<!-- hint cs,search: \bTimeAssignmentSelector\b -->
 
 When patching `TimeAssignmentSelector.DrawTimeAssignmentSelectorGrid` to inject a new TimeAssignmentDef button (e.g. a "Worship" or "Pray" schedule), the rect-stepping math is fragile and version-sensitive:
 
@@ -515,6 +547,7 @@ rect2.x += rect2.width;        // our slot
 > **Unverified:** The 1.4 and 1.6 grid layouts and the rect math were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## LongEventHandler.ExecuteWhenFinished is NOT a safe background→main-thread marshal
+<!-- hint cs: \bExecuteWhenFinished\b -->
 
 To run Unity/main-thread work (Texture2D ctor, EncodeToPNG, Scribe, Messages) from a background thread (ThreadPool/`new Thread`), do NOT use `LongEventHandler.ExecuteWhenFinished(action)`. When no long event is in progress (at the menu or in-game), it executes the action **inline on the calling thread**, so your "main-thread" code runs off-thread and Unity HARD-CRASHES the process (no managed exception — a native crash dump with `UnityEngine.Texture2D:Internal_CreateImpl` near the top of the Mono stack, and the log only shows a benign `"Type X probably needs a StaticConstructorOnStartup attribute … assets must be loaded in the main thread"` warning).
 
@@ -523,12 +556,14 @@ Reliable pattern: enqueue actions into a `static Queue<Action>` (lock-guarded) a
 *Why it's tricky:* `ExecuteWhenFinished` works correctly when called *during* game load (a long event is active, so it defers) — which is exactly when most prewarm/init code runs — so the same call site looks fine until something triggers it from a worker while idle (e.g. a mod-options button kicking off a background pipeline).
 
 ## Menu, gizmo, and command labels use sentence case — not Title Case
+<!-- hint lang: <[\w.]*(Label|Command|Menu|Gizmo|Button)[\w.]*>[A-Z][a-z]+ [A-Z][a-z]+ -->
 
 RimWorld UI text is sentence case: `"Set target fuel level"`, `"Copy settings"`, `"Allow"`, `"Draft"` — first word (and proper nouns) capitalized, nothing else. This applies to `Command`/`Gizmo` `defaultLabel`, `FloatMenuOption` text, `Designator` labels, `ITab`/`MainTabWindow` labels, settings rows, and button captions. Def `<label>` values go one step further — they're fully lowercase (`"wooden table"`, `"steel"`) and RimWorld auto-capitalizes them at display sites via `.CapitalizeFirst()`.
 
 *Why it's tricky:* Title Case ("Set Target Fuel Level") visibly clashes with vanilla and every other mod's UI. Match vanilla's casing exactly; don't Title-Case.
 
 ## With Laboratory, pair GUI state through `GUIScope`, not hand-written Begin/End calls
+<!-- hint cs: \b(Widgets|GUI)\.Begin(Group|ScrollView)\b|\bGUI\.color\s*=|\bText\.(Anchor|Font)\s*= -->
 
 In a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), e.g. `using var group = GUIScope.WidgetGroup(rect);` instead of `Widgets.BeginGroup(rect)` … `Widgets.EndGroup()`. Check `GUIScope` for a matching scope before writing any Begin/End or set/restore pair. Hand-written `Widgets.BeginGroup`/`EndGroup` and `Widgets.BeginScrollView`/`EndScrollView` calls report RS0030 (`BannedSymbols.Laboratory.txt`, wired up in `Common.targets`); set/restore pairs of `Text.Font`, `Text.Anchor`, `Text.WordWrap`, `GUI.color` and `Text.CurFontStyle`'s `fontSize`/`fontStyle` aren't checked, since the analyzer can't ban only a property's setter.
 

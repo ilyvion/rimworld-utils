@@ -17,6 +17,7 @@ return "MyMod_ThingLabel".Translate();
 *Why it's tricky:* the diacritics look like a Unicode encoding bug, a font issue, or a "weird character corruption" — not an obvious "missing translation". You'll waste time checking string encoding before realising the call is just `.Translate()` on a non-existent key. Strings that ARE valid translation keys live in `Languages/<Lang>/Keyed/*.xml` (or `DefInjected/`); anything else passed to `.Translate()` triggers the diacritics fallback.
 
 ## Route every user-facing string through the translation system — ship English Keyed XML; DefInjected covers def labels
+<!-- hint cs: (\bLabel|ButtonText|Messages\.Message)\([^;"\n]*"[A-Z][a-z]+ [a-z] -->
 
 Don't hardcode player-visible English except in log and exception messages. Two channels:
 - **Def text** (`<label>`, `<description>`, def report strings): localized via `Languages/<Lang>/DefInjected/<DefType>/<DefName>.xml`, generated from your defs by translators — you do NOT hand-write English DefInjected; just author normal def XML.

@@ -18,6 +18,7 @@ Empty/truncated `.ogg` files produce `FMOD error: Unsupported file or audio form
 *Why it's tricky:* "silent placeholder" ≠ "valid empty Vorbis stream". FMOD parses the header at load and rejects truncated files; the error noise then pollutes every test session and obscures real errors.
 
 ## When a new WorldObjectDef expandingIconTexture path 404s, use a known Core path or your own bundled icon
+<!-- hint defs: <expandingIconTexture> -->
 
 A mistyped or DLC-only `<expandingIconTexture>` path 404s every frame the world map is rendered, climbing into the thousands of errors per second.
 
@@ -40,6 +41,7 @@ Or just point at a texture you ship yourself (e.g. `UI/YourMod/SomeIcon.png` →
 *Why it's tricky:* the "Sites" subdirectory under `siteTexture` and the "Sites" subdirectory under `expandingIconTexture` look like the same vanilla namespace but aren't — they're separate path roots. Many specific paths exist in both, but `GenericSite` exists only in `siteTexture`. Copying a vanilla `siteTexture` path into `expandingIconTexture` parses fine; the only signal of failure is the runtime "Could not load Texture2D" error, fired thousands of times per frame because the WorldObjectDef.ExpandingIconTexture getter retries on every render.
 
 ## MainButtonDef iconPath must point at a real PNG
+<!-- hint defs: <iconPath> -->
 
 A missing MainButton texture fires `Could not load Texture2D at '...'` once per frame (the bottom bar renders every frame), flooding the log to the "max messages" cap in seconds.
 
@@ -56,6 +58,7 @@ Fix: create the PNG at the path the def references. A 64×64 white silhouette on
 - The path is a different field type's root layout (see the `expandingIconTexture` entry above).
 
 ## RimWorld auto-loads mod AssetBundles — don't AssetBundle.LoadFromFile them yourself (returns null)
+<!-- hint cs: \bAssetBundle\.LoadFrom -->
 
 RimWorld's `ModAssetBundlesHandler.ReloadAll` (called during mod load) scans `<mod>/AssetBundles/**` and `AssetBundle.LoadFromFile`s **every extensionless file** it finds (recursively, including platform subfolders like `AssetBundles/StandaloneWindows64/rcgi`). The loaded bundles land in `content.assetBundles.loadedAssetBundles` (a `List<AssetBundle>`, public field on `ModContentPack`).
 
