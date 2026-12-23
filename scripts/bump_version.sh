@@ -265,3 +265,21 @@ rm -f "${!BUMP_CHECK_MARKERS[@]}" .savedatafolder/bump-check-full-suite.state
 echo "Version bump complete, committed, and tagged."
 echo "Review the commit and tag; push when ready:"
 echo "  git push --follow-tags"
+
+# --- Remind to push the wiki, which documents the released features ---
+wiki_dir="../$(basename "$PWD").wiki"
+if git -C "$wiki_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if [[ -n "$(git -C "$wiki_dir" status --porcelain)" ]]; then
+        echo "The wiki ($wiki_dir) has uncommitted changes, which this release doesn't publish:"
+        git -C "$wiki_dir" status --short | sed 's/^/  /'
+    fi
+    if unpushed=$(git -C "$wiki_dir" rev-list --count '@{u}..HEAD' 2>/dev/null); then
+        if [[ "$unpushed" -gt 0 ]]; then
+            echo "The wiki has $unpushed unpushed commit(s); push them with the release:"
+            echo "  git -C $wiki_dir push"
+        fi
+    else
+        echo "The wiki's branch has no upstream to compare against; push it with the release if needed:"
+        echo "  git -C $wiki_dir push"
+    fi
+fi
