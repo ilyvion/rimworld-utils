@@ -1,0 +1,28 @@
+# CLAUDE.local.md: rimworld-utils
+
+This directory is the shared source of the build tooling, scripts, workflows, skills and instructions that the sibling mod repositories use. It is not a mod. `CLAUDE.md` is written for the mods that symlink to it, so its instructions about working on a mod don't apply to changes made here. Where the two files conflict, this one wins.
+
+## What doesn't apply here
+
+- **Mod builds**: `scripts/build.sh` and `scripts/build_all.sh` build the mod whose `scripts` symlink they are called through; there is no mod here to build.
+- **Game tests**: `scripts/run_tests.sh`, DevTools, RimTest Redux, test plans and live game sessions.
+- **Changelog**: there is no `CHANGELOG.md`. Don't create one, and skip `scripts/changelog_add.sh` and `scripts/steam_changelog_check.sh`.
+- **Mod documentation and releases**: `scripts/doc_check.sh`, `SteamDescription.txt`, `About/About.xml`, translations, `scripts/bump_version.sh` and the `bump-check-*` skills.
+
+The general rules still apply, such as writing tests for changes and formatting C# code with `csharpier`.
+
+## Checking a change here
+
+Run only what covers the change, and run independent checks at the same time.
+
+| Changed | Check |
+| --- | --- |
+| `AssetPackBaker/`, `LanguageDataGenerator/`, `TaggedUnions/` | `DOTNET_ROLL_FORWARD=Major dotnet test <Name>.Tests` (the variable lets the `net8.0` test projects run on a newer runtime) |
+| `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
+| Any shell script | `shellcheck -x <file>` |
+| `.github/workflows/` | `actionlint <file>` |
+| `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
+
+## Effect on the mods
+
+The mods use this directory's working tree through symlinks and imports, so an edit takes effect in all of them at once, before it is committed. Their GitHub workflows use the pushed `main`.
