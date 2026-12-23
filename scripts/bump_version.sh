@@ -56,6 +56,16 @@ if [[ $# -lt 1 ]]; then
 fi
 new_version="$1"
 
+# --- Don't release while there are reminders left by bump_reminder.sh ---
+reminder_file="$(bump_check_reminder_file)"
+if [[ -e "$reminder_file" ]]; then
+    echo "Aborting: you left yourself reminders for this release:"
+    sed 's/^/  /' <<<"$(<"$reminder_file")"
+    echo "Once they are dealt with, delete them and run this again:"
+    echo "  rm $reminder_file"
+    exit 1
+fi
+
 # --- Don't allow any changes to the files this script edits and commits ---
 own_changes="$(git status --porcelain -- "$about_file" "$props_file" "$changelog_file")"
 if [[ -n "$own_changes" ]]; then

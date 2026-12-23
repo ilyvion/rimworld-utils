@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared by bump_version.sh and the bump-check-* skills' helper scripts. Source it from a mod's
-# repository root; it defines functions only.
+# Shared by bump_version.sh, bump_reminder.sh and the bump-check-* skills' helper scripts. Source it
+# from a mod's repository root; it defines functions only.
 #
 # A release gate is satisfied by a marker file in the mod's root (BUMP_CHECK_MARKERS). The skills
 # write a marker with a `fingerprint:` line; a hand-made marker (`touch .full_suite`) has none and
@@ -80,6 +80,11 @@ bump_check_test_framework() {
             return
         fi
     done
+}
+
+# The path of the file with the reminders for the next release, which exists only while there are any.
+bump_check_reminder_file() {
+    git rev-parse --git-path bump-version-reminder
 }
 
 # The newest release tag (v*), empty before the first release.
