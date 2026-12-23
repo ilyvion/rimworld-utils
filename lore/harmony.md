@@ -354,7 +354,7 @@ static class Patch {
 
 *Equally important:* do NOT patch `Pawn_PathFollower.StartPath` to deny outdoor paths — calling `EndCurrentJob` from inside it is reentrant and corrupts the pather state, freezing pawns. And do NOT patch `Pawn_JobTracker.StartJob` to filter jobs — vanilla AI emits dozens of intermediate Wait/Goto/idle jobs that you can't safely deny without breaking the think tree.
 
-*Also:* if the constrained pawn type ends up in a custom infinite-loop "stay here" job (e.g. a SeekShelter wander loop), the `Pawn_JobTracker.CheckForJobOverride` only runs the constant think tree mid-job — `JobGiver_AIFightEnemy` lives in the main think tree. So the pawn will never start combat while in your job. End your custom job once the pawn satisfies your constraint, then vanilla AI's main think tree fires and combat works normally.
+*Also:* if the constrained pawn type ends up in a custom infinite-loop "stay here" job (e.g. a SeekShelter wander loop), the pawn won't start combat by itself while in your job: mid-job, `Pawn_JobTracker.JobTrackerTickInterval` only runs the constant think tree, and `JobGiver_AIFightEnemy` lives in the main think tree. End your custom job once the pawn satisfies your constraint, or call `pawn.jobs.CheckForJobOverride()` from it now and then, which runs the constant tree and then the main one. A job with an `expiryInterval` and `checkOverrideOnExpire` set gets that call when it expires.
 
 > **Unverified:** The claims that `Reachability.CanReach` is the common funnel for all AI target selection, and that patching `StartPath` / `StartJob` breaks the pather and think tree, were not checked. Check this against the decompiler/vanilla defs before relying on it.
 

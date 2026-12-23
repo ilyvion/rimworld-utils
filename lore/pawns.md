@@ -70,3 +70,12 @@ To resolve a pawn that may be on a map OR in a caravan/transporter, use `PawnsFi
 Humanlike pawn relation generation assumes parent names are `NameTriple`: `PawnRelationWorker_Parent.ResolveMyName` casts `generatedChild.GetFather().Name` / `GetMother().Name` to `NameTriple` when giving a child a parent surname. If you set a faction leader or other humanlike pawn to `new NameSingle("...")`, later pawn generation can throw `InvalidCastException: Specified cast is not valid` from `PawnRelationWorker_Parent.ResolveMyName`. Use `new NameTriple(first, nick, last)` even for mysterious/fixed names; put the display name in `Nick` because RimWorld's short label uses Nick.
 
 > **Unverified:** The `NameTriple` cast in `PawnRelationWorker_Parent.ResolveMyName` was not checked. Check this against the decompiler/vanilla defs before relying on it.
+
+## To let a pawn eat or sleep during a long custom job, call CheckForJobOverride with a minimum priority
+
+A pawn in a long toil doesn't stop to eat or sleep by itself. Every few hundred ticks, check whether it is hungry or tired enough for a break (`pawn.needs?.food`, `pawn.needs?.rest`; either can be null), and only then call `pawn.jobs.CheckForJobOverride(minPriority)`. Without the need check and the minimum priority, any other work the think tree finds can interrupt the job.
+
+- The call can end the current job. Afterwards, return without touching the driver's state if `pawn.jobs.curDriver != this`.
+- `JobGiver_GetRest.GetPriority` returns 0 under a Work schedule, so the pawn never goes to sleep then, and works until it collapses.
+
+`JobDriver_ManagingAtManagingStation` in Colony Manager Redux is an example.

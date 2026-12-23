@@ -17,3 +17,20 @@ Separately: a `Sustainer` (looping sound, e.g. an ambient hum on a special pawn)
 *Why it's tricky:* both bugs are invisible in a single continuous play session (the only one most testing covers) and only manifest on the second loaded game or after a boss dies — easy to ship.
 
 > **Unverified:** The claim that a `Sustainer` does not auto-stop when its owner goes away was not checked. Check this against the decompiler/vanilla defs before relying on it.
+
+## Natural rock and chunks can't be saved by reference — save their cell and def
+
+Things whose def has `saveCompressible` set (natural rock, rock chunks) are usually written to the map's compressed grid instead of being saved individually, so a `Scribe_References` reference to one can't be resolved after loading. They are only saved individually in some cases (`CompressibilityDeciderUtility.IsSaveCompressible`), such as when they're damaged, designated or reserved.
+
+Save the thing's cell and def instead, and look it up with `map.thingGrid.ThingsListAtFast(cell)` once the map has finished loading. Compressed things aren't on the map yet in `PostLoadInit`.
+
+*Why it's tricky:* a reference to a rock that happens to be designated or damaged when the game is saved loads fine, so a test with such a rock passes.
+
+## An object whose ExposeData throws while loading is null or half loaded, depending on the pass
+
+`ExposeData` runs in three passes when loading, and Scribe catches and logs exceptions in all of them:
+
+- `LoadingVars`: `Scribe_Deep.Look` gives `null`.
+- `ResolvingCrossRefs` and `PostLoadInit`: the object stays where it is, half loaded.
+
+If a half-loaded object is unsafe to use, save it through a wrapper `IExposable` that calls the object's `ExposeData()` itself in a try/catch and marks it as unusable when any pass throws. `SavedManagerRun` in Colony Manager Redux does this.

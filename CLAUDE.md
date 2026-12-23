@@ -56,7 +56,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | `lore/defs.md` | Authoring/patching Defs, comps, `colorGenerator`, def names/labels, `WorldComponent.FinalizeInit` |
 | `lore/patches.md` | XML patch operations, XPath, patches conditional on a mod |
 | `lore/things.md` | Things, buildings, blueprints, zones, hediffs, filth, coolers, caravans/world movers, `ThingComp` ticking |
-| `lore/pawns.md` | Pawn names/traits, spawning, `WorldPawns`, finding pawns, mutant/downed |
+| `lore/pawns.md` | Pawn names/traits, spawning, `WorldPawns`, finding pawns, mutant/downed, breaks during long jobs |
 | `lore/factions.md` | Faction generation, `FactionDef` |
 | `lore/ideology.md` | Precepts, rituals |
 | `lore/ui.md` | IMGUI, windows, gizmos, float menus, letters, scroll views, text metrics, coordinates, hotkeys |
@@ -65,7 +65,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | `lore/animation.md` | Custom pawn/plant rendering, per-frame animation |
 | `lore/weather.md` | Weather, silencing music from a `GameCondition` |
 | `lore/world-incidents.md` | Starting `GameCondition`s, faction leader death |
-| `lore/scribe-saving.md` | Saving custom `WorldObject`s, static caches across load |
+| `lore/scribe-saving.md` | Saving custom `WorldObject`s, rocks and chunks, exceptions in `ExposeData`, static caches across load |
 | `lore/performance.md` | Ticking cost, per-tick patches, `MapComponent` pausing, pawn-path pool warnings |
 | `lore/localization.md` | User-facing strings, Keyed/DefInjected |
 | `lore/compat.md` | Conflicts with other mods' Harmony patches |
