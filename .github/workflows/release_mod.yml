@@ -1,5 +1,7 @@
 # Builds a RimWorld mod and prepares it for release, including creating a GitHub release
-# and uploading the mod to the Steam Workshop.
+# and uploading the mod to the Steam Workshop. A tag with a version suffix (v1.2.0-beta.1) is a
+# pre-release: it only gets a GitHub release, marked as a pre-release, with the changelog's Unreleased
+# section as its notes.
 name: Release Mod Workflow
 
 on:
@@ -60,7 +62,13 @@ jobs:
                   {
                     echo "mod_path=./${{ inputs.mod_name }}"
                     echo "version=${GITHUB_REF/refs\/tags\//}"
-                    echo "no_prefix_version=${GITHUB_REF#refs/tags/v}"
+                    if [[ "$GITHUB_REF" == refs/tags/v*-* ]]; then
+                      echo "prerelease=true"
+                      echo "changelog_version=Unreleased"
+                    else
+                      echo "prerelease=false"
+                      echo "changelog_version=${GITHUB_REF#refs/tags/v}"
+                    fi
                   } >> "$GITHUB_OUTPUT"
 
             - name: Checkout Repository
@@ -69,6 +77,7 @@ jobs:
                   fetch-depth: 0
 
             - name: Check Steam Description for Changes Since Last Release
+              if: ${{ steps.variables.outputs.prerelease != 'true' }}
               id: steam_description
               shell: bash
               env:
@@ -82,7 +91,7 @@ jobs:
                     exit 0
                   fi
 
-                  previous_tag=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
+                  previous_tag=$(git describe --tags --abbrev=0 --exclude 'v*-*' "${CURRENT_TAG}^" 2>/dev/null || true)
 
                   # A first release counts as changed, since the Steam Workshop description may not match the file yet.
                   if [ -z "$previous_tag" ]; then
@@ -101,6 +110,7 @@ jobs:
                   fi
 
             - name: Check Steam Preview Image for Changes Since Last Release
+              if: ${{ steps.variables.outputs.prerelease != 'true' }}
               id: steam_preview
               shell: bash
               env:
@@ -114,7 +124,7 @@ jobs:
                     exit 0
                   fi
 
-                  previous_tag=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || true)
+                  previous_tag=$(git describe --tags --abbrev=0 --exclude 'v*-*' "${CURRENT_TAG}^" 2>/dev/null || true)
 
                   # A first release counts as changed, since the Steam Workshop preview image may not match the file yet.
                   if [ -z "$previous_tag" ]; then
@@ -190,7 +200,7 @@ jobs:
               id: changelog_reader
               uses: mindsers/changelog-reader-action@v2
               with:
-                  version: ${{ steps.variables.outputs.no_prefix_version }}
+                  version: ${{ steps.variables.outputs.changelog_version }}
                   path: ${{ steps.variables.outputs.mod_path }}/CHANGELOG.md
 
             - name: Add Release Notes to Job Summary
@@ -200,8 +210,10 @@ jobs:
                   VERSION: ${{ steps.variables.outputs.version }}
               run: bash rimworld-utils/discord_release_notes.sh >> "$GITHUB_STEP_SUMMARY"
 
+            # The Steam steps below only run if this one finds an ID, so skipping it for a pre-release
+            # skips them all.
             - name: Check for Published File ID
-              if: ${{ inputs.upload_to_steam }}
+              if: ${{ inputs.upload_to_steam && steps.variables.outputs.prerelease != 'true' }}
               id: published_file_id_check
               shell: bash
               run: |
@@ -310,6 +322,7 @@ jobs:
                   RELEASE_NOTES: ${{ steps.changelog_reader.outputs.changes }}
                   ASSET_PATH: ${{ steps.variables.outputs.mod_path }}.zip
                   ASSET_NAME: ${{ inputs.mod_name }}-${{ steps.variables.outputs.version }}.zip
+                  PRERELEASE: ${{ steps.variables.outputs.prerelease }}
               run: |
                   asset_dir=$(mktemp -d)
                   cp "$ASSET_PATH" "$asset_dir/$ASSET_NAME"
@@ -317,6 +330,7 @@ jobs:
                     --repo "${{ github.repository }}" \
                     --verify-tag \
                     --title "Release $TAG_NAME" \
+                    --prerelease="$PRERELEASE" \
                     --notes "$RELEASE_NOTES"
 
             - name: Get Mod Item ID
@@ -458,7 +472,7 @@ jobs:
               run: bash rimworld-utils/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next release may authorize a new device."
 
             - name: Post Release Notes to Discord
-              if: ${{ inputs.create_release }}
+              if: ${{ inputs.create_release && steps.variables.outputs.prerelease != 'true' }}
               shell: bash
               env:
                   DISCORD_WEBHOOK_URL: ${{ secrets.ANNOUNCEMENTS_WEBHOOK }}

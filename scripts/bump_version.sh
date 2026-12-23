@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# Makes a release of the mod: sets the version, commits, and creates the signed tag that starts the
+# release workflow when pushed. Run it from the mod's root.
+#
+# Usage: scripts/bump_version.sh <new-version> [--yes] [--allow-staged] [--allow-dirty]
+#                                [--skip-refs-check] [--skip-release-checks]
+#
+# A version with a suffix (1.2.0-beta.1) is a pre-release. The release workflow only publishes it on
+# GitHub, marked as a pre-release, with the changelog's Unreleased section as its notes. The changelog
+# is left as it is, so the next regular release has all changes since the last regular release.
+#
+# Tests: scripts/bump-version-tests/
 set -euo pipefail
 
 # --- Check for --yes / --allow-staged / --allow-dirty / --skip-refs-check / --skip-release-checks flags ---
@@ -19,6 +30,9 @@ for arg in "$@"; do
         skip_refs_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
         skip_release_checks="true"
+    elif [[ "$arg" == -* ]]; then
+        echo "Unknown option: $arg" >&2
+        exit 4
     else
         args+=("$arg")
     fi
@@ -38,9 +52,9 @@ old_version=$(grep -oPm1 '(?<=<VersionPrefix>)[^<]+' "$props_file") || {
     exit 1
 }
 
-# --- Detect whether any release has been tagged yet ---
+# --- Detect whether any regular release has been tagged yet ---
 first_release="false"
-if [[ -z "$(git tag -l 'v*')" ]]; then
+if [[ -z "$(git tag -l 'v*' | grep -v -e '-')" ]]; then
     first_release="true"
 fi
 
@@ -48,13 +62,25 @@ fi
 if [[ $# -lt 1 ]]; then
     echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-refs-check] [--skip-release-checks]"
     if [[ "$first_release" == "true" ]]; then
-        echo "No release has been tagged yet (in-project version is: $old_version)"
+        echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
         echo "Current version is: $old_version"
     fi
     exit 1
 fi
+if [[ $# -gt 1 ]]; then
+    echo "Expected one version, got: $*" >&2
+    exit 4
+fi
 new_version="$1"
+if [[ ! "$new_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]]; then
+    echo "Not a valid version: $new_version (expected 1.2.3, or 1.2.3-beta.1 for a pre-release)" >&2
+    exit 4
+fi
+prerelease="false"
+if [[ "$new_version" == *-* ]]; then
+    prerelease="true"
+fi
 
 # --- Don't release while there are reminders left by bump_reminder.sh ---
 reminder_file="$(bump_check_reminder_file)"
@@ -95,7 +121,12 @@ if [[ "$allow_dirty" != "true" ]]; then
 fi
 
 # --- Require commits since the last release ---
-last_tag="$(bump_check_last_tag)"
+# A regular release can follow a pre-release without new commits.
+if [[ "$prerelease" == "true" ]]; then
+    last_tag="$(bump_check_last_tag --with-prereleases)"
+else
+    last_tag="$(bump_check_last_tag)"
+fi
 if [[ -n "$last_tag" && "$(git rev-list --count "$last_tag..HEAD")" == 0 ]]; then
     echo "Aborting: there are no commits since $last_tag."
     exit 1
@@ -119,7 +150,9 @@ if git rev-parse -q --verify "refs/tags/v${new_version}" >/dev/null; then
     fi
 fi
 
-if [[ "$first_release" == "true" ]]; then
+if [[ "$prerelease" == "true" ]]; then
+    echo "Preparing pre-release: $old_version → $new_version ($today)"
+elif [[ "$first_release" == "true" ]]; then
     echo "Preparing first release: $new_version ($today)"
 else
     echo "Bumping version: $old_version → $new_version ($today)"
@@ -226,7 +259,10 @@ else
 fi
 
 # --- Insert new changelog header ---
-if grep -q "^## \[Unreleased\]" "$changelog_file"; then
+# A pre-release leaves the changelog as it is.
+if [[ "$prerelease" == "true" ]]; then
+    :
+elif grep -q "^## \[Unreleased\]" "$changelog_file"; then
     sed -i "/^## \[Unreleased\]/a\\
 \\
 ## [${new_version}] - ${today}" "$changelog_file"
@@ -236,7 +272,14 @@ else
 fi
 
 # --- Update [Unreleased] link ---
-if [[ "$first_release" == "true" ]]; then
+# It compares with the last regular release, while old_version can be a pre-release.
+previous_release="$old_version"
+if [[ "$old_version" == *-* ]]; then
+    previous_release="${last_tag#v}"
+fi
+if [[ "$prerelease" == "true" ]]; then
+    :
+elif [[ "$first_release" == "true" ]]; then
     # There is no prior release to diff against, so the new version links to
     # its tag directly instead of a compare range.
     unreleased_pattern="^\[Unreleased\]: $repo_url/compare/v[^.]+\.[^.]+\.[^.]+\.\.\.HEAD"
@@ -248,12 +291,12 @@ if [[ "$first_release" == "true" ]]; then
         exit 1
     fi
 else
-    unreleased_pattern="^\[Unreleased\]: $repo_url/compare/v${old_version}\.\.\.HEAD"
+    unreleased_pattern="^\[Unreleased\]: $repo_url/compare/v${previous_release}\.\.\.HEAD"
     if grep -Eq "$unreleased_pattern" "$changelog_file"; then
-        sed -i "s|v${old_version}...HEAD|v${new_version}...HEAD|" "$changelog_file"
-        sed -i "/^\[Unreleased\]:/a[${new_version}]: ${repo_url}/compare/v${old_version}..v${new_version}" "$changelog_file"
+        sed -i "s|v${previous_release}...HEAD|v${new_version}...HEAD|" "$changelog_file"
+        sed -i "/^\[Unreleased\]:/a[${new_version}]: ${repo_url}/compare/v${previous_release}..v${new_version}" "$changelog_file"
     else
-        echo "Expected [Unreleased] link with v${old_version} not found in $changelog_file"
+        echo "Expected [Unreleased] link with v${previous_release} not found in $changelog_file"
         exit 1
     fi
 fi
@@ -276,9 +319,9 @@ echo "Version bump complete, committed, and tagged."
 echo "Review the commit and tag; push when ready:"
 echo "  git push --follow-tags"
 
-# --- Remind to push the wiki, which documents the released features ---
+# --- Remind to push the wiki, which documents the regular releases' features ---
 wiki_dir="../$(basename "$PWD").wiki"
-if git -C "$wiki_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [[ "$prerelease" != "true" ]] && git -C "$wiki_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     if [[ -n "$(git -C "$wiki_dir" status --porcelain)" ]]; then
         echo "The wiki ($wiki_dir) has uncommitted changes, which this release doesn't publish:"
         git -C "$wiki_dir" status --short | sed 's/^/  /'

@@ -87,7 +87,10 @@ bump_check_reminder_file() {
     git rev-parse --git-path bump-version-reminder
 }
 
-# The newest release tag (v*), empty before the first release.
+# The newest regular release's tag (v1.2.3), empty before the first one. With --with-prereleases, it
+# can also be a pre-release's tag (v1.2.3-beta.1).
 bump_check_last_tag() {
-    git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true
+    local exclude=(--exclude 'v*-*')
+    [[ "${1:-}" == --with-prereleases ]] && exclude=()
+    git describe --tags --abbrev=0 --match 'v*' "${exclude[@]}" 2>/dev/null || true
 }
