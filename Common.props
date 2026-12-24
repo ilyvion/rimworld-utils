@@ -145,6 +145,25 @@
             <Private>false</Private>
         </ProjectReference>
     </ItemGroup>
+    <PropertyGroup>
+        <!-- Reports Laboratory API newer than the mod's VersionCheckDef asks for, and a mod without the def (LaboratoryVersionAnalyzer). Test and bridge tool projects never ship. -->
+        <CheckLaboratoryVersion
+            Condition="'$(CheckLaboratoryVersion)'=='' And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.BridgeTools')))"
+            >false</CheckLaboratoryVersion>
+        <CheckLaboratoryVersion Condition="'$(CheckLaboratoryVersion)'==''"
+            >true</CheckLaboratoryVersion>
+        <!-- Folder whose *.xml files (recursively) are searched for the VersionCheckDef -->
+        <LaboratoryVersionCheckDir Condition="'$(LaboratoryVersionCheckDir)'==''"
+            >$(MSBuildProjectDirectory)\..\..\Common\Defs\</LaboratoryVersionCheckDir>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(UseLaboratory)'=='true' And '$(CheckLaboratoryVersion)'=='true'">
+        <ProjectReference
+            Include="$(MSBuildThisFileDirectory)LaboratoryVersionAnalyzer\LaboratoryVersionAnalyzer.csproj"
+            OutputItemType="Analyzer"
+            ReferenceOutputAssembly="false"
+        />
+        <AdditionalFiles Include="$(LaboratoryVersionCheckDir)**\*.xml" />
+    </ItemGroup>
     <ItemGroup Condition="'$(UseTaggedUnions)'=='true'">
         <ProjectReference
             Include="$(MSBuildThisFileDirectory)TaggedUnions\TaggedUnions.csproj"

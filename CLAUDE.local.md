@@ -17,7 +17,7 @@ Run only what covers the change, and run independent checks at the same time.
 
 | Changed | Check |
 | --- | --- |
-| `AssetPackBaker/`, `LanguageDataGenerator/`, `TaggedUnions/` | `DOTNET_ROLL_FORWARD=Major dotnet test <Name>.Tests` (the variable lets the `net8.0` test projects run on a newer runtime) |
+| `AssetPackBaker/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `DOTNET_ROLL_FORWARD=Major dotnet test <Name>.Tests` (the variable lets the `net8.0` test projects run on a newer runtime) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | Any shell script | `shellcheck -x <file>` |
 | `.github/workflows/` | `actionlint <file>` |

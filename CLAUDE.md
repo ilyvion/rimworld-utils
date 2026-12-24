@@ -10,7 +10,7 @@
 
 Both live next to this repo under `RimWorld/` and are the user's own; read their source when a type, property or script isn't defined in this repo.
 
-- **`../ilyvion.Laboratory`**: shared library mod (namespace `ilyvion.Laboratory`; caches, coroutines, `Boxed<T>`, other utilities). Available only when the project sets `<UseLaboratory>true</UseLaboratory>`. Check here first for a type not found in `Source/`.
+- **`../ilyvion.Laboratory`**: shared library mod (namespace `ilyvion.Laboratory`; caches, coroutines, `Boxed<T>`, other utilities). Available only when the project sets `<UseLaboratory>true</UseLaboratory>`. Check here first for a type not found in `Source/`. Build error `LAB0001` means the code uses Laboratory API newer than the version the mod's `VersionCheckDef` (`Common/Defs/VersionCheck.xml`) asks for: raise the version there. Warning `LAB0002` means the mod has no such def: add one.
 - **`../rimworld-utils`**: shared build tooling (not a mod): `Common.props`/`Common.targets` (imported by `Directory.Build.props`), build/version/refs scripts, shared conventions.
 
 ## Shared scripts

@@ -371,6 +371,11 @@ dotnet_diagnostic.IDE1006.severity = warning
 # Implement with Copilot
 dotnet_diagnostic.IDE3000.severity = warning
 
+## ----- ilyvion's Laboratory Rules (LaboratoryVersionAnalyzer) ----- ##
+
+# Laboratory API is newer than the version the mod's VersionCheckDef asks for
+dotnet_diagnostic.LAB0001.severity = error
+
 ## ----- Code Quality Rules ----- ##
 
 ## Design rules
