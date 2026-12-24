@@ -1,7 +1,7 @@
 ---
 name: bump-check-full-suite
 disable-model-invocation: true
-description: "Release check for a RimWorld mod: run its full test suite (unfiltered suite plus every DevTools test plan) on every supported test version (1.6, 1.7) with scripts/run_tests.sh, and write the .full_suite marker that bump_version.sh requires once all of it passes. Use when asked to run /bump-check-full-suite, the full-suite release check, or the full test suite before a release."
+description: "Release check for a RimWorld mod: run its full test suite (the unit tests that need no game on every supported version, and the unfiltered in-game suite plus every DevTools test plan on 1.6 and 1.7), and write the .full_suite marker that bump_version.sh requires once all of it passes. Use when asked to run /bump-check-full-suite, the full-suite release check, or the full test suite before a release."
 model: haiku
 effort: medium
 ---
@@ -25,7 +25,8 @@ For each run `plan` lists, in order:
    - **124** (timed out): the run may still be going. `full_suite.sh wait <version> <run>` waits for the same run again and records it. For a plan expected to take over 10 minutes, pass a larger `--timeout` and use `run_in_background: true`, then end the turn until the completion notification arrives.
    - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version; `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version. Don't pass it a single version: it empties the mod folder first, so that would uninstall the others. Fix that only if it is a missing install, not code, then rerun.
    - **6** (a game for this project is already running): ask the user before stopping it with `scripts/run_tests.sh --stop <version>`.
-2. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
+2. `full_suite.sh run all unit`, listed first if the mod has a `<ModName>.UnitTests` project, runs the tests that need no game, on every supported version, with `scripts/run_unit_tests.sh` (CLAUDE.md, "Unit tests without the game"). Use the same `timeout: 600000`. The exit codes above don't apply to it: it exits with 0 if they passed and 1 if a build or test failed. It can't be waited for; if it times out, run it again.
+3. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
 
 A test plan that can't run on a version (it loads a mod that doesn't support that version, or isn't installed for it) is not a failure for you to decide away: ask the user, and only with their agreement record it with `full_suite.sh skip <version> plan:<Name> "<reason>"`.
 

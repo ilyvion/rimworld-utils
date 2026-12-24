@@ -199,7 +199,8 @@ if [[ "$skip_release_checks" == "true" ]]; then
     echo "Skipping the release checks (--skip-release-checks given)."
 else
     for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
-        if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" ]]; then
+        if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" \
+            && -z "$(bump_check_unit_test_projects)" ]]; then
             echo "No test project; not requiring $marker."
             continue
         fi

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Tracks the full test suite runs a release needs (every test-capable supported version, and on
-# DevTools every test plan) and writes the .full_suite release marker once all of them passed on
-# the current code. Run it from the mod's repository root.
+# Tracks the full test suite runs a release needs (the unit tests that run without the game, and the
+# in-game tests on every test-capable supported version, on DevTools with every test plan) and writes
+# the .full_suite release marker once all of them passed on the current code. Run it from the mod's
+# repository root.
 #
 # Usage: full_suite.sh <command> [args]
 #
 #   plan                          List the runs, the command for each, and their recorded results.
+#   run all unit                  Run the unit tests on every supported version with
+#                                 scripts/run_unit_tests.sh and record their result.
 #   run <version> <run> [--timeout SECONDS]
 #                                 Run it with scripts/run_tests.sh and record its result. <run> is
 #                                 `suite` or `plan:<Name>`. If the mod uses ilyvion.Laboratory, that
@@ -37,6 +40,7 @@ fi
 STATE=".savedatafolder/bump-check-full-suite.state"
 MARKER=".full_suite"
 FRAMEWORK="$(bump_check_test_framework)"
+UNIT_TESTS="$(bump_check_unit_test_projects)"
 mapfile -t VERSIONS < <(bump_check_test_versions)
 FINGERPRINT="$(bump_check_fingerprint)"
 
@@ -50,11 +54,16 @@ plan_names() {
 }
 mapfile -t PLANS < <(plan_names)
 
+# Every run the release needs, as "<version> <run>".
 runs() {
-    echo suite
-    local plan
-    for plan in "${PLANS[@]}"; do
-        echo "plan:$plan"
+    [[ -z "$UNIT_TESTS" ]] || echo "all unit"
+    [[ -n "$FRAMEWORK" ]] || return 0
+    local version plan
+    for version in "${VERSIONS[@]}"; do
+        echo "$version suite"
+        for plan in "${PLANS[@]}"; do
+            echo "$version plan:$plan"
+        done
     done
 }
 
@@ -65,28 +74,30 @@ recorded() {
 }
 
 record() {
+    # The folder is missing in a mod whose game was never launched.
+    mkdir -p "$(dirname "$STATE")"
     printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$FINGERPRINT" "${4:-}" >>"$STATE"
 }
 
 valid_run() {
     local version="$1" run="$2"
-    if ! printf '%s\n' "${VERSIONS[@]}" | grep -qxF "$version"; then
-        echo "Version $version isn't one the suite runs on here (${VERSIONS[*]})." >&2
-        exit 4
-    fi
     # Not a pipe: grep -q's early exit could fail it with 141 and reject a valid run.
-    if ! grep -qxF "$run" <<<"$(runs)"; then
-        echo "Unknown run '$run'; expected one of: $(runs | tr '\n' ' ')" >&2
+    if ! grep -qxF -- "$version $run" <<<"$(runs)"; then
+        echo "Unknown run '$version $run'; expected one of:" >&2
+        runs | sed 's/^/  /' >&2
         exit 4
     fi
 }
 
-# Records a run_tests.sh/wait_for_test_runner.sh exit code as the run's result, then exits with it.
+# Records the exit code of the script that ran the tests as the run's result, then exits with it.
 record_status() {
     local version="$1" run="$2" status="$3"
+    local failure="tests failed"
+    # run_unit_tests.sh exits with 1 for a failed build too.
+    [[ "$run" != unit ]] || failure="build or tests failed"
     case "$status" in
         0) record "$version" "$run" passed ;;
-        1) record "$version" "$run" failed "tests failed" ;;
+        1) record "$version" "$run" failed "$failure" ;;
         2) record "$version" "$run" failed "run didn't finish" ;;
         3) record "$version" "$run" failed "launch or build failed" ;;
         *) echo "Not recorded: the run has no result yet (exit code $status)." ;;
@@ -97,24 +108,22 @@ record_status() {
 # Prints the table of runs; returns 0 only if every run passed or was skipped on the current code.
 show_status() {
     local version run entry result run_fingerprint detail complete=0
-    for version in "${VERSIONS[@]}"; do
-        while IFS= read -r run; do
-            entry="$(recorded "$version" "$run")"
-            if [[ -z "$entry" ]]; then
-                printf '  %-4s %-40s %s\n' "$version" "$run" "not run"
-                complete=1
-                continue
-            fi
-            IFS=$'\t' read -r result run_fingerprint detail <<<"$entry"
-            if [[ "$run_fingerprint" != "$FINGERPRINT" ]]; then
-                printf '  %-4s %-40s %s\n' "$version" "$run" "$result on other code (rerun)"
-                complete=1
-            else
-                printf '  %-4s %-40s %s\n' "$version" "$run" "$result${detail:+ ($detail)}"
-                [[ "$result" == passed || "$result" == skipped ]] || complete=1
-            fi
-        done < <(runs)
-    done
+    while read -r version run; do
+        entry="$(recorded "$version" "$run")"
+        if [[ -z "$entry" ]]; then
+            printf '  %-4s %-40s %s\n' "$version" "$run" "not run"
+            complete=1
+            continue
+        fi
+        IFS=$'\t' read -r result run_fingerprint detail <<<"$entry"
+        if [[ "$run_fingerprint" != "$FINGERPRINT" ]]; then
+            printf '  %-4s %-40s %s\n' "$version" "$run" "$result on other code (rerun)"
+            complete=1
+        else
+            printf '  %-4s %-40s %s\n' "$version" "$run" "$result${detail:+ ($detail)}"
+            [[ "$result" == passed || "$result" == skipped ]] || complete=1
+        fi
+    done < <(runs)
     return "$complete"
 }
 
@@ -180,11 +189,11 @@ ensure_laboratory() {
 }
 
 require_tests() {
-    if [[ -z "$FRAMEWORK" ]]; then
+    if [[ -z "$FRAMEWORK" && -z "$UNIT_TESTS" ]]; then
         echo "This mod has no test project; bump_version.sh doesn't require $MARKER for it."
         exit 0
     fi
-    if [[ ${#VERSIONS[@]} -eq 0 ]]; then
+    if [[ -n "$FRAMEWORK" && ${#VERSIONS[@]} -eq 0 ]]; then
         echo "About/About.xml supports none of ${BUMP_CHECK_TEST_VERSIONS[*]}, so there is no version to run the suite on." >&2
         exit 4
     fi
@@ -195,16 +204,16 @@ shift || true
 case "$command" in
     plan)
         require_tests
-        echo "Framework: $FRAMEWORK"
-        echo "Versions: ${VERSIONS[*]}"
+        if [[ -n "$FRAMEWORK" ]]; then
+            echo "In-game test framework: $FRAMEWORK"
+            echo "In-game test versions: ${VERSIONS[*]}"
+        fi
         echo "Code fingerprint: $FINGERPRINT"
         echo
         echo "Runs, one at a time:"
-        for version in "${VERSIONS[@]}"; do
-            while IFS= read -r run; do
-                echo "  $0 run $version $run"
-            done < <(runs)
-        done
+        while read -r version run; do
+            echo "  $0 run $version $run"
+        done < <(runs)
         echo
         echo "Recorded results:"
         show_status || true
@@ -215,9 +224,16 @@ case "$command" in
         run="${2:?usage: $command <version> <run> [--timeout SECONDS]}"
         shift 2
         valid_run "$version" "$run"
-        [[ "$command" == wait ]] || ensure_laboratory
+        if [[ "$run" == unit && ("$command" == wait || $# -gt 0) ]]; then
+            echo "The unit tests can't be waited for and take no options; use: $0 run all unit" >&2
+            exit 4
+        fi
+        # The unit tests build Laboratory themselves and don't use the installed one.
+        [[ "$command" == wait || "$run" == unit ]] || ensure_laboratory
         set +e
-        if [[ "$command" == run ]]; then
+        if [[ "$run" == unit ]]; then
+            OBJ_DIR="${OBJ_DIR:-obj/agent}" scripts/run_unit_tests.sh
+        elif [[ "$command" == run ]]; then
             run_args=()
             [[ "$run" == plan:* ]] && run_args+=(--plan "${run#plan:}")
             scripts/run_tests.sh "${run_args[@]}" "$@" "$version"
@@ -254,7 +270,7 @@ case "$command" in
         {
             echo "fingerprint: $FINGERPRINT"
             echo "date: $(date -Iseconds)"
-            echo "framework: $FRAMEWORK"
+            echo "framework: ${FRAMEWORK:-none}"
             show_status
         } >"$MARKER"
         echo
@@ -265,7 +281,7 @@ case "$command" in
         echo "Recorded results cleared."
         ;;
     *)
-        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
         [[ "$command" == -h || "$command" == --help ]] && exit 0
         exit 4
         ;;

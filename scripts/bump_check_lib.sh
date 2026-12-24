@@ -83,7 +83,12 @@ bump_check_test_versions() {
     done
 }
 
-# The mod's test framework (DevTools or RimTest), empty if it has no test project.
+# The mod's unit test projects, which run without the game, one per line; empty if it has none.
+bump_check_unit_test_projects() {
+    scripts/run_unit_tests.sh --list
+}
+
+# The framework of the mod's in-game tests (DevTools or RimTest), empty if it has no such project.
 bump_check_test_framework() {
     local csproj
     for csproj in Source/*.Tests/*.csproj; do
