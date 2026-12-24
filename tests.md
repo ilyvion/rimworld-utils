@@ -1,5 +1,7 @@
 **Which framework?** If the `<ModName>.Tests` project references `RimTestRedux.csproj`, it uses RimTest Redux: follow this file's RimTest Redux text as written. If it references `DevTools.csproj`, it uses DevTools (SmashPhil): the project/`.sln` structure and testability guidance below still apply, but the test-writing mechanics (attributes, assertions, running, result retrieval) are in `devtools/` (CLAUDE.md, "DevTools reference", says which file to read) — the RimTest Redux-specific sentences below (`[TestSuite]`, `Assert.That`, `TESTING START/END`, the `../RimTest` repo) do not apply. Where a DevTools test project's layout differs (output goes to `<version>/Assemblies`, no `LoadFolders.xml` entry, `Configs/UnitTestConfig.xml` whitelist), [devtools/project-setup.md](devtools/project-setup.md) is authoritative.
 
+Tests of code that needs no game type go in the `<ModName>.UnitTests` project, if the mod has one (CLAUDE.md, "Unit tests without the game"). The rest of this file is about in-game tests.
+
 Tests for a mod live in a sibling `<ModName>.Tests` project (e.g. `Source/ColonyManagerRedux.Tests`) and run in-process, in-game, via the sibling **RimTest Redux** mod (`../RimTest`, project `RimTestRedux.csproj`). This project is dev-only:
 
 To execute the suite, use `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"); this file only covers writing tests.

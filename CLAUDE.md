@@ -146,6 +146,18 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
 - Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
 
+### Unit tests without the game
+
+A mod with a `Source/<ModName>.UnitTests` project (xunit) keeps the tests of code that needs neither RimWorld nor Unity there. CI runs them for every supported version. Put a new test there if it can run without the game, and in `<ModName>.Tests` otherwise. Run them with:
+
+```
+OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full name>] [<version>...]
+```
+
+- It runs every supported version by default: 1.7 on .NET, earlier ones on Mono in a container, which needs podman or docker.
+- A failure to load `Assembly-CSharp`, `UnityEngine` or `UnityStubs` means the code under test uses a game type (`Mathf` included).
+- To give a mod such a project, and move its tests that don't need the game there, ask the user to type `/add-unit-tests` (agents can't start that skill). Its `SKILL.md` also lists what behaves differently in xunit and on Mono.
+
 ## Hot reload
 
 `scripts/hot-reload.sh` is the user's interactive `dotnet watch` tool (1.7+, builds into `obj/watch/<version>`). It doesn't replace build verification or test runs.

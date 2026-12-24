@@ -16,11 +16,11 @@
         </PackageReference>
         <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Laboratory.txt" />
     </ItemGroup>
-    <!-- ilyvion.Laboratory ships its polyfill packages (referenced before 1.6) in its own Assemblies folder, so the game has them loaded already -->
+    <!-- ilyvion.Laboratory ships its polyfill packages (referenced before 1.6) in its own Assemblies folder, so the game has them loaded already. Unit tests run without the game. -->
     <Target
         Name="ExcludeLaboratoryPolyfills"
         AfterTargets="ResolveAssemblyReferences"
-        Condition="'$(UseLaboratory)'=='true' And '$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'"
+        Condition="'$(UseLaboratory)'=='true' And '$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7' And !$(MSBuildProjectName.EndsWith('.UnitTests'))"
     >
         <ItemGroup>
             <ReferenceCopyLocalPaths

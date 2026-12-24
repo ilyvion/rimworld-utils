@@ -148,7 +148,7 @@
     <PropertyGroup>
         <!-- Reports Laboratory API newer than the mod's VersionCheckDef asks for, and a mod without the def (LaboratoryVersionAnalyzer). Test and bridge tool projects never ship. -->
         <CheckLaboratoryVersion
-            Condition="'$(CheckLaboratoryVersion)'=='' And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.BridgeTools')))"
+            Condition="'$(CheckLaboratoryVersion)'=='' And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.UnitTests')) Or $(MSBuildProjectName.EndsWith('.BridgeTools')))"
             >false</CheckLaboratoryVersion>
         <CheckLaboratoryVersion Condition="'$(CheckLaboratoryVersion)'==''"
             >true</CheckLaboratoryVersion>
