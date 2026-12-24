@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Gathers what changed since the last release for the in-game (GABS/RimBridge) release check, and
-# writes the .rimbridge_run release marker once the check is done. Run it from the mod's
-# repository root.
+# Gathers what the in-game (GABS/RimBridge) release check has to look at, and records its result.
+# Run it from the mod's repository root.
 #
 # Usage: rimbridge.sh <command>
 #
-#   context   Print the last release tag, the CHANGELOG Unreleased section, the commits since the
-#             tag, and the changed files, with those likely to need an in-game check flagged.
-#   finish    Write .rimbridge_run from the report read on stdin.
+#   context [--full]   Print what to check. "Mode: recheck" if .rimbridge_run_partial records an
+#                      unfinished check for this release: that record, and what changed since it.
+#                      Otherwise, or with --full, "Mode: full": the CHANGELOG Unreleased section and
+#                      what changed since the last release tag.
+#   finish             Write .rimbridge_run from the report read on stdin: everything passed.
+#                      Removes .rimbridge_run_partial.
+#   partial            Write .rimbridge_run_partial from the report read on stdin: some things
+#                      passed. Removes .rimbridge_run.
 
 set -euo pipefail
 
@@ -21,88 +25,155 @@ if [[ ! -f About/About.xml ]]; then
 fi
 
 MARKER=".rimbridge_run"
+PARTIAL="$BUMP_CHECK_PARTIAL_RIMBRIDGE"
 
 # Code that draws UI or reacts to input, which unit tests don't cover; matched against changed lines.
 UI_PATTERN='\b(Window|Dialog_\w+|ITab\w*|Gizmo\w*|Command_\w+|FloatMenu\w*|Widgets|Listing_Standard|Listing_\w+|Text\.(Anchor|Font|CalcSize|CalcHeight)|GUI\.|GUILayout|TooltipHandler|MainTabWindow\w*|Alert\w*|Letter\w*|DoWindowContents|DoSettingsWindowContents|OnGUI|DrawGUIOverlay|GetGizmos|GetFloatMenuOptions|Messages\.Message|Find\.WindowStack)\b'
 
+print_group() {
+    local title="$1"
+    shift
+    echo "-- $title ($#)"
+    [[ $# -gt 0 ]] && printf '   %s\n' "$@"
+    return 0
+}
+
+# Prints the files that differ between two trees, grouped by whether they need an in-game check.
+print_changed_files() {
+    local old="$1" new="$2" file files changed_lines
+    local ui=() tests=() content=() other=()
+    files="$(git diff --name-only --no-renames "$old" "$new" -- . \
+        ':(exclude).savedatafolder' ':(exclude).full_suite' ":(exclude)$MARKER" ":(exclude)$PARTIAL")"
+    while IFS= read -r file; do
+        [[ -n "$file" ]] || continue
+        case "$file" in
+            Source/*.Tests/*|Source/*.BridgeTools/*|TestPlans/*) tests+=("$file") ;;
+            *.cs)
+                changed_lines="$(git diff --no-renames "$old" "$new" -- "$file" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' || true)"
+                if grep -qE "$UI_PATTERN" <<<"$changed_lines"; then
+                    ui+=("$file")
+                else
+                    other+=("$file")
+                fi
+                ;;
+            */Defs/*|*/Patches/*|*/Languages/*|*/Textures/*|*/Sounds/*|Defs/*|Patches/*|Languages/*|Textures/*|Sounds/*|About/*)
+                content+=("$file") ;;
+            *) other+=("$file") ;;
+        esac
+    done <<<"$files"
+    print_group "Source whose changed lines touch UI or input (check in game)" "${ui[@]}"
+    print_group "Defs, patches, translations, textures, sounds (check in game)" "${content[@]}"
+    print_group "Other source and files" "${other[@]}"
+    print_group "Tests and companion tools" "${tests[@]}"
+}
+
+# The value of a header line in the partial record.
+partial_field() {
+    sed -n "/^\$/q; s/^$1: //p" "$PARTIAL"
+}
+
+# Writes the report on stdin to a file, below a header that identifies the code it is about.
+write_record() {
+    local file="$1" report fingerprint tree
+    report="$(cat)"
+    if [[ -z "${report//[[:space:]]/}" ]]; then
+        echo "Empty report on stdin; $file not written." >&2
+        exit 4
+    fi
+    fingerprint="$(bump_check_fingerprint)"
+    tree="$(bump_check_tree)"
+    {
+        echo "fingerprint: $fingerprint"
+        echo "date: $(date -Iseconds)"
+        echo "since: $(bump_check_last_tag)"
+        echo "commit: $(git rev-parse HEAD)"
+        echo "tree: $tree"
+        echo
+        echo "$report"
+    } >"$file"
+    echo "Wrote $file."
+}
+
+print_recheck_context() {
+    local tree commit base new
+    tree="$(partial_field tree)"
+    commit="$(partial_field commit)"
+    echo "Mode: recheck (recorded $(partial_field date))"
+    echo
+    echo "== $PARTIAL =="
+    sed '1,/^$/d' "$PARTIAL"
+    echo
+    if git cat-file -e "$tree^{tree}" 2>/dev/null; then
+        base="$tree"
+    elif git cat-file -e "$commit^{commit}" 2>/dev/null; then
+        base="$commit"
+        echo "The files of the recorded check are gone from git, so the changes below are those since the commit it ran on. Some may have been there, uncommitted, during that check."
+        echo
+    else
+        echo "Neither the files nor the commit of the recorded check are in git anymore, so what changed since is unknown. Run 'rimbridge.sh context --full'."
+        return
+    fi
+    if git merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
+        echo "== Commits since then =="
+        git log --no-merges --format='%h %s' "$commit..HEAD"
+        echo
+    fi
+    new="$(bump_check_tree)"
+    echo "== Changed files since then, committed or not =="
+    print_changed_files "$base" "$new"
+    echo
+    echo "Show a file's change with: git diff $base $new -- <file>"
+}
+
+print_full_context() {
+    local tag base range new
+    tag="$(bump_check_last_tag)"
+    echo "Mode: full"
+    if [[ -n "$tag" ]]; then
+        base="$tag"
+        range="$tag..HEAD"
+        echo "Last release: $tag ($(git log -1 --format=%cs "$tag"))"
+    else
+        base="$(git hash-object -t tree /dev/null)"
+        range="HEAD"
+        echo "No release tagged yet: everything in the repository is new."
+    fi
+    echo "Versions in About.xml: $(bump_check_supported_versions | tr '\n' ' ')"
+    echo
+    echo "== CHANGELOG.md, Unreleased =="
+    "$UTILS_DIR/scripts/unreleased_changelog.sh" CHANGELOG.md
+    echo
+    echo "== Commits ($range) =="
+    git log --no-merges --format='%h %s' "$range"
+    echo
+    new="$(bump_check_tree)"
+    echo "== Changed files ($range, plus uncommitted) =="
+    print_changed_files "$base" "$new"
+    echo
+    echo "Show a file's change with: git diff $base $new -- <file>"
+}
+
 case "${1:-}" in
     context)
-        tag="$(bump_check_last_tag)"
-        if [[ -n "$tag" ]]; then
-            range="$tag..HEAD"
-            echo "Last release: $tag ($(git log -1 --format=%cs "$tag"))"
-        else
-            range="HEAD"
-            echo "No release tagged yet: everything in the repository is new."
+        if [[ -f "$PARTIAL" && "${2:-}" != --full ]]; then
+            if [[ -n "$(partial_field tree)" && "$(partial_field since)" == "$(bump_check_last_tag)" ]]; then
+                print_recheck_context
+                exit 0
+            fi
+            echo "Ignoring $PARTIAL: it has no record of a check, or one for another release."
         fi
-        echo "Versions in About.xml: $(bump_check_supported_versions | tr '\n' ' ')"
-        echo
-        echo "== CHANGELOG.md, Unreleased =="
-        "$UTILS_DIR/scripts/unreleased_changelog.sh" CHANGELOG.md
-        echo
-        echo "== Commits ($range) =="
-        git log --no-merges --format='%h %s' "$range"
-        echo
-        echo "== Changed files ($range, plus uncommitted) =="
-        if [[ -n "$tag" ]]; then
-            files="$( { git diff --name-only "$tag" -- . ':(exclude).savedatafolder'; bump_check_untracked_files; } | sort -u)"
-        else
-            files="$(git ls-files | grep -v '^\.savedatafolder/' || true)"
-        fi
-        ui=() tests=() content=() other=()
-        while IFS= read -r file; do
-            [[ -n "$file" ]] || continue
-            case "$file" in
-                Source/*.Tests/*|TestPlans/*) tests+=("$file") ;;
-                *.cs)
-                    if [[ -n "$tag" ]] && git ls-files --error-unmatch -- "$file" >/dev/null 2>&1; then
-                        changed_lines="$(git diff "$tag" -- "$file" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' || true)"
-                    else
-                        changed_lines="$(cat -- "$file" 2>/dev/null || true)"
-                    fi
-                    if grep -qE "$UI_PATTERN" <<<"$changed_lines"; then
-                        ui+=("$file")
-                    else
-                        other+=("$file")
-                    fi
-                    ;;
-                */Defs/*|*/Patches/*|*/Languages/*|*/Textures/*|*/Sounds/*|Defs/*|Patches/*|Languages/*|Textures/*|Sounds/*|About/*)
-                    content+=("$file") ;;
-                *) other+=("$file") ;;
-            esac
-        done <<<"$files"
-        print_group() {
-            local title="$1"
-            shift
-            echo "-- $title ($#)"
-            [[ $# -gt 0 ]] && printf '   %s\n' "$@"
-            return 0
-        }
-        print_group "Source whose changed lines touch UI or input (check in game)" "${ui[@]}"
-        print_group "Defs, patches, translations, textures, sounds (check in game)" "${content[@]}"
-        print_group "Other source and files" "${other[@]}"
-        print_group "Tests" "${tests[@]}"
-        echo
-        echo "Show a file's change with: git diff ${tag:-<first commit>} -- <file>"
+        print_full_context
         ;;
     finish)
-        report="$(cat)"
-        if [[ -z "${report//[[:space:]]/}" ]]; then
-            echo "Empty report on stdin; $MARKER not written." >&2
-            exit 4
-        fi
-        fingerprint="$(bump_check_fingerprint)"
-        {
-            echo "fingerprint: $fingerprint"
-            echo "date: $(date -Iseconds)"
-            echo "since: $(bump_check_last_tag)"
-            echo
-            echo "$report"
-        } >"$MARKER"
-        echo "Wrote $MARKER."
+        write_record "$MARKER"
+        rm -f "$PARTIAL"
+        ;;
+    partial)
+        write_record "$PARTIAL"
+        rm -f "$MARKER"
         ;;
     *)
-        sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
         [[ "${1:-}" == -h || "${1:-}" == --help ]] && exit 0
         exit 4
         ;;

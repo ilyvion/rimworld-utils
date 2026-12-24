@@ -24,6 +24,8 @@ Not for:
 
   Use it only for one-off clicks that no other tool can make, or to check that a control responds to a click. Every click needs a screenshot or layout to aim and usually another to see the effect, which costs many tokens. For anything that takes several clicks or is repeated, prefer the built-in tools that act on a target or call the game directly, or write a companion tool that does the specific thing.
 
+The project also has tools for checking Laboratory's own UI: `laboratory/show_update_notification` (shows a given Markdown text in the main menu's update notifications) and `laboratory/open_tab_view` (opens a window with a `TabView`, with a given number of tabs, tabs per row and selected tab).
+
 ## How RimBridgeServer loads companions
 
 - After RimWorld has loaded the normal mod assemblies, RimBridgeServer loads DLLs from `BridgeTools` folders: the game root's `BridgeTools/`, then a `BridgeTools/` folder inside each **active load folder** of each active mod (`<Mod>/1.7/BridgeTools/`). A loose DLL or a first-level bundle folder (`BridgeTools/<Name>/<Name>.dll`) both work.

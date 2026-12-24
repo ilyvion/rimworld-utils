@@ -313,7 +313,7 @@ fi
 git tag -s "v${new_version}" -m "Release v${new_version}"
 
 # --- Clear the release checks for the next release ---
-rm -f "${!BUMP_CHECK_MARKERS[@]}" .savedatafolder/bump-check-full-suite.state
+rm -f "${!BUMP_CHECK_MARKERS[@]}" "$BUMP_CHECK_PARTIAL_RIMBRIDGE" .savedatafolder/bump-check-full-suite.state
 
 echo "Version bump complete, committed, and tagged."
 echo "Review the commit and tag; push when ready:"

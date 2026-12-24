@@ -15,9 +15,36 @@ declare -A BUMP_CHECK_MARKERS=(
 # RimWorld versions the test suite runs on, when the mod supports them.
 BUMP_CHECK_TEST_VERSIONS=(1.6 1.7)
 
+# Records an in-game check that found problems, so that the next one checks only what changed since.
+# It satisfies no release gate.
+# shellcheck disable=SC2034 # used by the scripts that source this file
+BUMP_CHECK_PARTIAL_RIMBRIDGE=.rimbridge_run_partial
+
 # Untracked, non-ignored files other than the markers.
 bump_check_untracked_files() {
-    git ls-files --others --exclude-standard | grep -vxF -e .full_suite -e .rimbridge_run || true
+    git ls-files --others --exclude-standard \
+        | grep -vxF -e .full_suite -e .rimbridge_run -e "$BUMP_CHECK_PARTIAL_RIMBRIDGE" || true
+}
+
+# Stores the working tree, with every tracked and untracked, non-ignored file, as a git tree object
+# and prints its id. No ref points to it, so git deletes it in time (by default, after two weeks or
+# more).
+bump_check_tree() {
+    local dir tree
+    dir="$(mktemp -d)"
+    if ! tree="$(
+        set -eo pipefail
+        export GIT_INDEX_FILE="$dir/index"
+        git read-tree HEAD
+        git add -A -- .
+        git write-tree
+    )"; then
+        rm -rf "$dir"
+        echo "Couldn't record the working tree." >&2
+        return 1
+    fi
+    rm -rf "$dir"
+    echo "$tree"
 }
 
 # Identifies the content under check: every tracked and untracked, non-ignored file in the working
@@ -26,21 +53,10 @@ bump_check_untracked_files() {
 # Call it as a plain assignment (`fingerprint="$(bump_check_fingerprint)"`) so a failure stops the
 # caller under `set -e`.
 bump_check_fingerprint() {
-    local dir listing
-    dir="$(mktemp -d)"
-    if ! listing="$(
-        set -eo pipefail
-        export GIT_INDEX_FILE="$dir/index"
-        git read-tree HEAD
-        git add -A -- .
-        git ls-tree -r "$(git write-tree)"
-    )"; then
-        rm -rf "$dir"
-        echo "Couldn't compute the code fingerprint." >&2
-        return 1
-    fi
-    rm -rf "$dir"
-    grep -vP '\t(\.savedatafolder/|\.full_suite$|\.rimbridge_run$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing" \
+    local tree listing
+    tree="$(bump_check_tree)" || return 1
+    listing="$(git ls-tree -r "$tree")" || return 1
+    grep -vP '\t(\.savedatafolder/|\.full_suite$|\.rimbridge_run(_partial)?$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing" \
         | sha1sum | cut -c1-16
 }
 

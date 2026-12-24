@@ -1,20 +1,32 @@
 ---
 name: bump-check-rimbridge
 disable-model-invocation: true
-description: "Release check for a RimWorld mod: verify in a live game, through GABS/RimBridge, the changes since the last release that unit tests can't check (UI, defs, textures, translations, integrations), and write the .rimbridge_run marker that bump_version.sh requires. Use when asked to run /bump-check-rimbridge, the RimBridge or in-game release check, or to check unreleased changes in game before a release."
+description: "Release check for a RimWorld mod: verify in a live game, through GABS/RimBridge, the changes since the last release that unit tests can't check (UI, defs, textures, translations, integrations), and write the .rimbridge_run marker that bump_version.sh requires. Problems go to RR.md, and the next run rechecks only their fixes. Use when asked to run /bump-check-rimbridge, the RimBridge or in-game release check, or to check unreleased changes in game before a release."
 model: sonnet
 effort: high
 ---
 
 # Release check: in-game verification of unreleased changes
 
-`bump_version.sh` refuses to release without a `.rimbridge_run` file in the mod's root. This skill earns it: each change since the last release that unit tests can't check, seen working in a live game. `rimbridge.sh` (next to this file, reachable from the mod as `.claude/skills/bump-check-rimbridge/rimbridge.sh`) gathers the changes and writes the marker. Run it from the mod's repository root.
+`bump_version.sh` refuses to release without a `.rimbridge_run` file in the mod's root. This skill earns it: each change since the last release that unit tests can't check, seen working in a live game. `rimbridge.sh` (next to this file, reachable from the mod as `.claude/skills/bump-check-rimbridge/rimbridge.sh`) gathers the changes and writes the files below. Run it from the mod's repository root.
 
 The marker records a fingerprint of the mod's files (documentation excluded); `bump_version.sh` asks for confirmation if they changed after the check. **Don't fix what you find as part of this skill**; report it.
 
-## 1. Work out what to check
+The check goes in rounds until everything passes:
 
-1. `rimbridge.sh context` prints the last release tag, the CHANGELOG's Unreleased section, the commits since the tag, and the changed files grouped by whether they need an in-game check. Before launching the game, read the diff (`git diff <tag> -- <file>`) of every changed file it lists as needing an in-game check: the diff shows which controls, states and conditions a change has, which the changelog entry leaves out.
+| File in the mod's root | Written when | Content |
+| --- | --- | --- |
+| `.rimbridge_run` | everything passed | the final report; satisfies `bump_version.sh` |
+| `.rimbridge_run_partial` | only some things passed | the report so far, and which files it is about |
+| `RR.md` | problems were found | one entry per problem, for the user to have fixed |
+
+The user has the entries in `RR.md` fixed and starts this skill again. It then checks only the fixes, not everything that already passed.
+
+**Start with `rimbridge.sh context`.** Its `Mode:` line says which round this is: with `full`, continue with section 1; with `recheck`, with section 1b. If the user asks for a complete check, run `rimbridge.sh context --full` and continue with section 1.
+
+## 1. Work out what to check (full)
+
+1. `rimbridge.sh context` has printed the last release tag, the CHANGELOG's Unreleased section, the commits since the tag, and the changed files grouped by whether they need an in-game check. Before launching the game, read the diff (`git diff <tag> -- <file>`) of every changed file it lists as needing an in-game check: the diff shows which controls, states and conditions a change has, which the changelog entry leaves out.
 2. Write a checklist to a file in the session's scratchpad directory, one item per user-visible change, each with what to do in game and what should be seen. An item covers the whole change: a new button's click and any dialog it opens, not only that it's drawn. Update the file as items are checked, and work from it. Unreleased CHANGELOG entries are the backbone; commits and changed files catch what the changelog leaves out. An item needs an in-game check when its effect is something a player sees or does that a unit test doesn't assert:
    - Windows, tabs, gizmos, float menus, tooltips, alerts, letters, messages, mod settings: drawn correctly (position and margins that fit the surroundings, no overlap or clipping, translated text, no missing-key strings) and responding to input.
    - Defs, XML patches, textures, sounds, translations: loaded without errors, and showing as intended where the player meets them.
@@ -22,13 +34,25 @@ The marker records a fingerprint of the mod's files (documentation excluded); `b
 3. Leave out what the test suite covers (find the test with `rg` in `Source/*.Tests`): list such items as covered by tests. Pure refactors, performance changes with no visible effect, and test-only changes need no check.
 4. One item is always on the list: the game reaches the main menu and loads a colony with no errors or warnings from this mod in the log.
 
+## 1b. Work out what to check (recheck)
+
+`context` has printed the report of the recorded check and the files changed since it. Read `RR.md` and the diffs of the changed files, and write a checklist to the scratchpad with only these items:
+
+1. **Each entry in `RR.md` marked `✅`** (fixed): the steps that showed the problem, on every version it was seen on, and what the fix's diff affects around it (the other states, rows or inputs the changed code handles). An entry marked `❌` was declined by the user: don't check it, and report it as accepted. An unmarked entry still counts as a problem, unless the diff shows a fix for it; then check it like a `✅` one.
+2. **Each item the report lists as blocked**, if what blocked it may be gone.
+3. **Changes that no `RR.md` entry explains**, such as a feature added since: whatever section 1, items 2 and 3, would put on the list for them. They have never been checked.
+
+Everything else the report lists as OK or covered by tests stays so; don't check it again. If nothing is marked and nothing changed, tell the user that there is nothing to recheck, and stop. If `RR.md` is missing, use the problems in the report.
+
+The launch for these items also shows whether the game starts without errors or warnings from this mod in the log; loading a colony is needed only if an item is.
+
 ## 2. Check in game
 
 **Keep going until every item on the checklist is checked or blocked** (section 3 defines blocked). Don't stop to report progress, offer to continue, or ask about the marker while an item that can be checked is left.
 
 1. Enable the installed mods the checklist needs, without asking: with the game stopped, copy `.savedatafolder/<version>/Config/ModsConfig.xml` to the scratchpad, then add their package IDs in lowercase, dependencies first and before the mod under test. After the last launch, with the game stopped, restore the copy.
 2. Invoke the `run` skill with the Skill tool, then launch and connect by following its "Prerequisites", "Launching", "Waiting for the game to be ready" and "Attention items" sections. For the `gameId`, `games_list`, then `games_show` to confirm the entry's `workingDir` is this repository; don't assume it equals the directory name.
-3. Version: check on the latest version in About.xml's `supportedVersions` that has a GABS launch (`rimworldVersion` launch input). Also check an older version when a change has code specific to it (`#if v1_6`, a version load folder).
+3. Version: check on the latest version in About.xml's `supportedVersions` that has a GABS launch (`rimworldVersion` launch input). Also check an older version when a change has code specific to it (`#if v1_6`, a version load folder). RimWorld 1.3 and 1.4 can't be run and are never checked in game: they are supported as a courtesy, and problems there are fixed when players report them. Leave what only affects them off the checklist, and mention it in the report as 'Not checked (1.3/1.4)'; it isn't a blocked item, and needs no question to the user.
 4. Get a colony: load a save from `.savedatafolder/<version>/Saves/` if one suits, otherwise start a new game through the bridge's tools (`games_tool_names` with a `query` such as `game`, `debug` or `colony`). Don't delete or overwrite saves you didn't create.
 5. For each item: drive the game to it (debug actions to spawn things or advance time, UI targets to open windows and click), take a screenshot (`rimworld/take_screenshot`) and look at it, and read the log (`rimbridge/list_logs`) for errors and warnings since the last check. Record for each item what you did and what you saw. Judge the result by the thing itself (the setting's value, the control in the screenshot), not by an indirect sign such as a screenshot's file size.
    - An image you Read stays in the context for the rest of the session, and costs about as much as the largest tool replies. Read only the part the check needs: crop the screenshot to the window or region being checked (`magick <in> -crop WxH+X+Y <out>` into the scratchpad), and downscale it (`-resize 50%`) when only an element's presence or text is checked.
@@ -50,19 +74,52 @@ The marker records a fingerprint of the mod's files (documentation excluded); `b
 
 Every item is one of: **OK** (seen working), **problem** (seen not working or badly placed, or errors in the log), **covered by tests** (name the test), or **blocked** (with what blocks it).
 
-An item is **blocked** only when something you can't change prevents the check: a mod that isn't installed, a game version with no instance set up, or a state that neither the bridge's tools, debug actions nor a companion tool (section 2, item 9) can produce, after trying. Needing another launch, a disabled mod, more setup or more time doesn't block an item, and neither does it being minor. Go through the checklist file before finishing: if any item is neither done nor blocked, go back to section 2.
+An item is **blocked** only when something you can't change prevents the check: a mod that isn't installed, a game version other than 1.3 and 1.4 with no instance set up, or a state that neither the bridge's tools, debug actions nor a companion tool (section 2, item 9) can produce, after trying. Needing another launch, a disabled mod, more setup or more time doesn't block an item, and neither does it being minor. Go through the checklist file before finishing: if any item is neither done nor blocked, go back to section 2.
 
-- Any **problem**: don't write the marker. Report each problem: what you did, what you expected, what you saw (screenshot path), and log lines.
-- Any **blocked** item and no problems: ask the user whether to write the marker anyway, naming each blocked item and what blocks it, without recommending an answer.
-- Otherwise, or with the user's go-ahead, write the marker with the report on stdin:
+The report always covers the whole release: after a recheck, take over the lines of the recorded report for what you didn't check again, and replace those for what you did.
 
-  ```bash
-  .claude/skills/bump-check-rimbridge/rimbridge.sh finish <<'EOF'
-  Checked on 1.7, save <name>.
-  - OK: <change>: <what you did and saw>
-  - Covered by tests: <change> (<test class>)
-  - Blocked: <change>: <what blocks it>
-  EOF
-  ```
+- Any **problem**: write it to `RR.md` (section 4), then record the round with `rimbridge.sh partial`. Report each problem to the user: what you did, what you expected, what you saw (screenshot path), and log lines.
+- Any **blocked** item and no problems: ask the user whether to write the marker anyway, naming each blocked item and what blocks it, without recommending an answer. If they say no, use `rimbridge.sh partial`.
+- Otherwise, or with the user's go-ahead, write the marker with `rimbridge.sh finish`.
 
-Tell the user the report, and that `.rimbridge_run` is written or why not. Don't create or `touch` `.rimbridge_run` by any other means.
+Both commands read the report from stdin, and each removes the other's file:
+
+```bash
+.claude/skills/bump-check-rimbridge/rimbridge.sh partial <<'EOF'
+Checked on 1.7, save <name>.
+- OK: <change>: <what you did and saw>
+- Covered by tests: <change> (<test class>)
+- Problem: <RR id>: <change>: <versions it was seen on, and the steps that show it>
+- Accepted: <RR id>: <problem the user declined to fix>
+- Blocked: <change>: <what blocks it>
+EOF
+```
+
+The next round starts in a new session that knows only this report, `RR.md` and the diff, so give the steps for each problem, including the companion tools and their arguments.
+
+Tell the user the report, which of the files is written, and, after `partial`, to start this skill again when the entries in `RR.md` are fixed. After `finish`, tell them that `RR.md` can be deleted if there is one; don't delete it yourself. Don't create or `touch` `.rimbridge_run` or `.rimbridge_run_partial` by any other means.
+
+## 4. RR.md
+
+One entry per problem, in the format of `OPPORTUNITIES.md`, so that the `address-task` skill can work from it:
+
+```markdown
+# Release Check Report — <YYYY-MM-DD>
+
+Problems found by the in-game release check (`bump-check-rimbridge`) of the unreleased <version>.
+
+## Findings
+
+### RR-001 [<category>] <the problem, as a player or modder meets it>
+- **File:** [`<path>:<line>`](<path>#L<line>), `<member>`
+- **Impact:** low, medium or high
+- **Effort:** S, M or L
+- **Changelog:** <see below>
+- **Description:** <what happens, what should happen, the cause if known, and the versions it was seen on>
+- **Evidence:** <the code or log lines>
+- **Suggestion:** <how to fix it, what to test, and what to look at in game afterwards>
+```
+
+- **Changelog:** a problem in something that is itself new since the last release needs no entry of its own: say so, and quote the unreleased entry it belongs to. A problem that the last release also has needs one when its fix isn't already described there.
+- In a recheck, add new problems after the existing entries, with the next numbers. If a `✅` entry's problem is still there, remove its mark and add what you saw to its description. Leave the other entries as they are.
+- In a full check, replace an `RR.md` whose entries are all marked `✅` or `❌`. If some aren't, keep the file, check those too, and add to it.
