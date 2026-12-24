@@ -16,6 +16,14 @@ Not for:
 - Unit tests: those belong in the mod's test project (`tests.md`, `devtools/`).
 - A short sequence of built-in tools with no mod internals: `rimbridge/run_lua` (start with `rimbridge/get_lua_reference`) runs it in one call, without a build.
 
+## Shared tools
+
+`../ilyvion.Laboratory/Source/ilyvion.Laboratory.BridgeTools` holds tools that are useful for every mod. They are available in any game that has `ilyvion.laboratory` enabled in its `ModsConfig.xml` and a Debug build of it installed for the RimWorld version (`OBJ_DIR=obj/agent scripts/build_all.sh` in `ilyvion.Laboratory` installs every version).
+
+- **`laboratory/click_screen_point`** (1.6 and 1.7): clicks a point on the screen, given as `x` and `y` in the coordinates of `screenRect` in `rimworld/get_ui_layout`, with `button` `left` (default), `right` or `middle`. It works in windows, the main menu and the HUD. It returns the window at the point and the windows the click opened and closed. `success` only means that the click was sent, so check its effect. On a screenshot, divide pixel positions by the UI scale. It doesn't drag or scroll.
+
+  Use it only for one-off clicks that no other tool can make, or to check that a control responds to a click. Every click needs a screenshot or layout to aim and usually another to see the effect, which costs many tokens. For anything that takes several clicks or is repeated, prefer the built-in tools that act on a target or call the game directly, or write a companion tool that does the specific thing.
+
 ## How RimBridgeServer loads companions
 
 - After RimWorld has loaded the normal mod assemblies, RimBridgeServer loads DLLs from `BridgeTools` folders: the game root's `BridgeTools/`, then a `BridgeTools/` folder inside each **active load folder** of each active mod (`<Mod>/1.7/BridgeTools/`). A loose DLL or a first-level bundle folder (`BridgeTools/<Name>/<Name>.dll`) both work.

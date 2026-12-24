@@ -39,13 +39,18 @@ The marker records a fingerprint of the mod's files (documentation excluded); `b
    - Compare it with the same or a similar element elsewhere in the mod, or in vanilla UI. An element shared by several tabs or windows is checked in each of them, since what surrounds it differs.
    - An element that touches its neighbour, is misaligned, or is spaced differently from its counterparts without an evident reason is a **problem**, even if it works.
 8. Follow the run skill's UI advice: scope `rimworld/get_ui_layout` to one surface, re-capture it before each click after the UI changed, and check a tool's schema with `games_tool_detail` before guessing parameters.
-9. Stop the game following the run skill's "Stopping" section, unless you are about to ask the user to look at something in it.
+9. When the built-in tools can't do or show what an item needs, use companion tools (`bridge-tools.md` in rimworld-utils):
+   - Add a tool to the mod's own companion project, `Source/<Mod>.BridgeTools`, that does the specific thing the item needs (opens the window, sets the state, reports the result), creating the project if it doesn't exist. Read `bridge-tools.md` first and follow it; the `add-bridge-tools` skill can only be started by the user. If a tool would be useful to every mod, add it to Laboratory's companion project instead.
+   - `laboratory/click_screen_point` ("Shared tools" in `bridge-tools.md`) is for a one-off click that no other tool can make, or when the click itself is what's being checked. Don't drive a check with a series of them: each needs a screenshot or layout to aim and another to see the effect, which costs many tokens.
+   - Never write a temporary helper mod or patch the mod under test for a check.
+   - Adding a companion tool isn't fixing a problem, so it's allowed in this skill. It does change the mod's files, which makes `.full_suite` outdated: say so in the report, with the tools you added. Don't commit them.
+10. Stop the game following the run skill's "Stopping" section, unless you are about to ask the user to look at something in it.
 
 ## 3. Finish
 
 Every item is one of: **OK** (seen working), **problem** (seen not working or badly placed, or errors in the log), **covered by tests** (name the test), or **blocked** (with what blocks it).
 
-An item is **blocked** only when something you can't change prevents the check: a mod that isn't installed, a game version with no instance set up, or a state that neither the bridge's tools nor debug actions can produce, after trying. Needing another launch, a disabled mod, more setup or more time doesn't block an item, and neither does it being minor. Go through the checklist file before finishing: if any item is neither done nor blocked, go back to section 2.
+An item is **blocked** only when something you can't change prevents the check: a mod that isn't installed, a game version with no instance set up, or a state that neither the bridge's tools, debug actions nor a companion tool (section 2, item 9) can produce, after trying. Needing another launch, a disabled mod, more setup or more time doesn't block an item, and neither does it being minor. Go through the checklist file before finishing: if any item is neither done nor blocked, go back to section 2.
 
 - Any **problem**: don't write the marker. Report each problem: what you did, what you expected, what you saw (screenshot path), and log lines.
 - Any **blocked** item and no problems: ask the user whether to write the marker anyway, naming each blocked item and what blocks it, without recommending an answer.
