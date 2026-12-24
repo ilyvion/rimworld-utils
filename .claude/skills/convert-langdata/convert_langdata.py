@@ -386,18 +386,21 @@ def convert(text, accessors, groups, root_namespace, path, report):
 
 
 def suggest_prefix(root):
+    """Groups the keys by their first part and prints the longest dotted prefix each group shares."""
     keyed = os.path.join(root, "Common", "Languages", "English", "Keyed")
-    counts, total = collections.Counter(), 0
+    groups, total = collections.defaultdict(list), 0
     for dirpath, _, files in os.walk(keyed):
         for name in files:
             if name.endswith(".xml"):
                 for element in ET.parse(os.path.join(dirpath, name)).getroot():
                     total += 1
                     if "." in element.tag:
-                        counts[element.tag.split(".")[0] + "."] += 1
+                        parents = element.tag.split(".")[:-1]
+                        groups[parents[0]].append(parents)
     print(f"{total} keys in {keyed}")
-    for prefix, n in counts.most_common(5):
-        print(f"  {prefix}  {n} keys ({100 * n // max(total, 1)}%)")
+    for group in sorted(groups.values(), key=len, reverse=True)[:5]:
+        prefix = ".".join(os.path.commonprefix(group)) + "."
+        print(f"  {prefix}  {len(group)} keys ({100 * len(group) // max(total, 1)}%)")
 
 
 def main():
