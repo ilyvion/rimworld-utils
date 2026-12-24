@@ -75,4 +75,4 @@ Run the full suite once, on 1.7, or on 1.6 if the mod doesn't support 1.7; step 
 
 - Final grep: no `RimTest` / `rimtestredux` left in the project (excluding `.git`, `obj`, `.deps`, `.savedatafolder`, notes files the user owns).
 - Re-run `csharpier` and the multi-version build if you touched anything after step 3.
-- Summarize: files converted, whitelist entries added and why, anything skipped, test counts before/after. Leave the commit to the user.
+- Summarize: files converted, whitelist entries added and why, anything skipped, test counts before/after. Mention that `/add-unit-tests` can move the tests that don't need the game to a project that also runs in CI. Leave the commit to the user.

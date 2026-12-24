@@ -1,6 +1,6 @@
 **Which framework?** If the `<ModName>.Tests` project references `RimTestRedux.csproj`, it uses RimTest Redux: follow this file's RimTest Redux text as written. If it references `DevTools.csproj`, it uses DevTools (SmashPhil): the project/`.sln` structure and testability guidance below still apply, but the test-writing mechanics (attributes, assertions, running, result retrieval) are in `devtools/` (CLAUDE.md, "DevTools reference", says which file to read) — the RimTest Redux-specific sentences below (`[TestSuite]`, `Assert.That`, `TESTING START/END`, the `../RimTest` repo) do not apply. Where a DevTools test project's layout differs (output goes to `<version>/Assemblies`, no `LoadFolders.xml` entry, `Configs/UnitTestConfig.xml` whitelist), [devtools/project-setup.md](devtools/project-setup.md) is authoritative.
 
-Tests of code that needs no game type go in the `<ModName>.UnitTests` project, if the mod has one (CLAUDE.md, "Unit tests without the game"). The rest of this file is about in-game tests.
+**Which project?** If the mod has a `<ModName>.UnitTests` project (xunit), a test of code that uses no RimWorld or Unity type at run time goes there (CLAUDE.md, "Unit tests without the game"), and every other test in `<ModName>.Tests`. The steps below for extracting logic apply to both; the rest of this file is about in-game tests.
 
 Tests for a mod live in a sibling `<ModName>.Tests` project (e.g. `Source/ColonyManagerRedux.Tests`) and run in-process, in-game, via the sibling **RimTest Redux** mod (`../RimTest`, project `RimTestRedux.csproj`). This project is dev-only:
 
@@ -13,8 +13,8 @@ To execute the suite, use `scripts/run_tests.sh` (CLAUDE.md, "Running the test s
 
 To unit test logic that's entangled with game/presentation logic:
 
-1. Extract the pure, side-effect-free branching/comparison logic out of the method into its own `internal static` method (generic over plain types/delegates instead of live game types where possible), leaving the original call site to call it.
-2. Grant the test project visibility: add `[assembly: InternalsVisibleTo("<ModName>.Tests")]` to the project the logic lives in (see existing `Core/InternalsVisibleTo.cs`-style files for the pattern) and add that project as a `ProjectReference` in the `.Tests.csproj` if it isn't already there.
+1. Extract the pure, side-effect-free branching/comparison logic out of the method into its own `internal static` method (generic over plain types/delegates instead of live game types where possible), leaving the original call site to call it. If the mod has a `<ModName>.UnitTests` project, keep the extracted method free of game types, which includes `Mathf` and static fields of game classes (a `const` is fine), so that its tests can run there. `.claude/skills/add-unit-tests/SKILL.md`, "Free pure code from the game", has the replacements and their pitfalls.
+2. Grant the test project visibility: add `[assembly: InternalsVisibleTo("<ModName>.Tests")]` (or `.UnitTests`) to the project the logic lives in (see existing `Core/InternalsVisibleTo.cs`-style files for the pattern) and add that project as a `ProjectReference` in the `.Tests.csproj` if it isn't already there.
 3. Before writing assertions against an actual RimWorld/Verse type's constructor or API shape, verify it rather than guessing — e.g. inspect `~/.nuget/packages/krafs.rimworld.ref/<version>/ref/net472/Assembly-CSharp.dll` via reflection metadata, or grep the mod/siblings for existing working usages.
 
 Prefer test names and bodies that state the behavior being guarded (e.g. `FailedSwapRestoresOriginalContents`), and where a test exists specifically because of a past bug, say so in a comment so a future change doesn't silently regress it.

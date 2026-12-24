@@ -52,7 +52,7 @@ The throw helpers `ArgumentNullException.ThrowIfNull` and `ArgumentOutOfRangeExc
     - On 1.6 and earlier, the mod now needs a Laboratory release that includes them installed at runtime. Raise the `majorVersion`/`minorVersion` in the mod's `VersionCheckDef` (`Common/Defs/VersionCheck.xml`) to the first such release; `../ilyvion.Laboratory/CHANGELOG.md` shows which one that is. If they're still under `[Unreleased]`, ask the user which version to require.
 - **The mod doesn't use Laboratory:**
     - Copy `ArgumentNullExceptionExtensions.cs` and `ArgumentOutOfRangeExceptionExtensions.cs` from `../ilyvion.Laboratory/Source/ilyvion.Laboratory/` into the mod. Change the namespace to the mod's root namespace and `public static class` to `internal static class`. Keep the `#if !v1_7_OR_GREATER` and the CA1034 `#pragma`.
-    - Add tests that call the helpers the same way call sites do (`ArgumentNullException.ThrowIfNull(x)`). Base them on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.Tests/ThrowHelperExtensionsTests.cs`. A successful compile doesn't prove extension members work at runtime; the 1.6 test run does.
+    - Add tests that call the helpers the same way call sites do (`ArgumentNullException.ThrowIfNull(x)`). Base them on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.UnitTests/ThrowHelperExtensionsTests.cs`. A successful compile doesn't prove extension members work at runtime; the 1.6 test run does. Those tests use xunit. If the mod has a `<Mod>.UnitTests` project, put the copies there; otherwise translate them to the framework of `<Mod>.Tests`. This goes for the tests in steps 3 to 5 too.
 
 **Converting call sites:**
 
@@ -78,7 +78,7 @@ Rebuild all versions (`OBJ_DIR=obj/agent scripts/build_all.sh`) before moving on
     - On 1.6 and earlier, the mod now needs a Laboratory release that includes it installed at runtime. Raise the `VersionCheckDef` as in step 2, to the first release that includes both the throw helpers (if step 2 used them) and `Lock`.
 - **The mod doesn't use Laboratory:**
     - Copy `Lock.cs` from `../ilyvion.Laboratory/Source/ilyvion.Laboratory/` into the mod. Change the namespace to the mod's root namespace and `public sealed class` to `internal sealed class`. Keep the `#if !v1_7_OR_GREATER` and the CA2002 and CA1034 `#pragma`s.
-    - Add tests based on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.Tests/LockTests.cs`.
+    - Add tests based on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.UnitTests/LockTests.cs`.
 
 **Converting fields:**
 
@@ -98,7 +98,7 @@ CA1305 on `sb.Append($"...")` suggests `StringBuilder.Append(IFormatProvider, re
     - On 1.6 and earlier, the mod now needs a Laboratory release that includes it installed at runtime. Raise the `VersionCheckDef` as in step 2, to the first release that includes every Laboratory shim the earlier steps used, and this one.
 - **The mod doesn't use Laboratory:**
     - Copy `StringBuilderAppendExtensions.cs` from `../ilyvion.Laboratory/Source/ilyvion.Laboratory/` into the mod. Change the namespace to the mod's root namespace, and `public static class` and `public readonly struct` to `internal static class` and `internal readonly struct`. Keep the `#if !v1_7_OR_GREATER` and the IDE0060, CA1815 and CS9113 `#pragma`s.
-    - Add tests based on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.Tests/StringBuilderAppendExtensionsTests.cs`.
+    - Add tests based on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.UnitTests/StringBuilderAppendExtensionsTests.cs`.
 
 **Converting call sites:**
 
@@ -118,7 +118,7 @@ CA2263 on `Enum.GetValues(typeof(T))`, `GetNames`, `GetName`, `IsDefined` or `Pa
     - On 1.6 and earlier, the mod now needs a Laboratory release that includes it installed at runtime. Raise the `VersionCheckDef` as in step 2, to the first release that includes every Laboratory shim the earlier steps used, and this one.
 - **The mod doesn't use Laboratory:**
     - Copy `EnumExtensions.cs` from `../ilyvion.Laboratory/Source/ilyvion.Laboratory/` into the mod. Change the namespace to the mod's root namespace and `public static class` to `internal static class`, and remove the `[SinceVersion]` attribute, which only exists in Laboratory. Keep the `#if !v1_7_OR_GREATER`, the nested `#if !v1_6_OR_GREATER` around `Parse` and the CA1034 `#pragma`.
-    - Add tests based on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.Tests/EnumExtensionsTests.cs`.
+    - Add tests based on `../ilyvion.Laboratory/Source/ilyvion.Laboratory.UnitTests/EnumExtensionsTests.cs`.
 
 **Converting call sites:**
 
@@ -139,6 +139,7 @@ Rebuild all versions (`OBJ_DIR=obj/agent scripts/build_all.sh`) before moving on
 
 - `csharpier format .`
 - Run the test suite on 1.6 (`scripts/run_tests.sh 1.6`). It's the regression check for the null checks and, when the mod has its own copy of the helpers or `Lock`, the runtime check for them and for the `StringBuilder.Append` and `Enum` shims.
+- If the mod has a `<Mod>.UnitTests` project, also run `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`, which covers its tests on every supported version.
 - Players can't see any of these changes, so they don't need a changelog entry.
 - Summarize for the user:
     - the nullability fixes, by kind

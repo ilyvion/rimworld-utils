@@ -31,7 +31,7 @@ The user has the entries in `RR.md` fixed and starts this skill again. It then c
    - Windows, tabs, gizmos, float menus, tooltips, alerts, letters, messages, mod settings: drawn correctly (position and margins that fit the surroundings, no overlap or clipping, translated text, no missing-key strings) and responding to input.
    - Defs, XML patches, textures, sounds, translations: loaded without errors, and showing as intended where the player meets them.
    - Integrations with other mods: whenever that mod is installed (find it with the `find-rimworld-mod` skill), enabled or not; section 2 covers enabling it.
-3. Leave out what the test suite covers (find the test with `rg` in `Source/*.Tests`): list such items as covered by tests. Pure refactors, performance changes with no visible effect, and test-only changes need no check.
+3. Leave out what the test suite covers (find the test with `rg` in `Source/*Tests`): list such items as covered by tests. Pure refactors, performance changes with no visible effect, and test-only changes need no check.
 4. One item is always on the list: the game reaches the main menu and loads a colony with no errors or warnings from this mod in the log.
 
 ## 1b. Work out what to check (recheck)

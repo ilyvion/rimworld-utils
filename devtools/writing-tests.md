@@ -1,5 +1,7 @@
 # DevTools: writing tests
 
+A test that needs no game type goes in the mod's `<Mod>.UnitTests` project instead, if it has one (CLAUDE.md, "Unit tests without the game").
+
 ## Fixtures (test classes)
 
 ```csharp

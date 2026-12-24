@@ -90,7 +90,7 @@ If a test fails only on Mono for another reason, find the cause before changing 
 
 ## 5. Verify
 
-1. Delete the moved tests from `<Mod>.Tests`. Delete files that end up empty with `gio trash` and their full names; a hook can refuse `rm` with a variable in the path. Every test is in exactly one project: compare the names of the test methods and the number of cases with step 0. Account for each difference.
+1. Delete the moved tests from `<Mod>.Tests`. Delete files that end up empty with `gio trash` and their full names; a hook can refuse `rm` with a variable in the path. Every test is in exactly one project: compare the names of the test methods and the number of cases with step 0. Account for each difference. Then search the mod's and rimworld-utils' Markdown files for paths to the moved files, and correct them.
 2. `OBJ_DIR=obj/agent scripts/build_all.sh --format`: 0 warnings, 0 errors on every version.
 3. `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`: passes on every version.
 4. `scripts/run_tests.sh --filter '…'` for the in-game fixtures you split or whose code you changed.

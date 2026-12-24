@@ -19,6 +19,8 @@ This is a RimWorld mod. It may be organized as a single source project or split 
 
 A dev-only test project (conventionally `<ModName>.Tests`) may already exist, run in-process/in-game via the sibling **RimTest Redux** mod or via **DevTools** (SmashPhil; `CLAUDE.md` says how to tell which). If `CLAUDE.md` documents the test-writing mechanics for this repo (RimTest Redux or DevTools, a Debug-only build split, `InternalsVisibleTo` + extraction patterns, etc.), **read that section before doing anything else** — it's required background, not optional reading.
 
+A `<ModName>.UnitTests` project (xunit) may exist as well. Its tests run without the game, on every supported version and in CI, but can't use any RimWorld or Unity type (CLAUDE.md, "Unit tests without the game").
+
 DevTools runs tests inside a live game (`[TestFixture(TestType.Playing)]`), so with DevTools, logic that needs a running `Map`, `Find.CurrentMap`, ticking or live `Pawn`/`Thing` state is testable as an in-game test. RimTest Redux and unit-only setups don't offer that.
 
 If test suites already exist, review them first so you don't propose tests for what's already covered.
@@ -40,7 +42,7 @@ Be thorough. Don't stop at the first few obvious candidates — walk through eac
 
 For each candidate you find, verify:
 - You've actually located the real method signature and behavior by reading the file, not by guessing from a name.
-- If it depends on a live-game type, you've sketched concretely how it could be tested — extraction to plain types, an interface/delegate seam, direct construction of a minimal real instance, or (with DevTools) an in-game test that sets up the real state — rather than just asserting it's testable. Prefer the options in that order.
+- If it depends on a live-game type, you've sketched concretely how it could be tested — extraction to plain types, an interface/delegate seam, direct construction of a minimal real instance, or (with DevTools) an in-game test that sets up the real state — rather than just asserting it's testable. Prefer the options in that order. Extraction to plain types is the only one whose tests can run without the game.
 
 ## Output
 
@@ -49,6 +51,7 @@ Present the report to the user. If `OUTPUT_FILE` was set, also write the report 
 - **Location**: file path and method/class name (with line numbers if practical).
 - **What it does**: a short, concrete description of the current behavior.
 - **Why it's testable / what seam (if any) it needs**: e.g. "already pure, no extraction needed"; "needs `internal static` extraction to plain types, because it currently calls `pawn.training.learned` directly"; or "needs a mockable interface/delegate around `IHaulDestination`, or can be tested by constructing a bare `Pawn`/`ThingDef` instance without a running `Map`"; "needs an in-game DevTools test that spawns a pawn on the current map and ticks it, because no pure part can be extracted."
+- **Where the test goes**: `<ModName>.UnitTests` if neither the code nor the test uses a RimWorld or Unity type at run time (`Mathf` counts as one), otherwise `<ModName>.Tests`. If the mod has no `<ModName>.UnitTests` project, still say which entries could run without the game, and if there are several, tell the user that `/add-unit-tests` sets one up.
 - **What to test**: specific cases/boundaries worth asserting (edge cases, off-by-one boundaries, zero/negative/empty inputs, past-bug regression cases if applicable).
 - **Priority/risk signal**: note if this logic has a history of bugs (cite the CHANGELOG entry or commit if so), is complex/error-prone, or is simple boilerplate not worth prioritizing.
 

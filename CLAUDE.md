@@ -51,7 +51,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | File | Area |
 | --- | --- |
 | `lore/build.md` | Compile errors, missing `using`, vanilla type names, `Publicize`, background-thread restrictions, `About.xml` load failures |
-| `lore/harmony.md` | Any Harmony patch: overloads, `out`/`ref`, generics, optional mods, `__result`, `TargetMethod` |
+| `lore/harmony.md` | Any Harmony patch: overloads, `out`/`ref`, generics, optional mods, `__result`, `TargetMethod`, patches that some callers ignore |
 | `lore/injected-fields.md` | Extra data on another class: `[InjectedField]`, `ConditionalWeakTable`/`WeakTable` |
 | `lore/defs.md` | Authoring/patching Defs, comps, `colorGenerator`, def names/labels, `WorldComponent.FinalizeInit` |
 | `lore/patches.md` | XML patch operations, XPath, patches conditional on a mod |
@@ -97,6 +97,8 @@ A project with `<UseLanguageData>true</UseLanguageData>` gets a generated intern
 
 Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestSuite]`) means **RimTest Redux**; `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`) means **DevTools**. Test instructions have a branch for each.
 
+A `<ModName>.UnitTests` project is separate from that choice: it uses xunit and runs without the game ("Unit tests without the game" below). A mod can have both projects.
+
 - To convert RimTest Redux to DevTools, ask the user to type `/rimtest-to-devtools` (agents can't start that skill).
 
 ### DevTools reference (`devtools/`)
@@ -140,8 +142,8 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
 
 - A RimTest Redux project needs RimTest Redux enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run. `--filter` and `--plan` are DevTools only. Its game is stopped after the run unless `--keep-running` is passed (pass it when the reply asks the user to check something in that game).
 - For a live game session (screenshots, UI, debug actions), use the `run` skill.
-- Run tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
-- **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires and only the user can start, by typing `/bump-check-full-suite`. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts) still does one.
+- Run in-game tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-to-17` and `fix-17-warnings` skills say otherwise for themselves.
+- **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan, and the unit tests) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires and only the user can start, by typing `/bump-check-full-suite`. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts) still does one.
 - [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, ask the user to type `/add-bridge-tools` (agents can't start that skill).
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
 - Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
@@ -155,6 +157,7 @@ OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full nam
 ```
 
 - It runs every supported version by default: 1.7 on .NET, earlier ones on Mono in a container, which needs podman or docker.
+- After changing code these tests cover, run them on every version, unfiltered: they take seconds, and versions before 1.7 have code paths of their own that in-game runs on 1.7 don't cover. The rule to run only filtered tests is about in-game tests.
 - A failure to load `Assembly-CSharp`, `UnityEngine` or `UnityStubs` means the code under test uses a game type (`Mathf` included).
 - To give a mod such a project, and move its tests that don't need the game there, ask the user to type `/add-unit-tests` (agents can't start that skill). Its `SKILL.md` also lists what behaves differently in xunit and on Mono.
 
@@ -166,7 +169,7 @@ When code changes while a GABS-launched game is running, stop the game with `gam
 
 ## Writing tests
 
-Every code change needs tests where testable. See [tests.md](tests.md).
+Every code change needs tests where testable. See [tests.md](tests.md). If the mod has a `<ModName>.UnitTests` project and the test can run without the game, it goes there: it runs in seconds, on every supported version, and in CI.
 
 - **Bug fix:** write the test reproducing the bug first and run it, filtered, before touching the code under test: it must fail on its assertion, not on a compile error. Then fix the bug and rerun it to see it pass. Don't revert a fix to check that a test catches it.
 - **Changing working behavior that has no coverage:** first write a passing test capturing current behavior, then change it and update the test.

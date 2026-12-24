@@ -1,5 +1,7 @@
 # DevTools: test project setup (as used by RealisticOrbitalTrade)
 
+This is about the in-game `<Mod>.Tests` project. A `<Mod>.UnitTests` project, for tests that run without the game, is set up differently: it uses xunit and builds to its own `bin/<version>`. See `.claude/skills/add-unit-tests/`.
+
 - `Source/<Mod>.Tests/<Mod>.Tests.csproj`: default `OutputPath` (`../../<version>/Assemblies`, from Common.props), so `<Mod>.Tests.dll` sits next to the mod assembly, and:
   ```xml
   <ProjectReference Include="$(ProjectDependenciesBasePath)\Third-Party\DevTools\DevTools\DevTools.csproj"

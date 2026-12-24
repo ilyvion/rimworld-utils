@@ -16,7 +16,7 @@ Ask the user (AskUserQuestion) whenever something is unclear; don't guess. Do no
 
 Check these first and stop with an explanation if one fails:
 
-- **No test project exists yet.**
+- **No in-game test project exists yet.** A `<Mod>.UnitTests` project (xunit, runs without the game) doesn't count.
   - A `<Mod>.Tests` project referencing `RimTestRedux.csproj` needs the `rimtest-to-devtools` skill instead; ask the user to type `/rimtest-to-devtools` (agents can't start it).
   - One referencing `DevTools.csproj` means there's nothing to do.
 - **The mod uses the shared tooling:** `Directory.Build.props` imports `../rimworld-utils/Common.props`. If it doesn't, the `convert-rimworld-shared` command comes first.
@@ -86,4 +86,4 @@ Summarize for the user:
 - the expected `CS0436`;
 - whether the `scripts` symlink was added.
 
-There are no tests yet, so nothing can be run. Suggest `/rimworld-testing-opportunities` to find what to test first. Leave the commit to the user.
+There are no tests yet, so nothing can be run. Suggest `/rimworld-testing-opportunities` to find what to test first, and `/add-unit-tests` for a second project whose tests run without the game and in CI. Leave the commit to the user.

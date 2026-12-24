@@ -235,6 +235,16 @@ Symptom: every frame, "Exception filling window for X: System.InvalidCastExcepti
 
 *Why it's tricky:* it compiles, the patch binds successfully via `PatchAll`, and closing the generic over one concrete type looks safe because the type is fully resolved at IL time. The crash only appears when *some other* part of the game uses a different T, with a stack trace pointing at vanilla code rather than your patch. The exception message names the window that was drawing (e.g. `Dialog_ManageApparelPolicies`), not the variant you patched. The Harmony docs do not warn about this.
 
+## A patch has no effect on callers compiled before it was applied, if they inlined the method
+
+The JIT copies small non-virtual methods into their callers. Harmony replaces the method, not those copies, so a caller that was compiled earlier keeps running the original. This happens on Mono (1.6 and earlier) as well as on CoreCLR (1.7).
+
+- Apply the patch before any caller runs for the first time: a method is compiled on its first call, and everything it inlines is fixed then.
+- In a test that patches a method and calls it, apply the patch in setup code, not in the test method, which is already compiled when it applies the patch.
+- Otherwise patch a larger or virtual method that calls the small one.
+
+*Why it's tricky:* the patch binds without an error, and works for every caller compiled later, so the outcome depends on what ran first. Laboratory's injected field accessors failed this way on Mono 6.12 in one test, and only when no other test had applied the patches before it.
+
 ## When patching an optional mod's methods, keep `typeof(OptionalMod.Type)` out of your main assembly's attributes
 
 Use `[HarmonyPatch(typeof(X))]` only for types that are guaranteed to be loaded. For optional mods, the `typeof()` call bakes a CLR type token into the IL metadata that the runtime tries to resolve at class-load time — even when the optional mod is absent. This throws `System.TypeLoadException: Could not resolve type with token 010000xx` crashing the entire mod.
@@ -259,6 +269,18 @@ static void Postfix(object __instance) { /* use AccessTools.Field to read/write 
 - `LoadFolders.xml` lists `Integrations/<Name>/<version>` per game version with `IfModActive="<other mod's packageId>"`, so the assembly never loads (and its type references never resolve) when the other mod is absent.
 
 *Why it's tricky:* Harmony's `PatchAll` scans every type in the assembly and reads custom attributes. Reading `[HarmonyPatch(typeof(X))]` forces the CLR to resolve `X` immediately — before any runtime checks. This fails fatally if `X` lives in an unloaded optional mod's DLL. Putting the integration in a separate, conditionally-loaded assembly means that resolution only happens when the mod is present.
+
+## One lambda that uses a missing type breaks the other lambdas of its class on Mono
+
+The compiler caches a class's non-capturing lambdas in static fields of one nested class (`<>c`), typed by their delegates (`Func<OptionalType, bool>`). Mono resolves the types of all those fields when it first uses the class. If one of them is from an assembly that isn't loaded, such as an optional mod's, every method in the outer class that uses a cached lambda fails, including those that have nothing to do with the type:
+
+```
+BadImageFormatException: Could not resolve field token 0x040001cc, due to: Could not load type of field 'MyClass+<>c:<>9__11_0' (1) due to: Could not load file or assembly '...'
+```
+
+Keep such a lambda in a class of its own, or write it as a loop or a named method. The same code works on 1.7 (CoreCLR), which resolves only what it uses.
+
+*Why it's tricky:* the exception names a compiler-generated field, and is thrown from a method that never mentions the missing type. Seen with Mono 6.12 outside the game, where `Assembly-CSharp` was the missing assembly; the game's own fork of Mono wasn't tested.
 
 ## When you need to filter what vanilla iterates over, use a Harmony Prefix with `ref IEnumerable<T>` reassignment
 <!-- hint cs: \bref IEnumerable<[^\n]+> (?!__result)\w -->

@@ -98,6 +98,7 @@ Use the `decompiler-mcp` skill. Registered aliases (check with `list_contexts`; 
 
 ## 4. Tests
 
+- A `<Mod>.UnitTests` project (xunit) runs its tests on every supported version. For 1.7 it needs the packages in the `'$(RimWorldVersion)' == '1.7'` group of `.claude/skills/add-unit-tests/UnitTests.csproj.template`; check that it has them, then run `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`.
 - Tests whose expectations legitimately differ on 1.7 get `#if v1_7_OR_GREATER ... #else ... #endif` around the whole test or the differing expectation, with a one-line comment saying why (e.g. a type count that drops because CoreCLR rejects a broken fixture type).
 - Add a regression test, under `#if v1_7_OR_GREATER`, for each runtime difference you fixed in step 3 (e.g. a re-targeted patch that now runs) and for each patch on a small method (through a vanilla caller). These need the real game, so they're DevTools tests (`MainMenu`, or `Playing` when they need a map; put them in the fixture that already covers that patch) that call the real code path, with `[ErrorsAllowed(...)]` for expected log output.
 - Shared test helpers with per-version bodies go in the test project root.

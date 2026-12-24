@@ -31,7 +31,7 @@ internal static class TradeShipExtensions
 - Without `Default` or `Initializer`, the field starts as `default`. `Default` only accepts primitive, enum and string fields.
 - Injected fields aren't saved. Scribe the value yourself, e.g. in a postfix on the target's `ExposeData`.
 
-Laboratory's `Source/ilyvion.Laboratory.Tests/InjectedFieldShimTests.cs` has a working example of each form, using a test copy of the attribute.
+Laboratory's `Source/ilyvion.Laboratory.UnitTests/InjectedFieldShimTests.cs` has a working example of each form, using a test copy of the attribute.
 
 ## An `Initializer` runs at different times on 1.7 and on 1.6 and earlier
 <!-- hint cs: \[InjectedField\([^\n]*Initializer -->

@@ -102,3 +102,5 @@ In `About.xml`, the `<description>` field is raw XML text, not CDATA. If you wri
 The member then becomes public at compile time (the runtime's `MemberAccessException` is suppressed), usable with full static typing, `typeof` and `nameof`. Examples: `../RealisticOrbitalTrade/Source/RealisticOrbitalTrade/RealisticOrbitalTrade.csproj` and `../RealisticOrbitalTrade/Source/RealisticOrbitalTrade.DynamicTradeInterface/RealisticOrbitalTrade.DynamicTradeInterface.csproj`.
 
 Reflection remains right for members that don't exist at compile time.
+
+In a project with no `Publicize` items, Krafs.Publicizer still generates `[assembly: IgnoresAccessChecksTo("")]`. On .NET that empty name makes using another assembly's `internal` members (through `InternalsVisibleTo`) throw `ArgumentException: Undefined resource string ID:0x80070057`. Seen in unit tests that run outside the game; remove the package from such a project with `<PackageReference Remove="Krafs.Publicizer" />`.

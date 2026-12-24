@@ -13,7 +13,7 @@ The `bridge-tools-opportunities` skill looks through a mod for such checks ahead
 
 Not for:
 
-- Unit tests: those belong in the mod's test project (`tests.md`, `devtools/`).
+- Unit tests: those belong in one of the mod's test projects (`tests.md`, which says which one).
 - A short sequence of built-in tools with no mod internals: `rimbridge/run_lua` (start with `rimbridge/get_lua_reference`) runs it in one call, without a build.
 
 ## Shared tools
