@@ -58,14 +58,15 @@ Then run `OBJ_DIR=obj/agent scripts/run_unit_tests.sh 1.7`. `FileNotFoundExcepti
 
 ## 3. Free pure code from the game
 
-Where logic is pure except for a small use of the game, a small change to it can make a whole test class movable. Do this only where behavior stays the same, and write a test for the changed line first if it has none.
+Where logic is pure except for a small use of the game, a small change to it can make a whole test class movable. Do this only where behavior stays the same. If the edge cases of the changed line (halves for a rounding, out-of-range values for a clamp) have no test, add them to the in-game tests and run those before the change.
 
 - **`Mathf`** is the most common one. `Math.Min`, `Math.Max` and `Math.Abs` match for ordinary numbers. Take care with:
   - `NaN`: `Mathf.Clamp`, `Min` and `Max` treat it differently from `Math`'s methods.
-  - `Math.Clamp`: it doesn't exist before 1.6, and throws if min > max. Use `Math.Min(Math.Max(…))`.
+  - `Math.Clamp`: it doesn't exist before 1.6, and throws if min > max. Use `Math.Min(Math.Max(…))` if either can matter.
+  - `Mathf.RoundToInt(x)` is `(int)Math.Round(x)`; both round halves to even.
   - `double` results: cast to `float` where `Mathf` would have rounded, or results can differ in the last digit.
   - Leave public methods with documented behavior alone if odd inputs would give another result.
-- **A game constant** that is a `const` is compiled into the mod and does no harm; a `static` field (`CompPower.WattsToWattDaysPerTick`) loads the game. Pass it in as a parameter from the caller rather than copying its value.
+- **A game constant** that is a `const` is compiled into the mod and does no harm; a `static` field (`CompPower.WattsToWattDaysPerTick`) loads the game. Define it from the game's own `const`s (`1f / GenDate.TicksPerDay`) and keep one in-game test that it equals the original, or pass it in as a parameter from the caller.
 - **A lambda that uses a game type**: Mono loads the types of all of a class's cached lambdas at once, so it breaks every other lambda in the class on 1.3-1.6. Write it as a loop or a named method.
 - **`Log`, `Find`, `Scribe`, `GameComponent`**: leave the test in the game, unless the logic can be extracted as `tests.md` describes. List larger candidates in the report instead of refactoring them.
 
@@ -78,7 +79,7 @@ Where logic is pure except for a small use of the game, a small change to it can
 | Harmony-patched method behaves as unpatched, only on Mono | Mono inlined the original into a test compiled before the patch. Apply patches in a class fixture. |
 | `[Parameters(…)]` on a parameter, `ExpectedResult` | `[Theory]` with an `[InlineData(…)]` per case; make the expected result a parameter. |
 | `ArgumentException: Undefined resource string` on internal members | `Krafs.Publicizer` is still referenced; the template removes it. |
-| `Enum.GetValues<T>()` missing before 1.7 | `(T[])Enum.GetValues(typeof(T))`; suppress `CA2263` where it is reported. |
+| `Enum.GetValues<T>()` missing before 1.7 | `(T[])Enum.GetValues(typeof(T))`, with `CA2263` disabled around it. |
 | `string.Contains(string, StringComparison)` missing before 1.6 | An extension method in the test project (`StringPolyfills.cs` in the reference project). |
 | A type is ambiguous before 1.7 (`Lock`) | Unity's class library declares some newer .NET types; add a `<Using Include="…" Alias="…" />` for those versions. |
 | `BadImageFormatException` or `TypeLoadException` in code that scans types, only on Mono | A type in the scanned assembly refers to a game type; see the lambda item in step 3. |
@@ -89,7 +90,7 @@ If a test fails only on Mono for another reason, find the cause before changing 
 
 ## 5. Verify
 
-1. Delete the moved tests from `<Mod>.Tests`, and files that end up empty. Every test is in exactly one project: compare the names of the test methods and the number of cases with step 0. Account for each difference.
+1. Delete the moved tests from `<Mod>.Tests`. Delete files that end up empty with `gio trash` and their full names; a hook can refuse `rm` with a variable in the path. Every test is in exactly one project: compare the names of the test methods and the number of cases with step 0. Account for each difference.
 2. `OBJ_DIR=obj/agent scripts/build_all.sh --format`: 0 warnings, 0 errors on every version.
 3. `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`: passes on every version.
 4. `scripts/run_tests.sh --filter '…'` for the in-game fixtures you split or whose code you changed.
