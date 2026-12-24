@@ -376,6 +376,9 @@ dotnet_diagnostic.IDE3000.severity = warning
 # Laboratory API is newer than the version the mod's VersionCheckDef asks for
 dotnet_diagnostic.LAB0001.severity = error
 
+# Public Laboratory API has no [SinceVersion] (only in the Laboratory itself)
+dotnet_diagnostic.LAB0003.severity = error
+
 ## ----- Code Quality Rules ----- ##
 
 ## Design rules

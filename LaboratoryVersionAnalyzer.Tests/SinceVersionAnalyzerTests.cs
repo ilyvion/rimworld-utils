@@ -58,7 +58,7 @@ public class SinceVersionAnalyzerTests
         }
         """;
 
-    private static readonly ImmutableArray<MetadataReference> PlatformReferences =
+    internal static readonly ImmutableArray<MetadataReference> PlatformReferences =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)

@@ -15,7 +15,7 @@ namespace LaboratoryVersionAnalyzer;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
 {
-    private const string SinceVersionAttribute = "ilyvion.Laboratory.SinceVersionAttribute";
+    internal const string SinceVersionAttribute = "ilyvion.Laboratory.SinceVersionAttribute";
 
     public static readonly DiagnosticDescriptor NewerThanDeclared = new(
         id: "LAB0001",
@@ -48,7 +48,14 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(static start =>
         {
-            if (start.Compilation.GetTypeByMetadataName(SinceVersionAttribute) is not { } attribute)
+            if (
+                start.Compilation.GetTypeByMetadataName(SinceVersionAttribute) is not { } attribute
+                // The Laboratory itself
+                || SymbolEqualityComparer.Default.Equals(
+                    attribute.ContainingAssembly,
+                    start.Compilation.Assembly
+                )
+            )
             {
                 return;
             }
