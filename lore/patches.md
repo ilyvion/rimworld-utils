@@ -15,7 +15,7 @@ For "patch every storyteller" / "every animal" use `<xpath>/Defs/StorytellerDef/
 ## Match mods by package ID, not by name
 <!-- hint patches: PatchOperationFindMod\b -->
 
-To make a patch conditional on a mod or DLC, use `ilyvion.Laboratory.PatchOperationFindModById` with the package ID (`<li>ludeon.rimworld.odyssey</li>`) in projects with `<UseLaboratory>true</UseLaboratory>`, rather than vanilla `PatchOperationFindMod`, which matches the mod's display name. It takes the same `mods`/`match`/`nomatch` fields.
+To make a patch conditional on a mod or DLC, use `ilyvion.Laboratory.PatchOperationFindModById` with the package ID (`<li>ludeon.rimworld.odyssey</li>`) in projects with `<UseLaboratory>true</UseLaboratory>`, rather than vanilla `PatchOperationFindMod`, which matches the mod's display name. It takes the same `mods`/`match`/`nomatch` fields, plus `<requireAll>true</requireAll>` (Laboratory 0.35.0 and later) to apply `match` only when all of the listed mods are active; by default, any one of them is enough.
 
 ## A Patches/ file's root element must be &lt;Patch&gt; (singular), not &lt;Patches&gt;
 <!-- hint patches: <Patches> -->
