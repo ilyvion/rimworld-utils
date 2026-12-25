@@ -20,11 +20,18 @@ Not for:
 
 `../ilyvion.Laboratory/Source/ilyvion.Laboratory.BridgeTools` holds tools that are useful for every mod. They are available in any game that has `ilyvion.laboratory` enabled in its `ModsConfig.xml` and a Debug build of it installed for the RimWorld version (`OBJ_DIR=obj/agent scripts/build_all.sh` in `ilyvion.Laboratory` installs every version).
 
-- **`laboratory/click_screen_point`** (1.6 and 1.7): clicks a point on the screen, given as `x` and `y` in the coordinates of `screenRect` in `rimworld/get_ui_layout`, with `button` `left` (default), `right` or `middle`. It works in windows, the main menu and the HUD. It returns the window at the point and the windows the click opened and closed. `success` only means that the click was sent, so check its effect. On a screenshot, divide pixel positions by the UI scale. It doesn't drag or scroll.
+- **`laboratory/click_screen_point`** (1.6 and 1.7): clicks a point on the screen, given as `x` and `y` in the coordinates of `screenRect` in `rimworld/get_ui_layout`, with `button` `left` (default), `right` or `middle`. It works in windows, the main menu and the HUD. It returns the window at the point and the windows the click opened and closed. `success` only means that the click was sent, so check its effect. On a screenshot, divide pixel positions by the UI scale. It doesn't drag or scroll, and doesn't toggle checkboxes, which read the physical mouse: use `rimworld/click_ui_target` with the checkbox's target from `rimworld/get_ui_layout` (it toggles the checkbox even when its result says `changed: false`).
 
   Use it only for one-off clicks that no other tool can make, or to check that a control responds to a click. Every click needs a screenshot or layout to aim and usually another to see the effect, which costs many tokens. For anything that takes several clicks or is repeated, prefer the built-in tools that act on a target or call the game directly, or write a companion tool that does the specific thing.
 
-The project also has tools for checking Laboratory's own UI: `laboratory/show_update_notification` (shows a given Markdown text in the main menu's update notifications) and `laboratory/open_tab_view` (opens a window with a `TabView`, with a given number of tabs, tabs per row and selected tab).
+The project also has tools for checking Laboratory's own features:
+
+- `laboratory/show_update_notification`: shows a given Markdown text in the main menu's update notifications.
+- `laboratory/empty_update_history`: opens the window with all updates as it looks when no mod has any.
+- `laboratory/open_tab_view`: opens a window with a `TabView`, with a given number of tabs, tabs per row and selected tab.
+- `laboratory/open_sample_graph`: opens a window with a `GraphRenderer` of two series and their target lines, with a given highest value, or without data.
+- `laboratory/check_sample_versions`: runs the startup version check again with sample requirements that don't match, which opens the version warning unless it was turned off.
+- `laboratory/start_sample_coroutines`: starts coroutines in the current game that wait for ticks, another coroutine or a predicate, and a paused one.
 
 ## How RimBridgeServer loads companions
 
