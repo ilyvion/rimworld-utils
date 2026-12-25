@@ -551,7 +551,15 @@ rect2.x += rect2.width;        // our slot
 
 To run Unity/main-thread work (Texture2D ctor, EncodeToPNG, Scribe, Messages) from a background thread (ThreadPool/`new Thread`), do NOT use `LongEventHandler.ExecuteWhenFinished(action)`. When no long event is in progress (at the menu or in-game), it executes the action **inline on the calling thread**, so your "main-thread" code runs off-thread and Unity HARD-CRASHES the process (no managed exception — a native crash dump with `UnityEngine.Texture2D:Internal_CreateImpl` near the top of the Mono stack, and the log only shows a benign `"Type X probably needs a StaticConstructorOnStartup attribute … assets must be loaded in the main thread"` warning).
 
-Reliable pattern: enqueue actions into a `static Queue<Action>` (lock-guarded) and drain them from a method guaranteed to run on the main thread every frame — e.g. a Harmony Postfix on `UIRoot_Play.UIRootOnGUI` / `UIRoot_Entry.UIRootOnGUI` calling a `DrainMainQueue()`. OnGUI runs on the Unity main thread for both the menu and in-game.
+With ilyvion's Laboratory 0.35.0 or later, use its `MainThreadDispatcher`, which runs queued actions once per frame in the menu and in-game, but not during loading screens:
+
+- `Enqueue(action)` drops the action if the current game (or the lack of one) has changed since it was queued.
+- `Enqueue(action, game)` drops it unless `game` is the current game. Pass the `Current.Game` from when the background work started, if that work can outlast the game.
+- `EnqueueAlways(action)` runs it whatever the current game is.
+
+In a coroutine, wait for a `Task` with `ResumeWhenTaskCompleted`.
+
+Without Laboratory, enqueue actions into a `ConcurrentQueue<Action>` and drain it in a Harmony postfix on `Root.Update`, which runs on the main thread every frame, in the menu and in-game. It also runs during loading screens, when an asynchronous long event may be changing the game's state on another thread, so don't drain while `LongEventHandler.AnyEventNowOrWaiting` is true.
 
 *Why it's tricky:* `ExecuteWhenFinished` works correctly when called *during* game load (a long event is active, so it defers) — which is exactly when most prewarm/init code runs — so the same call site looks fine until something triggers it from a worker while idle (e.g. a mod-options button kicking off a background pipeline).
 
