@@ -1,0 +1,48 @@
+# Checks that a mod's CHANGELOG.md and its translations can be shown in the game's update popup, and that the
+# Unreleased section fits in a Steam change note.
+name: Check Changelog Workflow
+
+on:
+    workflow_call:
+
+jobs:
+    check_changelog:
+        name: Check Changelog
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v7
+
+            # The mod's scripts folder is a symlink into this repository.
+            - name: Checkout rimworld-utils Repository
+              uses: actions/checkout@v7
+              with:
+                  repository: "ilyvion/rimworld-utils"
+                  path: "rimworld-utils"
+
+            - name: Checkout steamdown Repository
+              uses: actions/checkout@v7
+              with:
+                  repository: "ilyvion/steamdown"
+                  ref: "main"
+                  path: "steamdown"
+
+            - name: Move to parent, where they're expected
+              shell: bash
+              run: mv rimworld-utils steamdown ..
+
+            - name: Check Versions and Dates
+              shell: bash
+              run: scripts/changelog_lint.py
+
+            - name: Install ripgrep
+              if: ${{ !cancelled() }}
+              shell: bash
+              run: command -v rg || { sudo apt-get update && sudo apt-get install --yes ripgrep; }
+
+            - name: Check Steam Change Note
+              if: ${{ !cancelled() }}
+              shell: bash
+              run: STEAMDOWN_DIR="$(realpath ../steamdown)" scripts/steam_changelog_check.sh
