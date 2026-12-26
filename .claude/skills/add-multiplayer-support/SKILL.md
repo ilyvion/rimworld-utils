@@ -233,7 +233,7 @@ Everything in category (a) must produce identical results on every client. Fix e
 
 For features not being synced in this pass:
 
-- Disable the control while `MP.IsInMultiplayer` (`Command.Disable("<Mod>.NotInMultiplayer".Translate())`, or a greyed button with a tooltip). Add the key to every language.
+- Disable the control while `MP.IsInMultiplayer` (`Command.Disable("<Mod>.NotInMultiplayer".Translate())`, or a greyed button with a tooltip). In a project with `<UseLanguageData>true</UseLanguageData>`, the argument is `LanguageData.NotInMultiplayer` (the key without its stripped prefix; `LanguageDataGenerator/GUIDE.md` in `rimworld-utils`). Add the key to every language.
 - Never leave an unsynced mutation reachable in multiplayer. Disabling is better than desyncing.
 - Dev-mode tools: `[SyncMethod(debugOnly = true)]`, or hide them while `MP.IsInMultiplayer`.
 

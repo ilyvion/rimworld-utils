@@ -1,8 +1,8 @@
 ## Triage Player.log errors before fixing — many are from OTHER mods
 
-Cross-reference errors like `Could not resolve cross-reference: No Verse.ThingDef named X found` name the *target* def, not the source mod. Grep your active mod's source for that defName — if zero hits, the error belongs to another loaded mod and is noise. Tell the user explicitly ("these are from <other mod>, your mod is clean") rather than triaging them.
+Cross-reference errors like `Could not resolve cross-reference: No Verse.ThingDef named X found` name the *target* def, not the source mod. Search your active mod's source for that defName with `rg` — if zero hits, the error belongs to another loaded mod and is noise. Tell the user explicitly ("these are from <other mod>, your mod is clean") rather than triaging them.
 
-*Why it's tricky:* the log mixes all loaded mods together and a freshly-loaded mod easily produces a wall of unrelated XML errors that look damning at first glance. Reflex: debug the first error you see. Right reflex: grep your own source first. Wasted hours come from chasing other people's bugs.
+*Why it's tricky:* the log mixes all loaded mods together and a freshly-loaded mod easily produces a wall of unrelated XML errors that look damning at first glance. Reflex: debug the first error you see. Right reflex: search your own source first. Wasted hours come from chasing other people's bugs.
 
 ## Dev-menu "advance time" jumps TicksGame and bypasses MakeIntervalIncidents — drive once-per-day work from GameComponentUpdate with a catch-up loop
 <!-- hint cs,search: \bMakeIntervalIncidents\b -->

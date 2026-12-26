@@ -16,7 +16,7 @@ Ask the user (AskUserQuestion) whenever something is unclear; don't guess. Do no
 
 - The project has one or more `<Mod>.Tests` projects referencing `RimTestRedux.csproj` (there can be several, e.g. `<Mod>.<Integration>.Tests`; convert all so no RimTestRedux reference remains).
 - DevTools is cloned at `../Third-Party/DevTools` (relative to the project root; remote `https://github.com/ilyvion/SmashPhil-DevTools.git`, branch `develop`). DevTools supports RimWorld 1.6 and 1.7 and needs the .NET 10 SDK. "The DevTools versions" below means whichever of 1.6 and 1.7 are in the mod's `About.xml` `<supportedVersions>`. If the clone is missing, ask the user where it is; never search the filesystem.
-- Record the baseline: `grep -rc "\[Test\]"` over the test sources, summed, so you can compare it with the DevTools run's passed count at the end. Tests inside a file-level `#if` (e.g. `#if !v1_6_OR_GREATER` for a polyfill) don't compile for every version, so subtract them from the count if they're excluded on the version step 6 runs. If practical, run the RimTest Redux suite first (`scripts/run_tests.sh`) to confirm the tests are green before changing anything.
+- Record the baseline: `rg -o --no-filename '\[Test\]' Source/<Mod>.Tests [more dirs] | wc -l`, so you can compare it with the DevTools run's passed count at the end. Tests inside a file-level `#if` (e.g. `#if !v1_6_OR_GREATER` for a polyfill) don't compile for every version, so subtract them from the count if they're excluded on the version step 6 runs. If practical, run the RimTest Redux suite first (`scripts/run_tests.sh`) to confirm the tests are green before changing anything.
 
 ## 1. Project files
 
@@ -38,7 +38,7 @@ For each test csproj, following the reference commit:
     - A lambda that returns a non-statement expression (`() => x.OptionalInt("a") ?? 0`) can't be an `Action`; drop the non-call part (`() => x.OptionalInt("a")`).
     - An expression-bodied test `=> Assert.ThatFunc(() => { ...block... }).Does.Not.Throw();` becomes a block-bodied method containing the lambda's statements, dedented. `return` statements inside local functions in that block are unaffected. Several identical-shape cases in one file can be done with a regex that captures the block and dedents it by one level.
     - `Expect.Throws<E>(...)` used as a statement (not as an expression body) triggers IDE0058; write `_ = Expect.Throws<E>(...)`.
-3. Grep the sources for leftover `Assert`, `RimTest`, `TestSuite` in comments and update them so they're accurate (e.g. "RimTest Redux runs before any game is loaded" becomes "these tests run at the main menu, before any game is loaded"). Also check non-test project code for RimTest mentions in comments.
+3. Search the sources with `rg` for leftover `Assert`, `RimTest`, `TestSuite` in comments and update them so they're accurate (e.g. "RimTest Redux runs before any game is loaded" becomes "these tests run at the main menu, before any game is loaded"). Also check non-test project code for RimTest mentions in comments.
 4. Fix nullable warnings the rewrite exposes (`plan.Count` on a nullable `plan` needs `plan!.Count`).
 5. `DevTools.Testing` declares types whose names clash with Harmony's (`MethodType`, CS0104 in files using `[HarmonyPatch(..., MethodType.X)]`); add `using MethodType = HarmonyLib.MethodType;` to those files.
 6. Version `#if`s in test files must match the ones on the code they test. RimTest Redux ran only on 1.6, so a test guarded `#if !v1_6` for a polyfill compiled under `#if !v1_6_OR_GREATER` was never exercised on 1.7; once DevTools runs 1.7 it tests the BCL type instead and fails. Use the same condition as the code under test.
@@ -50,7 +50,7 @@ Two behaviours differ from RimTest Redux and can surface after conversion: any l
 
 ## 3. Build: 0 warnings, 0 errors, every supported version
 
-`OBJ_DIR=obj/agent scripts/build_all.sh` (every version in `About.xml` `<supportedVersions>`). `touch` the test `.cs` files before rebuilding so warnings reappear. Expected fixes:
+`OBJ_DIR=obj/agent scripts/build_all.sh --rebuild` (every version in `About.xml` `<supportedVersions>`; `--rebuild` makes every project report its warnings). Expected fixes:
 - CA1852: make fixtures `sealed`.
 - CA1829/CA1826: the script turns `Has.Count(n)` into `.Count()`, so these are usually the bulk (hundreds). Replace `.Count()` with the property the warning names (`Count` or `Length`) at each reported line/column, e.g. with a small script that parses the build log; `.Where(p).Count()` flagged IDE0120 becomes `.Count(p)`.
 - CS8602/CS8604: null-forgiving, or the `if (x == null) return;` guard described in step 2 when it follows a non-throwing null `Expect`. Some appear only in the 1.7 build, since net10.0's BCL has nullable annotations that net48's lacks (e.g. `Enumerable.Count(source)`).
@@ -61,7 +61,7 @@ Warnings are not acceptable to leave.
 ## 4. Whitelist
 
 - If the run in step 6 shows tests failing with `Logged warning/error not whitelisted for tests`, confirm the logging is the code under test's intended behaviour, then whitelist it with narrow-regex `[ErrorsAllowed(...)]`/`[WarningsAllowed(...)]` attributes (see `devtools/writing-tests.md`, "Whitelisting expected log output"), not the global `warningsAllowed`/`errorsAllowed` lists in `Configs/UnitTestConfig.xml`. Put the attribute on the test method that logs. When every test in a fixture triggers the same log (e.g. each test scans the whole test assembly and hits a deliberately broken fixture class), put it on the fixture class, with a regex naming exactly the expected sources and a comment saying why.
-- A failing test's line shows only the **first** unwhitelisted log message, so fixing one can reveal another on the next run. Before rerunning, grep `.savedatafolder/<version>/Player.log` for every distinct message of that kind (e.g. `grep -oE "Skipping [^ ]+ while scanning" Player.log | sort | uniq -c`) and cover them all at once.
+- A failing test's line shows only the **first** unwhitelisted log message, so fixing one can reveal another on the next run. Before rerunning, list every distinct message of that kind (e.g. `rg -o 'Skipping [^ ]+ while scanning' .savedatafolder/<version>/Player.log | sort | uniq -c`) and cover them all at once.
 
 ## 5. Verify the release split
 
@@ -73,6 +73,6 @@ Run the full suite once, on 1.7, or on 1.6 if the mod doesn't support 1.7; step 
 
 ## 7. Finish
 
-- Final grep: no `RimTest` / `rimtestredux` left in the project (excluding `.git`, `obj`, `.deps`, `.savedatafolder`, notes files the user owns).
+- Final search: `rg -il --hidden -g '!.git' -g '!obj' -g '!.deps' -g '!.savedatafolder' rimtest .` lists no file except notes files the user owns.
 - Re-run `csharpier` and the multi-version build if you touched anything after step 3.
 - Summarize: files converted, whitelist entries added and why, anything skipped, test counts before/after. Mention that `/add-unit-tests` can move the tests that don't need the game to a project that also runs in CI. Leave the commit to the user.

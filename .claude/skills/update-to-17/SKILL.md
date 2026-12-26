@@ -92,7 +92,7 @@ Things that are **not** 1.7-specific don't belong in this port: if the reference
 
 Use the `decompiler-mcp` skill. Registered aliases (check with `list_contexts`; if one is missing, load the 1.6 assemblies from `Game Assemblies/1.6/` in `rimworld-utils` and the 1.7 ones from the game root (see CLAUDE.md's "RimWorld game installation"), and ask the user about anything else rather than searching for the DLLs): `rw16`/`rw17` (Assembly-CSharp), `unitystubs17`, `waylith17`, `corelib17` (System.Private.CoreLib), `harmony3rc2` (Lib.Harmony 3.0.0-rc.2 from the NuGet cache). `compare_contexts` with `namespaceFilter` (e.g. `rw16` vs `rw17`, `namespaceFilter: "Verse"`) lists changed types; `compare_symbols` diffs one member. For every game/BCL method the mod patches, confirm it still exists on 1.7 with the same signature and parameter names, and check its callers (`find_callers`) to confirm it's still on the path the mod expects.
 
-- List the targets with `grep` for `[HarmonyPatch`, `TargetMethod`, `TargetMethods` and `AccessTools.Method` in the mod's sources, then `compare_symbols` each declaring type (`rw16` vs `rw17`). A type result of `leftExists: false, rightExists: false` means the namespace is wrong (e.g. `FloatMenuUtility` is in `RimWorld`, not `Verse`); find it with `search_members`.
+- List the targets with `rg -n '\[HarmonyPatch|TargetMethods?\b|AccessTools\.Method' Source`, then `compare_symbols` each declaring type (`rw16` vs `rw17`). A type result of `leftExists: false, rightExists: false` means the namespace is wrong (e.g. `FloatMenuUtility` is in `RimWorld`, not `Verse`); find it with `search_members`.
 - A type-level `compare_symbols` only diffs member signatures. For every transpiler target, also run `compareMode: "body"` on the method.
 - `compare_contexts` can fail with `An item with the same key has already been added` (e.g. `namespaceFilter: "Verse"`, or `deep: true`); fall back to per-type `compare_symbols`.
 
@@ -106,5 +106,5 @@ Use the `decompiler-mcp` skill. Registered aliases (check with `list_contexts`; 
 ## 5. Verify
 
 - `csharpier format` the changed sources.
-- `OBJ_DIR=obj/agent scripts/build_all.sh` (every version in `About.xml` `<supportedVersions>`, now including 1.7). `touch` changed `.cs` files before rebuilding so warnings reappear. Every version: 0 errors. Every version except 1.7: 0 warnings. 1.7: only the warnings step 3 says to leave alone.
+- `OBJ_DIR=obj/agent scripts/build_all.sh --rebuild` (every version in `About.xml` `<supportedVersions>`, now including 1.7; `--rebuild` makes every project report its warnings). Every version: 0 errors. Every version except 1.7: 0 warnings. 1.7: only the warnings step 3 says to leave alone.
 - Summarize for the user: project-file changes, each 1.7 code branch and why, tests added, the number of 1.7-only warnings left alone (just the count), patches to confirm in game, and anything left for them (e.g. shared-tooling issues, integrations built against another mod's 1.6 assembly). Also list the `.deps/refs` DLLs you force-added. Leave running the game and the tests, and the commit, to the user.

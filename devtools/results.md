@@ -87,7 +87,7 @@ The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> 
 
 The user's recollection is correct. Commits `f58913b` ("Add writer and report interfaces for custom logging and reporting implementations") and `7e73e91` ("Add ILogWriter and ITestReport for configurable logging and test report generation") add `ILogWriter` and `ITestReport`, selected by type name in `Configs/UnitTestConfig.xml`. Formatting of individual lines (`Test.StatusMessage`) is fixed; you customise the sink (`ILogWriter`, receives already-formatted strings) and get a structured post-run hook (`ITestReport`, receives the full `ITestGroup` tree). There are no output templates or XML defs.
 
-Sketch of a sink that mirrors DevTools output into `Player.log` with markers so the existing RimTest-style `until grep -q ... Player.log` flow works _(untested)_:
+Sketch of a sink that mirrors DevTools output into `Player.log` with markers so the existing RimTest-style `until rg -q ... Player.log` flow works _(untested)_:
 
 ```csharp
 internal sealed class PlayerLogWriter : ILogWriter
@@ -111,7 +111,7 @@ with `<writer>MyMod.Tests.PlayerLogWriter</writer>`. Failed lines also reach `Lo
 1. Launch with `--pid <packageId> --test --exit` (see `launching.md`), redirect nothing; the game exits when done.
 2. Wait in the foreground (`scripts/run_tests.sh` does steps 1 and 2 in one call). It ignores the previous run's `Test.log`, also ends on a failed build or a crashed run, and prints the passed and failed counts, each failure's message and the final `Test runner finished. Result: Passed|Failed` line.
 3. For stack traces, read the lines following each failing line in `Test.log`.
-4. Also grep `Player.log` for `Unable to register` / `must have 1 public constructor` / `Unable to fetch parameters` (discovery errors are `Log.Error` in `Player.log`, and a run with zero discovered fixtures produces no `Test.log` results at all: absence of `[Passed]`/`[Failed]` lines with a finished game means nothing ran).
+4. Also run `rg 'Unable to register|must have 1 public constructor|Unable to fetch parameters' .savedatafolder/<version>/Player.log` (discovery errors are `Log.Error` in `Player.log`, and a run with zero discovered fixtures produces no `Test.log` results at all: absence of `[Passed]`/`[Failed]` lines with a finished game means nothing ran).
 5. Without `--exit`, the runner ends by opening the Test Explorer window and the game keeps running; the end-of-run line is then **not** written, so only per-fixture lines exist and you cannot detect completion from the log alone. Use `--exit`, a custom `ILogWriter`, or a `MarkdownReport`.
 
 Cases where the summary/end line is missing: run without `--exit`; runner coroutine aborted by an unhandled exception (fixture constructor throws); game crash or hang; log file over `maxFileSize`; `TestPlan`/`Smoke` managers behave the same for the end line but generate no report.
@@ -125,5 +125,5 @@ Cases where the summary/end line is missing: run without `--exit`; runner corout
     - A `*.Tests.dll` without a `DevTools.dll` aborts game startup on 1.7: `DefOfHelper.RebindAllDefOfs` throws `TypeLoadException: Could not load type 'DevTools.Testing.TestFixtureAttribute'`, the game resets `ModsConfig.xml` to Core and the DLCs, and the main menu is a black window.
     - Only one mod's tests are installed at a time. Other mods, and other versions of the same mod, need a rebuild before their tests run again. This includes RimTest Redux test assemblies, which are also named `*.Tests.dll`.
 - The old `Test.log` stays in place while `gabs-launch.sh` builds, and `run_tests.sh` ignores it; never delete a log yourself. Roughly 1-2 minutes end to end for ~270 tests.
-- Read the result: last line `Test runner finished. Result: Passed|Failed`; counts via `grep -cP '^--\t\[Passed\]'` / `'^--\t\[Failed\]'` (tests) and `grep -c '^\[Failed\]'` (fixtures); failure detail follows each `[Failed]` line. With filters or `Test.Skip`, compare counts to the `[Test]` count in source.
+- Read the result: last line `Test runner finished. Result: Passed|Failed`; counts via `rg -c --include-zero '<pattern>' .savedatafolder/<version>/Test.log` with the pattern `^--\t\[Passed\]` or `^--\t\[Failed\]` (tests) or `^\[Failed\]` (fixtures); failure detail follows each `[Failed]` line. With filters or `Test.Skip`, compare counts to the `[Test]` count in source.
 - Verified in a live run: `Test.log` location override via `<log><folder>` works; `warningsAllowed`/`errorsAllowed` entries are regexes matched against the logged text (partial match is enough); `-savedatafolder` does not affect `Test.log`.

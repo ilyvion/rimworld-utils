@@ -14,7 +14,7 @@ For pawn lookup by name from an external string (user input, file, network), mat
 
 When the in-game trait label is something like "nervous", "kind", "hard worker", "lazy", "depressive", the *displayed* word is usually one degree of a spectrum `TraitDef` — the defName itself names the spectrum. `nervous` is degree `-1` of `Nerves`. `hard worker` is degree `1` of `Industriousness`. `pessimist` is degree `-1` of `NaturalMood`. The dead giveaway is a lookup failing for the displayed name — it doesn't resolve through `DefDatabase<TraitDef>.GetNamed`.
 
-Recipe to find the real (defName, degree): grep the vanilla defs for `<label>nervous</label>` under `Defs/TraitDefs/` — the file path tells you it's `Traits_Spectrum.xml`, and the surrounding XML shows the parent `<defName>` + the `<degree>` of that `<li>` in `<degreeDatas>`. Then add as `new Trait(td, degree, forced: true)` with the right degree value.
+Recipe to find the real (defName, degree): search the vanilla defs with `rg` for `<label>nervous</label>` under `Defs/TraitDefs/` — the file path tells you it's `Traits_Spectrum.xml`, and the surrounding XML shows the parent `<defName>` + the `<degree>` of that `<li>` in `<degreeDatas>`. Then add as `new Trait(td, degree, forced: true)` with the right degree value.
 
 *Why it's tricky:* TraitDef lookup-by-defName fails silently for the most common-sounding labels because the wiki, in-game tooltips, and player intuition all use the per-degree label. Guessing other defNames never converges if the symbol you want is a spectrum degree, not a standalone TraitDef.
 
