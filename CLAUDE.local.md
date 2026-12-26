@@ -20,6 +20,7 @@ Run only what covers the change, and run independent checks at the same time.
 | `AssetPackBaker/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `DOTNET_ROLL_FORWARD=Major dotnet test <Name>.Tests` (the variable lets the `net8.0` test projects run on a newer runtime) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
+| `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | Any shell script | `shellcheck -x <file>` |
 | `.github/workflows/` | `actionlint <file>` |
 | `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
