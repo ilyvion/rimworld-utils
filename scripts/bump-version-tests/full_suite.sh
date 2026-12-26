@@ -89,6 +89,62 @@ run "$full_suite" plan
 exited 0 && logged "run 1.7 suite" && ! logged "unit"
 check "a mod without unit tests has no run for them"
 
+setup_mod logs game
+mkdir TestPlans
+echo '<TestPlan><name>Other</name></TestPlan>' >TestPlans/Other.xml
+rm scripts && cp -rs "$src" scripts && rm scripts/run_tests.sh scripts/wait_for_test_runner.sh
+# Leaves the logs of a launch behind, as the game and its launcher do, with the marker $RUN_NAME.
+cat >scripts/run_tests.sh <<'STUB'
+#!/usr/bin/env bash
+dir=.savedatafolder/1.7
+mkdir -p "$dir"
+[[ "${TEST_RESULT:-0}" != 6 ]] || exit 6
+echo "$RUN_NAME" >"$dir/launch-build.log"
+touch -d '1 second ago' "$dir/launch-build.log"
+echo "$RUN_NAME" | tee "$dir/run_tests.log" "$dir/Player.log" >"$dir/Test.log"
+[[ "$*" != *--plan* ]] || echo "$RUN_NAME" >"$dir/Player-child0.log"
+exit "${TEST_RESULT:-0}"
+STUB
+cp scripts/run_tests.sh scripts/wait_for_test_runner.sh
+chmod +x scripts/run_tests.sh scripts/wait_for_test_runner.sh
+logs=.savedatafolder/bump-check-full-suite-logs
+# Whether a saved copy of log $2 of run $1 holds the marker $3.
+saved() { rg -q -x -F -- "$3" "$logs/$1/"*"/$2" 2>/dev/null; }
+copies() { find "$logs/$1" -mindepth 1 -maxdepth 1 -type d | wc -l; }
+
+RUN_NAME=first TEST_RESULT=1 run "$full_suite" run 1.7 suite
+exited 1 && logged "Logs of this run: $logs/1.7-suite/" && saved 1.7-suite Test.log first \
+    && saved 1.7-suite Player.log first && saved 1.7-suite launch-build.log first
+check "a failed run's logs are saved"
+RUN_NAME=plan run "$full_suite" run 1.7 plan:Other
+exited 0 && saved 1.7-plan_Other Player-child0.log plan && saved 1.7-suite Test.log first
+check "a later run leaves the saved logs alone"
+touch -d '1 hour ago' .savedatafolder/1.7/Player-child0.log
+RUN_NAME=second run "$full_suite" run 1.7 suite
+exited 0 && saved 1.7-suite Test.log first && saved 1.7-suite Test.log second
+check "running the same run again keeps the earlier logs"
+! saved 1.7-suite Player-child0.log plan
+check "logs from before the launch aren't saved"
+before=$(copies 1.7-suite)
+TEST_RESULT=6 run "$full_suite" run 1.7 suite
+exited 6 && [ "$(copies 1.7-suite)" = "$before" ]
+check "a run that wasn't started saves no logs"
+RUN_NAME=timeout TEST_RESULT=124 run "$full_suite" run 1.7 suite
+exited 124 && [ "$(copies 1.7-suite)" = "$before" ]
+check "a run that is still going saves no logs"
+RUN_NAME=waited run "$full_suite" wait 1.7 suite
+exited 0 && saved 1.7-suite Test.log waited
+check "waiting for a run saves its logs"
+for name in a b c d e; do
+    RUN_NAME=$name run "$full_suite" run 1.7 suite
+done
+[ "$(copies 1.7-suite)" = 5 ] && saved 1.7-suite Test.log a && ! saved 1.7-suite Test.log waited \
+    && [ "$(copies 1.7-plan_Other)" = 1 ]
+check "only the newest five copies of each run are kept"
+run "$full_suite" status
+exited 0 && ! logged "other code"
+check "saving logs doesn't make the results outdated"
+
 setup_mod none
 run "$full_suite" plan
 exited 0 && logged "no test project"

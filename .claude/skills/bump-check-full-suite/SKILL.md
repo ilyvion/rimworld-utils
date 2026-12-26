@@ -26,13 +26,14 @@ For each run `plan` lists, in order:
    - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version; `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version. Don't pass it a single version: it empties the mod folder first, so that would uninstall the others. Fix that only if it is a missing install, not code, then rerun.
    - **6** (a game for this project is already running): ask the user before stopping it with `scripts/run_tests.sh --stop <version>`.
 2. `full_suite.sh run all unit`, listed first if the mod has a `<ModName>.UnitTests` project, runs the tests that need no game, on every supported version, with `scripts/run_unit_tests.sh` (CLAUDE.md, "Unit tests without the game"). Use the same `timeout: 600000`. The exit codes above don't apply to it: it exits with 0 if they passed and 1 if a build or test failed. It can't be waited for; if it times out, run it again.
-3. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
+3. Each launch replaces the logs in `.savedatafolder/<version>/`, so when an in-game run ends, the script copies them (`Test.log`, `Player.log`, a plan's `Player-child<N>.log`, the build and launcher logs) to `.savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/`, and prints that folder as `Logs of this run:`. It keeps the newest 5 copies of each run. Read a failure's stack frames in the copy.
+4. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
 
 A test plan that can't run on a version (it loads a mod that doesn't support that version, or isn't installed for it) is not a failure for you to decide away: ask the user, and only with their agreement record it with `full_suite.sh skip <version> plan:<Name> "<reason>"`.
 
 ## 3. Finish
 
 - `full_suite.sh status` shows the table. If every run passed (or was skipped with the user's agreement), `full_suite.sh finish` writes `.full_suite`.
-- Otherwise don't write the marker. Report each failed run: version, run, the failing tests and their messages, and whether a failure looks like a real regression or environmental (missing mod install, launch problem).
+- Otherwise don't write the marker. Report each failed run: version, run, the failing tests and their messages, the folder with its logs, and whether a failure looks like a real regression or environmental (missing mod install, launch problem).
 
 Tell the user the result table, and that `.full_suite` is written or why not. Don't create or `touch` `.full_suite` by any other means.

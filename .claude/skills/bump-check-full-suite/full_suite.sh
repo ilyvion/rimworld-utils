@@ -25,6 +25,10 @@
 #
 # Results are kept in .savedatafolder/bump-check-full-suite.state, each with the code fingerprint
 # it ran on; a result recorded on other code doesn't count.
+#
+# Every launch replaces the logs in .savedatafolder/<version>/, so when an in-game run ends, its logs
+# are copied to .savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/ (with
+# `plan_` for `plan:`). The newest 5 copies of each run are kept.
 
 set -euo pipefail
 
@@ -38,6 +42,8 @@ if [[ ! -f About/About.xml ]]; then
 fi
 
 STATE=".savedatafolder/bump-check-full-suite.state"
+LOGS=".savedatafolder/bump-check-full-suite-logs"
+LOG_COPIES=5
 MARKER=".full_suite"
 FRAMEWORK="$(bump_check_test_framework)"
 UNIT_TESTS="$(bump_check_unit_test_projects)"
@@ -87,6 +93,28 @@ valid_run() {
         runs | sed 's/^/  /' >&2
         exit 4
     fi
+}
+
+# Copies the logs of the launch that just ended to a new folder in $LOGS and prints its path. Like
+# wait_for_test_runner.sh, it takes a log to be from an earlier launch if launch-build.log is newer.
+save_logs() {
+    local version="$1" run="$2"
+    local source=".savedatafolder/$version" parent="$LOGS/$version-${run//[:\/]/_}"
+    local build_log="$source/launch-build.log" target file
+    target="$parent/$(date +%Y%m%d-%H%M%S-%N)"
+    mkdir -p "$target"
+    for file in "$source"/*.log; do
+        if [[ -f "$file" && ! "$build_log" -nt "$file" ]]; then
+            cp -p -- "$file" "$target/"
+        fi
+    done
+    echo "Logs of this run: $target"
+    # The folder names sort by time.
+    local copies=("$parent"/*/)
+    while ((${#copies[@]} > LOG_COPIES)); do
+        rm -rf -- "${copies[0]}"
+        copies=("${copies[@]:1}")
+    done
 }
 
 # Records the exit code of the script that ran the tests as the run's result, then exits with it.
@@ -245,6 +273,9 @@ case "$command" in
         fi
         status=$?
         set -e
+        if [[ "$run" != unit && "$status" =~ ^[01235]$ ]]; then
+            save_logs "$version" "$run" || echo "Could not save the logs of this run." >&2
+        fi
         record_status "$version" "$run" "$status"
         ;;
     skip)
