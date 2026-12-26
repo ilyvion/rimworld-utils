@@ -17,7 +17,8 @@ Run only what covers the change, and run independent checks at the same time.
 
 | Changed | Check |
 | --- | --- |
-| `AssetPackBaker/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `DOTNET_ROLL_FORWARD=Major dotnet test <Name>.Tests` (the variable lets the `net8.0` test projects run on a newer runtime) |
+| `AssetPackBaker/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `dotnet test <Name>.Tests` |
+| `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all four |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
