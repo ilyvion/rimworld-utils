@@ -7,8 +7,11 @@
 #        scripts/bump_version.sh -h|--help
 #
 # A version with a suffix (1.2.0-beta.1) is a pre-release. The release workflow only publishes it on
-# GitHub, marked as a pre-release, with the changelog's Unreleased section as its notes. The changelog
-# is left as it is, so the next regular release has all changes since the last regular release.
+# GitHub, marked as a pre-release. The changelog in its tag lists the unreleased changes under its
+# version. A second commit moves them back to Unreleased, so the next regular release has all changes
+# since the last regular release.
+#
+# If the release can't be completed, such as when signing the tag fails, its changes are undone.
 #
 # Tests: scripts/bump-version-tests/
 set -euo pipefail
@@ -140,13 +143,16 @@ if [[ "$allow_dirty" != "true" ]]; then
 fi
 
 # --- Require commits since the last release ---
-# A regular release can follow a pre-release without new commits.
+# A regular release can follow a pre-release without new commits. The commit that a pre-release makes
+# after its tag doesn't count.
+move_back_message() { echo "chore: move the changes of $1 back to Unreleased"; }
 if [[ "$prerelease" == "true" ]]; then
     last_tag="$(bump_check_last_tag --with-prereleases)"
 else
     last_tag="$(bump_check_last_tag)"
 fi
-if [[ -n "$last_tag" && "$(git rev-list --count "$last_tag..HEAD")" == 0 ]]; then
+if [[ -n "$last_tag" && "$(git rev-list --count --fixed-strings --invert-grep \
+    --grep="$(move_back_message "$last_tag")" "$last_tag..HEAD")" == 0 ]]; then
     echo "Aborting: there are no commits since $last_tag."
     exit 1
 fi
@@ -206,6 +212,10 @@ fi
 # A pre-release isn't uploaded to Steam, so its notes don't have to fit there.
 if [[ "$skip_changelog_check" != "true" ]]; then
     changelog_ok="true"
+    if [[ -z "$(scripts/unreleased_changelog.sh)" ]]; then
+        echo "The Unreleased section of $changelog_file has no entries, so the release would have empty notes."
+        changelog_ok="false"
+    fi
     scripts/changelog_lint.py "$changelog_file" || changelog_ok="false"
     if [[ "$prerelease" != "true" ]]; then
         scripts/steam_changelog_check.sh || changelog_ok="false"
@@ -276,6 +286,17 @@ if [[ ${#stale_markers[@]} -gt 0 ]]; then
     fi
 fi
 
+# --- Undo the changes below if the release isn't completed ---
+# The files edited here had no uncommitted changes. Everything else stays as it is, staged or not.
+base_commit="$(git rev-parse HEAD)"
+undo_release() {
+    git reset -q --soft "$base_commit"
+    git restore --source="$base_commit" --staged --worktree -- "$about_file" "$props_file" "$changelog_file"
+    echo "Aborting: v${new_version} was not released, and this script's changes were undone. Fix the problem above and run it again." >&2
+    exit 1
+}
+trap undo_release EXIT
+
 # --- Update About.xml ---
 if grep -q "<modVersion" "$about_file"; then
     sed -i -E "s|(<modVersion[^>]*>)[^<]+(</modVersion>)|\1${new_version}\2|" "$about_file"
@@ -293,10 +314,7 @@ else
 fi
 
 # --- Insert new changelog header ---
-# A pre-release leaves the changelog as it is.
-if [[ "$prerelease" == "true" ]]; then
-    :
-elif grep -q "^## \[Unreleased\]" "$changelog_file"; then
+if grep -q "^## \[Unreleased\]" "$changelog_file"; then
     sed -i "/^## \[Unreleased\]/a\\
 \\
 ## [${new_version}] - ${today}" "$changelog_file"
@@ -309,11 +327,10 @@ fi
 # It compares with the last regular release, while old_version can be a pre-release.
 previous_release="$old_version"
 if [[ "$old_version" == *-* ]]; then
-    previous_release="${last_tag#v}"
+    previous_release="$(bump_check_last_tag)"
+    previous_release="${previous_release#v}"
 fi
-if [[ "$prerelease" == "true" ]]; then
-    :
-elif [[ "$first_release" == "true" ]]; then
+if [[ "$first_release" == "true" ]]; then
     # There is no prior release to diff against, so the new version links to
     # its tag directly instead of a compare range.
     unreleased_pattern="^\[Unreleased\]: $repo_url/compare/v[^.]+\.[^.]+\.[^.]+\.\.\.HEAD"
@@ -339,12 +356,22 @@ fi
 git add "$about_file" "$props_file" "$changelog_file"
 git commit -m "chore: prepare for v${new_version} release"
 
-# --- Signed tag ---
-# --- delete existing tag if user approved overwrite, then re-tag signed ---
-if [[ "$overwrite_tag" == "true" ]]; then
-    git tag -d "v${new_version}" >/dev/null
+release_commit="$(git rev-parse HEAD)"
+
+# --- Move a pre-release's changes back to Unreleased ---
+if [[ "$prerelease" == "true" ]]; then
+    git restore --source="$base_commit" --staged --worktree -- "$changelog_file"
+    git commit -m "$(move_back_message "v${new_version}")"
 fi
-git tag -s "v${new_version}" -m "Release v${new_version}"
+
+# --- Signed tag ---
+# Last, so that a failure leaves an existing tag as it was.
+tag_options=(-s)
+if [[ "$overwrite_tag" == "true" ]]; then
+    tag_options+=(-f)
+fi
+git tag "${tag_options[@]}" "v${new_version}" -m "Release v${new_version}" "$release_commit"
+trap - EXIT
 
 # --- Clear the release checks for the next release ---
 rm -f "${!BUMP_CHECK_MARKERS[@]}" "$BUMP_CHECK_PARTIAL_RIMBRIDGE" .savedatafolder/bump-check-full-suite.state

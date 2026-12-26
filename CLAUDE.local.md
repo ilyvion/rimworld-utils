@@ -25,6 +25,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
+| The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
 
 ## Effect on the mods

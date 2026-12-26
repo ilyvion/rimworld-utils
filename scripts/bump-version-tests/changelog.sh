@@ -19,6 +19,20 @@ bump_to 1.1.0
 exited 0 && tagged 1.1.0
 check "a changelog without problems is released"
 
+setup empty
+printf '%s\n' '## [Unreleased]' '' \
+    '[Unreleased]: https://github.com/test/mod/compare/v1.0.0...HEAD' >CHANGELOG.md
+git commit -qam "test: changelog"
+bump_to 1.1.0
+not_released && logged "no entries"
+check "an Unreleased section without entries stops the release"
+bump_to 1.1.0-beta.1
+not_released && logged "no entries"
+check "it also stops a pre-release"
+bump_to 1.1.0 --skip-changelog-check
+exited 0 && tagged 1.1.0
+check "--skip-changelog-check releases without entries"
+
 setup date
 unreleased "- An entry." "" "## [1.0.0] - 2025-02-30" "" "- Older."
 bump_to 1.1.0

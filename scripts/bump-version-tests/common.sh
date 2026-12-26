@@ -23,7 +23,7 @@ setup() {
     ln -s "$src" scripts
     echo '<ModMetaData><modVersion>1.0.0</modVersion></ModMetaData>' >About/About.xml
     echo '<Project><VersionPrefix>1.0.0</VersionPrefix></Project>' >Directory.Build.props
-    printf '%s\n' '## [Unreleased]' '' \
+    printf '%s\n' '## [Unreleased]' '' '### Added' '' '- An entry.' '' \
         '[Unreleased]: https://github.com/test/mod/compare/v1.0.0...HEAD' >CHANGELOG.md
     git init -q
     git remote add origin git@github.com:test/mod.git
