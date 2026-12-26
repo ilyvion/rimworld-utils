@@ -571,8 +571,15 @@ RimWorld UI text is sentence case: `"Set target fuel level"`, `"Copy settings"`,
 *Why it's tricky:* Title Case ("Set Target Fuel Level") visibly clashes with vanilla and every other mod's UI. Match vanilla's casing exactly; don't Title-Case.
 
 ## With Laboratory, pair GUI state through `GUIScope`, not hand-written Begin/End calls
-<!-- hint cs: \b(Widgets|GUI)\.Begin(Group|ScrollView)\b|\bGUI\.color\s*=|\bText\.(Anchor|Font)\s*= -->
+<!-- hint cs: \b(Widgets|GUI)\.Begin(Group|ScrollView)\b|\bGUI\.(color|enabled|matrix)\s*=[^=]|\bText\.(Anchor|Font)\s*= -->
 
-In a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), e.g. `using var group = GUIScope.WidgetGroup(rect);` instead of `Widgets.BeginGroup(rect)` … `Widgets.EndGroup()`. Check `GUIScope` for a matching scope before writing any Begin/End or set/restore pair. Hand-written `Widgets.BeginGroup`/`EndGroup` and `Widgets.BeginScrollView`/`EndScrollView` calls report RS0030 (`BannedSymbols.Laboratory.txt`, wired up in `Common.targets`); set/restore pairs of `Text.Font`, `Text.Anchor`, `Text.WordWrap`, `GUI.color` and `Text.CurFontStyle`'s `fontSize`/`fontStyle` aren't checked, since the analyzer can't ban only a property's setter.
+In a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), e.g. `using var group = GUIScope.WidgetGroup(rect);` instead of `Widgets.BeginGroup(rect)` … `Widgets.EndGroup()`. Check `GUIScope` for a matching scope before writing any Begin/End or set/restore pair. `GUIScope.Enabled` and `GUIScope.Matrix` need Laboratory 0.37.0. Hand-written `Widgets.BeginGroup`/`EndGroup` and `Widgets.BeginScrollView`/`EndScrollView` calls report RS0030 (`BannedSymbols.Laboratory.txt`, wired up in `Common.targets`); set/restore pairs of `Text.Font`, `Text.Anchor`, `Text.WordWrap`, `GUI.color`, `GUI.enabled`, `GUI.matrix` and `Text.CurFontStyle`'s `fontSize`/`fontStyle` aren't checked, since the analyzer can't ban only a property's setter.
 
 *Why it's tricky:* a `Widgets.BeginGroup` left open in `DoWindowContents` raises no error; every window drawn after it that frame (e.g. the debug log) is offset and clipped into the open group instead.
+
+## With Laboratory, measure text that is drawn every frame with `TextCache`
+<!-- hint cs: \bText\.Calc(Size|Height)\( -->
+
+In a project with `<UseLaboratory>true</UseLaboratory>` and Laboratory 0.37.0 or later, use `ilyvion.Laboratory.UI.TextCache.Size(text)` and `TextCache.Height(text, width)` instead of `Text.CalcSize` and `Text.CalcHeight` for text that is measured each time it is drawn. They return the same values and remember the 500 most recently used results of each, separately for each font, custom font, font size, font style, word wrap setting and UI scale. Measure text that is different on every draw, such as a running timer, directly.
+
+*Why it's tricky:* a cache keyed only by text and width returns wrong sizes after the font, `Text.WordWrap` or the UI scale changes.
