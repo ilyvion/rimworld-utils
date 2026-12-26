@@ -20,6 +20,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `AssetPackBaker/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `dotnet test <Name>.Tests` |
 | `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all four |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
+| `scripts/build.sh` | `scripts/build-tests/test_assembly_cleanup.sh`, and build one mod from its root |
+| `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |

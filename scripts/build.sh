@@ -141,12 +141,14 @@ esac
 
 # The game uses the first DevTools.dll it finds in the active mods, so only the copy this build
 # installs is kept. Test assemblies break game startup when DevTools.dll is missing, so every mod's
-# are deleted with it.
-find "$(dirname "$TARGET")" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \
+# are deleted with it. A parent folder not named Mods isn't the game's, and only $TARGET is cleaned.
+mkdir -p "$TARGET"
+CLEANUP_ROOT="$(dirname "$TARGET")"
+[[ "$(basename "$CLEANUP_ROOT")" == Mods ]] || CLEANUP_ROOT="$TARGET"
+find "$CLEANUP_ROOT" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \
     -o -name '*.Tests.dll' -o -name '*.Tests.dll.hotswap' \) -delete
 
 # copy mod files
-mkdir -p "$TARGET"
 cp -R --preserve=timestamps "$RIMWORLD_VERSION" "$TARGET"
 maybe_copy Common "$TARGET"
 rsync -av --exclude='*.pdn' --exclude='*.xcf' --exclude='*.svg' --exclude='*.ttf' About/ "$TARGET/About"
