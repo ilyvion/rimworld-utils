@@ -45,7 +45,9 @@ Walk through each player-facing feature: Defs and comps (`rg -l` under `Defs/`, 
 
 ## 4. Report
 
-Show the report to the user, and write it to `OUTPUT_FILE` when given (`Report saved to OUTPUT_FILE.`). Open it with one line: implement an entry with `/add-bridge-tools <OUTPUT_FILE> <entry id>`. Number the entries `BT-1`, `BT-2`, … in priority order. Each entry:
+Show the report to the user. When `OUTPUT_FILE` is given, write it as a draft to the session's scratchpad directory with the Write tool, with the entries numbered `NEW-1`, `NEW-2`, … (`~/.claude/scripts/report/report.py format bridge-tools` prints the draft format), and run `~/.claude/scripts/report/report.py add OUTPUT_FILE <draft> --type bridge-tools`. It creates the report or adds to an existing one, and prints the final `BT-NNN` IDs. If it reports problems, it wrote nothing: fix the draft and run it again.
+
+Open a new report with one line: implement an entry with `/add-bridge-tools <OUTPUT_FILE> <entry id>`. Put the entries under `## Proposed tools` in priority order, each titled with what the tool makes possible, with these fields:
 
 - **Tool**: id (`<prefix>/<snake_case>`, one lowercase prefix for the mod), parameters with types and defaults, and the result's fields.
 - **Replaces**: the manual sequence it replaces, as the built-in calls (and game time) it would take, with a rough count.
@@ -53,6 +55,6 @@ Show the report to the user, and write it to `OUTPUT_FILE` when given (`Report s
 - **Implementation**: the mod and game code it calls (file:line), the `ctx.Game` time step or built-in tools it needs, and any side effects and their handling.
 - **Priority**: high (frequent or release checks, past bugs, large savings), medium, low.
 
-Then the test candidates from step 3, and features that need no tool because a built-in call or two already checks them.
+Then, as plain lists, `## Test candidates` with those from step 3, and `## No tool needed` with the features that a built-in call or two already checks.
 
 Be complete enough that an agent with no context can implement any one entry from it alone.

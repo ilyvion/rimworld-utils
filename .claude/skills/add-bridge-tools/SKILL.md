@@ -9,7 +9,7 @@ argument-hint: "[<REPORT-FILE> <ENTRY-ID...>] [WHAT-THE-TOOLS-SHOULD-DO...]"
 
 The tools to write: $ARGUMENTS
 
-If the first argument names an existing file, it's a report from the `bridge-tools-opportunities` skill, and the next arguments are entry ids in it (`BT-3`). Read the report's opening lines and those entries only (find them with `rg -n 'BT-3\b' <file>`), and build what they describe; the rest of the arguments are extra instructions. When an entry's tool works in game, mark the entry's heading with `✅`.
+If the first argument names an existing file, it's a report from the `bridge-tools-opportunities` skill, and the next arguments are entry ids in it (`BT-3`). Read the report's opening lines and those entries only (`~/.claude/scripts/report/report.py show <file> BT-3 …` prints both), and build what they describe; the rest of the arguments are extra instructions. When an entry's tool works in game, mark it with `~/.claude/scripts/report/report.py mark <file> <ID> --done`.
 
 Read `bridge-tools.md` first, all of it. It sits in the shared directory next to `CLAUDE.md`; find that directory as described at the top of `CLAUDE.md`.
 

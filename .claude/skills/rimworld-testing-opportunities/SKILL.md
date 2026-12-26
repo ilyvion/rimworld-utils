@@ -46,13 +46,21 @@ For each candidate you find, verify:
 
 ## Output
 
-Present the report to the user. If `OUTPUT_FILE` was set, also write the report to that file (use the Write tool; relative paths resolve against the repo root) and confirm, e.g. `Report saved to OUTPUT_FILE.` Be detailed enough that another agent, with no prior context on this investigation, can pick any single entry and start writing a test immediately without re-reading the whole codebase. For each opportunity, include:
+Be detailed enough that another agent, with no prior context on this investigation, can pick any single entry and start writing a test immediately without re-reading the whole codebase. Write each opportunity as an entry with the class or method and behavior to test as its title, and these fields:
 
-- **Location**: file path and method/class name (with line numbers if practical).
-- **What it does**: a short, concrete description of the current behavior.
-- **Why it's testable / what seam (if any) it needs**: e.g. "already pure, no extraction needed"; "needs `internal static` extraction to plain types, because it currently calls `pawn.training.learned` directly"; or "needs a mockable interface/delegate around `IHaulDestination`, or can be tested by constructing a bare `Pawn`/`ThingDef` instance without a running `Map`"; "needs an in-game DevTools test that spawns a pawn on the current map and ticks it, because no pure part can be extracted."
-- **Where the test goes**: `<ModName>.UnitTests` if neither the code nor the test uses a RimWorld or Unity type at run time (`Mathf` counts as one), otherwise `<ModName>.Tests`. If the mod has no `<ModName>.UnitTests` project, still say which entries could run without the game, and if there are several, tell the user that `/add-unit-tests` sets one up.
-- **What to test**: specific cases/boundaries worth asserting (edge cases, off-by-one boundaries, zero/negative/empty inputs, past-bug regression cases if applicable).
-- **Priority/risk signal**: note if this logic has a history of bugs (cite the CHANGELOG entry or commit if so), is complex/error-prone, or is simple boilerplate not worth prioritizing.
+- **File**: file path and method/class name (with line numbers if practical).
+- **Priority**: `high`, `medium` or `low`, then why: note if this logic has a history of bugs (cite the CHANGELOG entry or commit if so), is complex/error-prone, or is simple boilerplate not worth prioritizing.
+- **Description**: a short, concrete description of the current behavior.
+- **Seam**: why it's testable, and what seam (if any) it needs, e.g. "already pure, no extraction needed"; "needs `internal static` extraction to plain types, because it currently calls `pawn.training.learned` directly"; or "needs a mockable interface/delegate around `IHaulDestination`, or can be tested by constructing a bare `Pawn`/`ThingDef` instance without a running `Map`"; "needs an in-game DevTools test that spawns a pawn on the current map and ticks it, because no pure part can be extracted."
+- **Project**: where the test goes: `<ModName>.UnitTests` if neither the code nor the test uses a RimWorld or Unity type at run time (`Mathf` counts as one), otherwise `<ModName>.Tests`. If the mod has no `<ModName>.UnitTests` project, still say which entries could run without the game, and if there are several, tell the user that `/add-unit-tests` sets one up.
+- **Cases**: specific cases/boundaries worth asserting (edge cases, off-by-one boundaries, zero/negative/empty inputs, past-bug regression cases if applicable).
 
-Group entries by source project, then by subsystem/feature within each project, so the document is easy to navigate. Do not include entries that duplicate existing test suites — this report is about *new* ground.
+Put the entries under one `## <source project>: <subsystem or feature>` heading per group, ordered by project, so the document is easy to navigate. Do not include entries that duplicate existing test suites — this report is about *new* ground.
+
+If `OUTPUT_FILE` is not set, present the report to the user. Otherwise:
+
+1. Run `~/.claude/scripts/report/report.py format tests`, which prints how to write a draft.
+2. If `OUTPUT_FILE` exists, run `~/.claude/scripts/report/report.py list OUTPUT_FILE --state all`, and leave out what it already has.
+3. Write the draft to the session's scratchpad directory with the Write tool, with the entries numbered `NEW-1`, `NEW-2`, …
+4. Run `~/.claude/scripts/report/report.py add OUTPUT_FILE <draft> --type tests`. It creates the report, or adds the entries to the matching sections of an existing one, and prints the final IDs. If it reports problems, it wrote nothing: fix the draft and run it again. Never write or edit `OUTPUT_FILE` yourself.
+5. Confirm to the user, e.g. `Report saved to OUTPUT_FILE.`, with one line per entry.

@@ -101,16 +101,15 @@ Tell the user the report, which of the files is written, and, after `partial`, t
 
 ## 4. RR.md
 
-One entry per problem, in the format of `OPPORTUNITIES.md`, so that the `address-task` skill can work from it:
+One entry per problem, so that the `address-task` skill can work from it. `RR.md` is written with `~/.claude/scripts/report/report.py` (`REPORT` below), never with Write or Edit. Write the problems to a draft in the scratchpad:
 
 ```markdown
-# Release Check Report — <YYYY-MM-DD>
-
-Problems found by the in-game release check (`bump-check-rimbridge`) of the unreleased <version>.
+Problems found by the in-game release check (`bump-check-rimbridge`) of the unreleased <version> on <YYYY-MM-DD>.
 
 ## Findings
 
-### RR-001 [<category>] <the problem, as a player or modder meets it>
+### NEW-1 [<category>] <the problem, as a player or modder meets it>
+
 - **File:** [`<path>:<line>`](<path>#L<line>), `<member>`
 - **Impact:** low, medium or high
 - **Effort:** S, M or L
@@ -120,6 +119,8 @@ Problems found by the in-game release check (`bump-check-rimbridge`) of the unre
 - **Suggestion:** <how to fix it, what to test, and what to look at in game afterwards>
 ```
 
+Then run `REPORT add RR.md <draft> --type release-check`. It gives the entries their `RR-NNN` IDs and prints them. If it reports problems, it wrote nothing: fix the draft and run it again. `[<category>]` is lowercase with hyphens, such as `ui-layout`, `wording` or `log`.
+
 - **Changelog:** a problem in something that is itself new since the last release needs no entry of its own: say so, and quote the unreleased entry it belongs to. A problem that the last release also has needs one when its fix isn't already described there.
-- In a recheck, add new problems after the existing entries, with the next numbers. If a `✅` entry's problem is still there, remove its mark and add what you saw to its description. Leave the other entries as they are.
-- In a full check, replace an `RR.md` whose entries are all marked `✅` or `❌`. If some aren't, keep the file, check those too, and add to it.
+- In a recheck, add new problems the same way, with a draft that leaves out the line above `## Findings`. If a `✅` entry's problem is still there, remove its mark with `REPORT mark RR.md <ID> --open`, and add what you saw with `REPORT edit RR.md <ID> --field Description --append` (the text goes on stdin, in a `<<'EOF'` heredoc). Leave the other entries as they are.
+- In a full check, start a new report when all entries of an existing `RR.md` are marked `✅` or `❌` (`REPORT list RR.md` lists the open ones): delete the old file, then add. If some are open, keep the file, check those too, and add to it.
