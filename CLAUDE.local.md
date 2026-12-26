@@ -23,6 +23,7 @@ Run only what covers the change, and run independent checks at the same time.
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | Any shell script | `shellcheck -x <file>` |
 | `.github/workflows/` | `actionlint <file>` |
+| The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
 | `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
 
 ## Effect on the mods

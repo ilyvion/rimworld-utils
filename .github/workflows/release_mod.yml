@@ -313,6 +313,9 @@ jobs:
                     exit 1
                   fi
 
+            # The release already exists when the job is run again after a later step failed. It can also
+            # be a draft, if gh was interrupted before publishing it.
+            # Tests: scripts/release-workflow-tests/create_release.sh
             - name: Create Release
               if: ${{ inputs.create_release }}
               shell: bash
@@ -326,12 +329,22 @@ jobs:
               run: |
                   asset_dir=$(mktemp -d)
                   cp "$ASSET_PATH" "$asset_dir/$ASSET_NAME"
-                  gh release create "$TAG_NAME" "$asset_dir/$ASSET_NAME" \
-                    --repo "${{ github.repository }}" \
-                    --verify-tag \
-                    --title "Release $TAG_NAME" \
-                    --prerelease="$PRERELEASE" \
-                    --notes "$RELEASE_NOTES"
+                  if gh release view "$TAG_NAME" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+                    echo "::notice title=Release Exists::Release $TAG_NAME already exists; replacing its zip and keeping its notes."
+                    gh release upload "$TAG_NAME" "$asset_dir/$ASSET_NAME" \
+                      --repo "${{ github.repository }}" \
+                      --clobber
+                    gh release edit "$TAG_NAME" \
+                      --repo "${{ github.repository }}" \
+                      --draft=false
+                  else
+                    gh release create "$TAG_NAME" "$asset_dir/$ASSET_NAME" \
+                      --repo "${{ github.repository }}" \
+                      --verify-tag \
+                      --title "Release $TAG_NAME" \
+                      --prerelease="$PRERELEASE" \
+                      --notes "$RELEASE_NOTES"
+                  fi
 
             - name: Get Mod Item ID
               if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' }}
