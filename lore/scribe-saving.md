@@ -12,7 +12,9 @@ Also: `WorldObjectMaker.MakeWorldObject` already assigns a globally-unique `obj.
 
 Any `static` Dictionary/List/HashSet you use as a transient cache (pawn→leader maps, pending-event queues, rolling counters, letter digests, portrait caches) is NOT cleared when the player exits to the main menu and loads a different save — statics live for the whole process. Result: a prior game's state leaks into the new one. The classic symptom is recycled `thingIDNumber`s resolving to a stale cached entry, or per-world-tile keys injecting content onto the wrong map.
 
-Recipe: give each such cache a `public static void Reset()`/`Clear()` and call them all from a `GameComponent.FinalizeInit()` (which runs on every load AND new game). Wrap each in its own try/catch so one failure doesn't skip the rest.
+Recipe with ilyvion's Laboratory (0.37.0 or later): put `[ClearOnGameEnd]` on the static field, or keep the value in a `static readonly GameScoped<T>`, which creates it again for each game. Both are cleared when the player goes to the main menu or loads a save. `[ClearOnGameEnd]` empties collections, arrays and anything else with a public `void Clear()`, and sets other fields to their default value, not to their initializer's.
+
+Recipe without it: give each such cache a `public static void Reset()`/`Clear()` and call them all from a `GameComponent.FinalizeInit()` (which runs on every load AND new game). Wrap each in its own try/catch so one failure doesn't skip the rest.
 
 Separately: a `Sustainer` (looping sound, e.g. an ambient hum on a special pawn) must be explicitly `.End()`-ed when its owner dies/despawns — it does NOT auto-stop just because the pawn is gone, and the audio keeps playing/leaking. Pair sustainer ownership with the same cleanup path that removes the pawn's cached state. Check `sustainer.Ended` before calling `.End()`.
 
