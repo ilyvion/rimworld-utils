@@ -7,6 +7,7 @@
 # always counts.
 
 # Marker file → the skill that writes it.
+# shellcheck disable=SC2034 # used by the scripts that source this file
 declare -A BUMP_CHECK_MARKERS=(
     [.full_suite]=bump-check-full-suite
     [.rimbridge_run]=bump-check-rimbridge

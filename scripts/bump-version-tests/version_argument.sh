@@ -10,6 +10,12 @@ nothing_released_since() {
     exited 1 && clean && [ "$(git rev-parse HEAD)" = "$1" ] && ! tagged 1.1.0
 }
 
+# Runs a release whose tag can't be signed. It signs with OpenPGP because git 2.43 creates an unsigned
+# tag when signing with an SSH key fails.
+bump_to_without_signing() {
+    GIT_CONFIG_VALUE_3=openpgp GIT_CONFIG_KEY_4=gpg.program GIT_CONFIG_VALUE_4=false bump_to "$@"
+}
+
 setup help
 for option in -h --help; do
     run scripts/bump_version.sh "$option"
@@ -19,7 +25,7 @@ for option in -h --help; do
 done
 
 setup failed-tag
-GIT_CONFIG_VALUE_4=$base/no-such-key.pub bump_to 1.1.0
+bump_to_without_signing 1.1.0
 ! exited 0 && ! tagged 1.1.0 && rg -q -F '## [1.1.0]' CHANGELOG.md
 check "a tag that can't be signed leaves the release commit without a tag"
 released=$(git rev-parse HEAD)
@@ -43,7 +49,7 @@ exited 0 && tagged 1.0.0 && [ "$(rg -c '^## \[1\.0\.0\]' CHANGELOG.md)" = 1 ]
 check "a mod's first release can have the version the mod already has"
 
 setup same-prerelease
-GIT_CONFIG_VALUE_4=$base/no-such-key.pub bump_to 1.1.0-beta.1
+bump_to_without_signing 1.1.0-beta.1
 bump_to 1.1.0-beta.1
 exited 1 && logged "already 1.1.0-beta.1" && ! tagged 1.1.0-beta.1 && clean
 check "the pre-release version the mod already has isn't released again"

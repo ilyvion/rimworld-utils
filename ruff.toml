@@ -1,0 +1,3 @@
+[lint]
+# Likely mistakes (Pyflakes, and pycodestyle's error rules that aren't about layout), not style.
+select = ["E4", "E7", "E9", "F"]

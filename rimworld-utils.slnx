@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="AssetPackBaker.Tests/AssetPackBaker.Tests.csproj" />
+  <Project Path="AssetPackBaker/AssetPackBaker.csproj" />
+  <Project Path="LaboratoryVersionAnalyzer.Tests/LaboratoryVersionAnalyzer.Tests.csproj" />
+  <Project Path="LaboratoryVersionAnalyzer/LaboratoryVersionAnalyzer.csproj" />
+  <Project Path="LanguageDataGenerator.Tests/LanguageDataGenerator.Tests.csproj" />
+  <Project Path="LanguageDataGenerator/LanguageDataGenerator.csproj" />
+  <Project Path="TaggedUnions.Tests/TaggedUnions.Tests.csproj" />
+  <Project Path="TaggedUnions/TaggedUnions.csproj" />
+  <Project Path="WaitForDebugger/WaitForDebugger.csproj" />
+</Solution>

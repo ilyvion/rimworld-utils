@@ -200,8 +200,9 @@ if ((failed > 0)); then
     fi
 fi
 echo "Passed: $passed, Failed: $failed"
-grep -E "$END_PATTERN" "$LOG" | tail -n 1
-if grep -E "$END_PATTERN" "$LOG" | tail -n 1 | grep -q 'Result: Passed'; then
+result="$(grep -E "$END_PATTERN" "$LOG" | tail -n 1)"
+echo "$result"
+if [[ "$result" == *'Result: Passed'* ]]; then
     exit 0
 fi
 exit 1

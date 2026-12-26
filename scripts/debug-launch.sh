@@ -42,6 +42,7 @@ if [[ -f "$CONFIG_FILE" ]]; then
     VARS=$(
         (
             set +u
+            # shellcheck source=/dev/null
             source "$CONFIG_FILE" || exit 1
             for var in "${ALLOWED_VARS[@]}"; do
                 if [[ -v "$var" ]]; then

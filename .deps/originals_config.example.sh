@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # used by the scripts that source this file
 ORIGINALS=(
     "1234567890"
 )

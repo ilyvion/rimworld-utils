@@ -1,0 +1,51 @@
+# Checks rimworld-utils itself: its .NET projects, scripts and workflows. The other workflows are called by the
+# mods.
+name: CI
+
+on:
+    push:
+        branches:
+            - "main"
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    test_tools:
+        name: Test Tools
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v7
+
+            # The release tests convert change notes to Steam markup with it.
+            - name: Checkout steamdown Repository
+              uses: actions/checkout@v7
+              with:
+                  repository: "ilyvion/steamdown"
+                  ref: "main"
+                  path: "steamdown"
+
+            - name: Move to parent, out of the checked files
+              shell: bash
+              run: mv steamdown ..
+
+            - name: Setup .NET
+              uses: actions/setup-dotnet@v6
+              with:
+                  global-json-file: "global.json"
+
+            - name: Install ripgrep and PyYAML
+              shell: bash
+              run: sudo apt-get update && sudo apt-get install --yes ripgrep python3-yaml
+
+            - name: Install uv
+              shell: bash
+              run: command -v uvx || pipx install uv
+
+            - name: Run Checks
+              shell: bash
+              run: STEAMDOWN_DIR="$(realpath ../steamdown)" scripts/test_tools.sh

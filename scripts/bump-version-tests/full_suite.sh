@@ -92,7 +92,7 @@ check "a mod without unit tests has no run for them"
 setup_mod logs game
 mkdir TestPlans
 echo '<TestPlan><name>Other</name></TestPlan>' >TestPlans/Other.xml
-rm scripts && cp -rs "$src" scripts && rm scripts/run_tests.sh scripts/wait_for_test_runner.sh
+rm scripts && cp -Rs "$src" scripts && rm scripts/run_tests.sh scripts/wait_for_test_runner.sh
 # Leaves the logs of a launch behind, as the game and its launcher do, with the marker $RUN_NAME.
 cat >scripts/run_tests.sh <<'STUB'
 #!/usr/bin/env bash

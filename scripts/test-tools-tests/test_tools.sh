@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Checks which checks test_tools.sh runs and how it reports them, in a throwaway copy of the
+# repository's layout with fake dotnet and uvx commands that record their arguments.
+set -uo pipefail
+
+src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+base=$(mktemp -d -t test-tools-tests.XXXXXX)
+repo=$base/repo
+mkdir -p "$repo/scripts/a-tests" "$repo/.claude/skills/b" "$base/bin" "$base/mod"
+cp "$src/test_tools.sh" "$repo/scripts/"
+ln -s "$repo/scripts" "$base/mod/scripts"
+git -C "$repo" init -q
+
+add_script() {
+    printf '%s\n' '#!/usr/bin/env bash' "$2" >"$1"
+    chmod +x "$1"
+}
+for command in dotnet uvx; do
+    # shellcheck disable=SC2016 # expanded by the fake command
+    add_script "$base/bin/$command" 'echo "$(basename "$0") $*" >>"$CALLS"; [[ " $* " != *" ${FAIL:-none} "* ]]'
+done
+export PATH="$base/bin:$PATH" CALLS="$base/calls"
+
+add_script "$repo/scripts/a-tests/passes.sh" 'echo hidden output'
+add_script "$repo/scripts/a-tests/common.sh" 'echo sourced only; exit 1'
+printf '%s\n' '#!/usr/bin/env python3' >"$repo/.claude/skills/b/test_b.py"
+chmod +x "$repo/.claude/skills/b/test_b.py"
+
+run() {
+    : >"$CALLS"
+    output=$("$@" 2>&1)
+    code=$?
+}
+exited() { [ "$code" = "$1" ]; }
+printed() { [[ "$output" == *"$1"* ]]; }
+called() { [[ "$(<"$CALLS")" == *"$1"* ]]; }
+
+failed=0
+# Reports whether the command before it succeeded.
+check() {
+    if [ $? = 0 ]; then
+        echo "ok    $1"
+    else
+        echo "FAIL  $1"
+        failed=1
+    fi
+}
+
+run "$repo/scripts/test_tools.sh"
+exited 0 && printed "ok    scripts/a-tests/passes.sh" && printed "ok    .claude/skills/b/test_b.py" \
+    && called "dotnet test" && called " shellcheck " && called "ruff" && called "actionlint"
+check "every group runs without arguments"
+! printed "common.sh" && ! printed "hidden output"
+check "common.sh isn't run as a test, and a passing check's output isn't printed"
+
+called "scripts/test_tools.sh"
+check "shellcheck gets files that git doesn't track yet"
+
+run "$repo/scripts/test_tools.sh" scripts
+exited 0 && printed "passes.sh" && [ ! -s "$CALLS" ]
+check "only the named group runs"
+
+run "$base/mod/scripts/test_tools.sh" scripts
+exited 0 && printed "ok    .claude/skills/b/test_b.py"
+check "a mod's scripts symlink checks rimworld-utils"
+
+for tool in test shellcheck check actionlint; do
+    FAIL=$tool run "$repo/scripts/test_tools.sh"
+    exited 1 && printed "FAIL  "
+    check "a failure of the tool called with '$tool' fails the run"
+done
+
+add_script "$repo/scripts/a-tests/fails.sh" 'echo the reason; exit 3'
+run "$repo/scripts/test_tools.sh" scripts
+exited 1 && printed "FAIL  scripts/a-tests/fails.sh" && printed "the reason" && printed "ok    scripts/a-tests/passes.sh"
+check "a failed test's output is printed and the other tests still run"
+rm "$repo/scripts/a-tests/fails.sh"
+
+echo 'exit 0' >"$repo/scripts/a-tests/not_executable.sh"
+run "$repo/scripts/test_tools.sh" scripts
+exited 1 && printed "FAIL  scripts/a-tests/not_executable.sh"
+check "a test that isn't executable fails instead of being skipped"
+
+run "$repo/scripts/test_tools.sh" unknown
+exited 2
+check "an unknown group is rejected"
+
+if [ "$failed" = 0 ]; then
+    rm -rf "$base"
+else
+    echo "Files: $base"
+fi
+exit "$failed"

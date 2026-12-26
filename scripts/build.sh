@@ -34,7 +34,7 @@ maybe_copy() {
         return 0  # not an error, just skip
     fi
 
-    cp -r --preserve=timestamps "$src" "$dst"
+    cp -R --preserve=timestamps "$src" "$dst"
 }
 
 get_script_path() {
@@ -147,7 +147,7 @@ find "$(dirname "$TARGET")" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotsw
 
 # copy mod files
 mkdir -p "$TARGET"
-cp -r --preserve=timestamps "$RIMWORLD_VERSION" "$TARGET"
+cp -R --preserve=timestamps "$RIMWORLD_VERSION" "$TARGET"
 maybe_copy Common "$TARGET"
 rsync -av --exclude='*.pdn' --exclude='*.xcf' --exclude='*.svg' --exclude='*.ttf' About/ "$TARGET/About"
 maybe_copy CHANGELOG.md "$TARGET"

@@ -428,7 +428,7 @@ jobs:
                     echo "Logging in with SteamCMD's stored session."
                     if steamcmd "$STEAM_USERNAME"; then
                       uploaded=true
-                    elif sed 's/\x1b\[[0-9;]*m//g' "$output" | grep -q "^Logging in user .* to Steam Public\.\.\.OK"; then
+                    elif grep -q "^Logging in user .* to Steam Public\.\.\.OK" < <(sed 's/\x1b\[[0-9;]*m//g' "$output"); then
                       echo "::error::SteamCMD logged in with the stored session, but the upload failed."
                       credential_login=false
                     else

@@ -13,7 +13,7 @@ The general rules still apply, such as writing tests for changes and formatting 
 
 ## Checking a change here
 
-Run only what covers the change, and run independent checks at the same time.
+Run only what covers the change, and run independent checks at the same time. `scripts/test_tools.sh` runs every check below except the last row's, or only the groups named: `dotnet`, `scripts`, `lint`. `.github/workflows/ci.yml` runs it on every push to `main` and every pull request. A new test project goes in `rimworld-utils.slnx`; the script finds new test scripts in `scripts/*-tests/` and `.claude/skills/*/test_*.py` by itself.
 
 | Changed | Check |
 | --- | --- |
@@ -22,8 +22,8 @@ Run only what covers the change, and run independent checks at the same time.
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
-| Any shell script | `shellcheck -x <file>` |
-| `.github/workflows/` | `actionlint <file>` |
+| `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
+| Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
 | `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
 

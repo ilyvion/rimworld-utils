@@ -63,7 +63,7 @@ def generate(project_dir, version):
             if "LanguageData.g.cs" in files:
                 with open(os.path.join(root, "LanguageData.g.cs"), encoding="utf-8") as f:
                     return f.read()
-    errors = "\n".join(l for l in result.stdout.splitlines() if " error " in l)
+    errors = "\n".join(line for line in result.stdout.splitlines() if " error " in line)
     sys.exit(f"{project_dir}: no LanguageData.g.cs was generated. Is UseLanguageData on, and are "
              f"there Keyed files?\n{errors}")
 
