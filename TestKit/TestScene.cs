@@ -11,6 +11,7 @@ namespace ilyvion.TestKit;
 /// <see cref="CleanUp"/>, ends and removes new quests, destroys tracked things and then every
 /// other new thing on <see cref="Map"/>, removes new letters, clears the selection, undoes every
 /// <see cref="Set{T}"/>/<see cref="OnDispose"/> newest first, and closes new windows.
+/// A step that throws is logged, which fails the test, and the rest still run.
 /// </summary>
 /// <remarks>
 /// The scene pauses the game; advance time with the <c>TickUntil</c> and <see cref="TickFor"/>
@@ -487,27 +488,35 @@ internal class TestScene : IDisposable
         disposed = true;
         _ = open.Remove(this);
 
+        RunCleanupStep(CleanUp);
+        RunCleanupStep(EndNewQuests);
+        RunCleanupStep(DestroyTrackedThings);
+        RunCleanupStep(DestroyNewThings);
+        RunCleanupStep(RemoveNewLetters);
+        RunCleanupStep(Find.Selector.ClearSelection);
+        if (randomEventsDisabled)
+        {
+            // Removing pawns can queue an incident too.
+            RunCleanupStep(Find.Storyteller.incidentQueue.Clear);
+        }
+        if (ownRand && !sceneRandSetAside)
+        {
+            Rand.StateCompressed = randStateOutsideScene;
+        }
+        restorer.Dispose();
+        RunCleanupStep(CloseNewWindows);
+    }
+
+    // The logged error fails the test.
+    private static void RunCleanupStep(Action step)
+    {
         try
         {
-            CleanUp();
+            step();
         }
-        finally
+        catch (Exception exception)
         {
-            EndNewQuests();
-            DestroyNewThings();
-            RemoveNewLetters();
-            Find.Selector.ClearSelection();
-            if (randomEventsDisabled)
-            {
-                // Removing pawns can queue an incident too.
-                Find.Storyteller.incidentQueue.Clear();
-            }
-            if (ownRand && !sceneRandSetAside)
-            {
-                Rand.StateCompressed = randStateOutsideScene;
-            }
-            restorer.Dispose();
-            CloseNewWindows();
+            Log.Error($"Cleaning up after a test failed: {exception}");
         }
     }
 
@@ -550,9 +559,7 @@ internal class TestScene : IDisposable
         }
     }
 
-    // Destroying a pawn or a building drops whatever it holds onto the map, so new things are swept
-    // in a few passes.
-    private void DestroyNewThings()
+    private void DestroyTrackedThings()
     {
         foreach (var thing in tracked)
         {
@@ -566,7 +573,12 @@ internal class TestScene : IDisposable
             }
         }
         tracked.Clear();
+    }
 
+    // Destroying a pawn or a building drops whatever it holds onto the map, so new things are swept
+    // in a few passes.
+    private void DestroyNewThings()
+    {
         for (var pass = 0; pass < SweepPasses; pass++)
         {
             var leftovers = NewThingsOnMap();
