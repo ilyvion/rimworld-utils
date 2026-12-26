@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Prints the size in bytes of CHANGELOG.md's Unreleased section once converted to Steam markup, and
 # warns if it is over Steam's 8000-byte change note limit. Also warns about each line of the section
-# containing '.-', which means two entries are joined on one line. It finds the project from its own
-# path, so it must be called through the project's scripts symlink (scripts/steam_changelog_check.sh).
+# containing '.-', which means two entries are joined on one line, and about double quotes, which fail
+# the Steam upload. It finds the project from its own path, so it must be called through the project's
+# scripts symlink (scripts/steam_changelog_check.sh).
 #
 # Exit codes:
-#   0  the size is within the limit and no entries are joined
-#   1  the size is over the limit, entries are joined, or the conversion failed
+#   0  no problems
+#   1  the size is over the limit, entries are joined, there is a double quote, or the conversion failed
 
 set -euo pipefail
 
@@ -20,6 +21,8 @@ size=0
 if [[ -n "$unreleased" ]]; then
     markup=$(printf '%s\n' "$unreleased" | "$SCRIPT_DIR/steam_markup.sh")
     size=$(printf '%s\n' "$markup" | wc -c)
+    # steam_markup.sh has printed the warning.
+    [[ "$markup" != *\"* ]] || status=1
 fi
 
 echo "Unreleased changelog as Steam markup: $size bytes (limit $limit)"

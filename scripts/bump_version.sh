@@ -3,7 +3,7 @@
 # release workflow when pushed. Run it from the mod's root.
 #
 # Usage: scripts/bump_version.sh <new-version> [--yes] [--allow-staged] [--allow-dirty]
-#                                [--skip-refs-check] [--skip-release-checks]
+#                                [--skip-changelog-check] [--skip-refs-check] [--skip-release-checks]
 #
 # A version with a suffix (1.2.0-beta.1) is a pre-release. The release workflow only publishes it on
 # GitHub, marked as a pre-release, with the changelog's Unreleased section as its notes. The changelog
@@ -12,10 +12,11 @@
 # Tests: scripts/bump-version-tests/
 set -euo pipefail
 
-# --- Check for --yes / --allow-staged / --allow-dirty / --skip-refs-check / --skip-release-checks flags ---
+# --- Check for flags ---
 auto_yes="false"
 allow_staged="false"
 allow_dirty="false"
+skip_changelog_check="false"
 skip_refs_check="false"
 skip_release_checks="false"
 args=()
@@ -26,6 +27,8 @@ for arg in "$@"; do
         allow_staged="true"
     elif [[ "$arg" == "--allow-dirty" ]]; then
         allow_dirty="true"
+    elif [[ "$arg" == "--skip-changelog-check" ]]; then
+        skip_changelog_check="true"
     elif [[ "$arg" == "--skip-refs-check" ]]; then
         skip_refs_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
@@ -60,7 +63,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-refs-check] [--skip-release-checks]"
+    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-release-checks]"
     if [[ "$first_release" == "true" ]]; then
         echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
@@ -181,6 +184,20 @@ fi
 if [[ "$repo_url" != "$origin_normalized" ]]; then
     echo "Repo URL mismatch: changelog=$repo_url, origin=$origin_normalized"
     exit 1
+fi
+
+# --- Check the changelog while its Unreleased section still holds this release's entries ---
+# A pre-release isn't uploaded to Steam, so its notes don't have to fit there.
+if [[ "$skip_changelog_check" != "true" ]]; then
+    changelog_ok="true"
+    scripts/changelog_lint.py "$changelog_file" || changelog_ok="false"
+    if [[ "$prerelease" != "true" ]]; then
+        scripts/steam_changelog_check.sh || changelog_ok="false"
+    fi
+    if [[ "$changelog_ok" != "true" ]]; then
+        echo "Aborting: the changelog has the problems above (pass --skip-changelog-check to release anyway)."
+        exit 1
+    fi
 fi
 
 # --- Check that the mod still builds against the current versions of the mods it references ---

@@ -199,6 +199,6 @@ Add entries with `scripts/changelog_add.sh <Dependencies|Added|Changed|Fixed> "<
 - Section order per release: Dependencies, Added, Changed, Fixed.
 - New entries go at the bottom of their section.
 
-After adding or changing entries, run `scripts/steam_changelog_check.sh`. It prints the Unreleased section's size once converted to Steam markup, and warns and exits with 1 if that is over Steam's 8000-byte change note limit (tell the user when it is) or if a line contains `.-`, which means two entries are joined on one line (split them).
+After adding or changing entries, run `scripts/steam_changelog_check.sh`. It prints the Unreleased section's size once converted to Steam markup, and warns and exits with 1 if that is over Steam's 8000-byte change note limit (tell the user when it is), if a line contains `.-`, which means two entries are joined on one line (split them), or if there is a double quote, which fails the Steam upload.
 
 After editing `CHANGELOG.md` or a translated changelog (`Languages/<language>/ChangeLogs/*.md`) directly, run `scripts/changelog_lint.py`. It reports version headers, dates and empty sections that Laboratory's update popup can't show.
