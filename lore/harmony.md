@@ -245,6 +245,24 @@ The JIT copies small non-virtual methods into their callers. Harmony replaces th
 
 *Why it's tricky:* the patch binds without an error, and works for every caller compiled later, so the outcome depends on what ran first. Laboratory's injected field accessors failed this way on Mono 6.12 in one test, and only when no other test had applied the patches before it.
 
+## Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods
+<!-- hint cs: \bUnpatchAll\( -->
+
+The Harmony versions for RimWorld 1.6 and earlier find the patches to remove by their owner, but then remove them by patch method, whoever owns them. If one assembly's patches are applied under two ids, `UnpatchAll` with either id removes both. On 1.7 it removes only those of the given id.
+
+To remove only one id's patches on every version, use the overload of `Unpatch` that takes an id:
+
+```csharp
+foreach (var original in harmony.GetPatchedMethods().ToList())
+{
+    harmony.Unpatch(original, HarmonyPatchType.All, harmony.Id);
+}
+```
+
+`Unpatch(original, patchMethod)` ignores the owner on every version, 1.7 included.
+
+*Why it's tricky:* the documentation says that the id restricts unpatching to that Harmony instance, and that holds as long as no two ids share a patch method. When they do, the other id's patches disappear without an error.
+
 ## When patching an optional mod's methods, keep `typeof(OptionalMod.Type)` out of your main assembly's attributes
 
 Use `[HarmonyPatch(typeof(X))]` only for types that are guaranteed to be loaded. For optional mods, the `typeof()` call bakes a CLR type token into the IL metadata that the runtime tries to resolve at class-load time — even when the optional mod is absent. This throws `System.TypeLoadException: Could not resolve type with token 010000xx` crashing the entire mod.
