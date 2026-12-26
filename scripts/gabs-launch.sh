@@ -40,6 +40,9 @@
 # Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout) on top. RimWorld 1.7
 # and later have no -logfile option, so their output is written to Player.log instead.
 #
+# DevTools test runs show no window: 1.7 and later use -NoWindow, 1.6 and earlier run on a hidden
+# display made by gamescope (with a visible window if gamescope isn't installed).
+#
 # run_tests.sh also runs this script directly, without GABS, for test runs; the GABP variables are
 # then not set and not forwarded. With TEST_RAND_SEED set in its environment, a DevTools test run
 # uses that run seed (the config's randSeed) instead of a random one.
@@ -171,6 +174,7 @@ OBJ_DIR="${OBJ_DIR:-obj/agent}" "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSI
 RUNNING_TESTS=false
 CONFIG_NAME=UnitTestConfig
 HAS_PID=false
+HIDDEN_STATUS=""
 EXTRA_ENV=()
 for arg in "${FORWARDED_ARGS[@]}"; do
     case "$arg" in
@@ -186,12 +190,15 @@ if [[ "$RUNNING_TESTS" == true ]]; then
         PACKAGE_ID="$(sed -n 's:.*<packageId>\(.*\)</packageId>.*:\1:p' "$PROJECT_DIR/About/About.xml" | head -1)"
         FORWARDED_ARGS=(--pid "$PACKAGE_ID" "${FORWARDED_ARGS[@]}")
     fi
-    # -NoWindow (headless-style launch) exists in 1.7+; 1.6 and earlier are not known to support it.
+    # -NoWindow (headless-style launch) exists in 1.7+; 1.6 and earlier are not known to support it
+    # and run on a hidden display instead (HIDDEN_STATUS).
     # WAYLITH_BACKEND=x11 makes the game use X11 instead of Wayland, where a hidden window renders
     # no frames and so runs no OnGUI.
     if [[ "$HAS_LOGFILE" == false ]]; then
         FORWARDED_ARGS+=(-NoWindow)
         EXTRA_ENV+=(--env=WAYLITH_BACKEND=x11)
+    else
+        HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
     fi
     TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
     # build.sh empties the mod folder, so the config is written after it. Test.log is truncated
@@ -291,18 +298,40 @@ fi
 rm -f "$LAUNCH_PENDING"
 
 # Runs on the host: joins Steam's sandbox (--parent-pid) the way Steam's own launches do, and, when
-# given a log path, writes the game's output, minus terminal color codes, to it.
+# given a log path, writes the game's output, minus terminal color codes, to it. When given a status
+# path, runs the game on a hidden gamescope display. gamescope always exits with 0, so the game's
+# exit code goes through that file. gamescope has to start on this side of flatpak-spawn, which
+# passes on the session's DISPLAY rather than the caller's.
 flatpak-spawn --host bash -c '
     set -o pipefail
     log=$1
-    shift
+    hidden_status=$2
+    shift 2
     steam_pid=$(pgrep -o -x steam) || { echo "Steam is not running" >&2; exit 1; }
+    if [[ -n "$hidden_status" ]] && ! command -v gamescope >/dev/null; then
+        echo "gamescope is not installed, so the game window will be visible" >&2
+        hidden_status=""
+    fi
+    if [[ -n "$hidden_status" ]]; then
+        rm -f "$hidden_status"
+        gamescope --backend headless -W 3440 -H 1440 -r 60 -- bash -c "
+            status_file=\$1
+            shift
+            \"\$@\"
+            echo \$? > \"\$status_file\"
+        " bash "$hidden_status" \
+            flatpak run --parent-pid="$steam_pid" --parent-share-pids "$@"
+        # No file: gamescope failed to start, or the game was stopped.
+        status=$(cat "$hidden_status" 2>/dev/null) || status=1
+        rm -f "$hidden_status"
+        exit "$status"
+    fi
     if [[ -z "$log" ]]; then
         exec flatpak run --parent-pid="$steam_pid" --parent-share-pids "$@"
     fi
     flatpak run --parent-pid="$steam_pid" --parent-share-pids "$@" 2>&1 \
         | sed -u "s/\x1b\[[0-9;]*[A-Za-z]//g" > "$log"
-' bash "$CAPTURED_LOG" \
+' bash "$CAPTURED_LOG" "$HIDDEN_STATUS" \
   --filesystem="$PROJECT_DIR" \
   --filesystem="$GAME_DIR" \
   --env=HARMONY_LOG_FILE="$SAVE_DIR/Harmony.log" \
