@@ -13,7 +13,10 @@ internal static class GeneratorTestHelper
     {
         var references = AppDomain
             .CurrentDomain.GetAssemblies()
+            // Declaring a 'dynamic' member needs this attribute's assembly.
+            .Append(typeof(System.Runtime.CompilerServices.DynamicAttribute).Assembly)
             .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Distinct()
             .Select(a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
             .ToList();
 

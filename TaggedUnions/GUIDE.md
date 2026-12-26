@@ -76,7 +76,9 @@ The generator adds a second partial part to `DecryptResponse` with:
 - `public static implicit operator DecryptResponse((DecryptStatus status, string errorMessage) pair) => new Failed(pair.status, pair.errorMessage);`
 - `Match<TResult>(Func<OK,TResult> ok, Func<Failed,TResult> failed)` and `Switch(Action<OK> ok, Action<Failed> failed)`
 
-so you can write:
+A case whose camel-cased name is a C# keyword gets an escaped parameter: name it `@default:` for a case called `Default`.
+
+With these you can write:
 
 ```csharp
 DecryptResponse response = someStream;               // implicit operator
@@ -105,7 +107,7 @@ If two cases would produce colliding operators (same wrapped type, or same tuple
 
 ### Disabling the implicit operator for a case
 
-C# does not allow a user-defined conversion to or from an **interface** type (`CS0552`) — so if a case's single constructor parameter is an interface (e.g. `Waiting(IEnumerable<IResumeCondition> Conditions)`), an implicit operator simply can't be generated for it. The generator detects this itself and skips just that case's operator, emitting a `TU0008` warning instead of failing your build — everything else (the case's properties, `Match`, `Switch`, and every other case's operator) is still generated normally.
+C# does not allow a user-defined conversion from an **interface**, from **`dynamic`**, from the **union itself**, or from a **base class** (`object` included) or **derived class** of the union (`CS0552`–`CS0555`, `CS1964`) — so if a case's single constructor parameter has such a type (e.g. `Waiting(IEnumerable<IResumeCondition> Conditions)` or `Ready(object Value)`), an implicit operator simply can't be generated for it. The generator detects this itself and skips just that case's operator, emitting a `TU0008` warning instead of failing your build — everything else (the case's properties, `Match`, `Switch`, and every other case's operator) is still generated normally.
 
 If you'd rather not see the warning — or you want to opt a case out of implicit-operator generation for some other reason, e.g. you don't want implicit conversion "magic" for that particular case — put `[TaggedUnions.NoImplicitOperator]` on it:
 
@@ -127,7 +129,7 @@ With the attribute present, the case is built with `new Waiting(conditions)` at 
 | `TU0005` | Two cases would generate colliding implicit operators |
 | `TU0006` | `[TaggedUnion]` was put on something other than a class |
 | `TU0007` | (warning) A `[TaggedUnion]` type has no nested cases deriving from it |
-| `TU0008` | (warning) A case's implicit operator was skipped because its wrapped type is an interface; add `[TaggedUnions.NoImplicitOperator]` to suppress |
+| `TU0008` | (warning) A case's implicit operator was skipped because C# doesn't allow a conversion from its wrapped type (an interface, `object`, `dynamic`, or the union itself, a base class or a derived class of it); add `[TaggedUnions.NoImplicitOperator]` to suppress |
 
 ## Known limitations
 

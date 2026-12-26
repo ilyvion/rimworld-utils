@@ -67,10 +67,10 @@ internal static class Diagnostics
         isEnabledByDefault: true
     );
 
-    public static readonly DiagnosticDescriptor ImplicitOperatorFromInterface = new(
+    public static readonly DiagnosticDescriptor ImplicitOperatorNotAllowed = new(
         id: "TU0008",
-        title: "Cannot generate an implicit operator from an interface type",
-        messageFormat: "Case '{0}' of tagged union '{1}' wraps interface type '{2}'; C# does not allow user-defined conversions to or from an interface, so no implicit operator was generated for this case. Add [TaggedUnions.NoImplicitOperator] to suppress this warning.",
+        title: "Cannot generate an implicit operator from this type",
+        messageFormat: "Case '{0}' of tagged union '{1}' wraps type '{2}'; C# does not allow user-defined conversions from {3}, so no implicit operator was generated for this case. Add [TaggedUnions.NoImplicitOperator] to suppress this warning.",
         category: "TaggedUnions",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true

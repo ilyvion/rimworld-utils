@@ -275,6 +275,184 @@ public class TaggedUnionGeneratorTests
         Assert.Contains(diagnostics, d => d.Id == "TU0001");
     }
 
+    [Theory]
+    [InlineData("Default", "default")]
+    [InlineData("Null", "null")]
+    [InlineData("Event", "event")]
+    [InlineData("IS", "is")]
+    public void CaseNamedLikeAKeywordCompiles(string caseName, string parameterName)
+    {
+        var source = $$"""
+            namespace Sample;
+
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Response
+            {
+                private Response() { }
+
+                public sealed partial class {{caseName}}(string Value) : Response;
+                public sealed partial class Other(int Value) : Response;
+            }
+            """;
+
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(source);
+
+        AssertNoErrors(diagnostics);
+
+        var responseType = compilation.GetTypeByMetadataName("Sample.Response");
+        Assert.NotNull(responseType);
+        foreach (var methodName in new[] { "Match", "Switch" })
+        {
+            var method = responseType!.GetMembers(methodName).OfType<IMethodSymbol>().Single();
+            Assert.Equal([parameterName, "other"], method.Parameters.Select(p => p.Name));
+        }
+    }
+
+    [Fact]
+    public void KeywordConstructorParameterNamesCompile()
+    {
+        const string source = """
+            namespace Sample;
+
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Response
+            {
+                private Response() { }
+
+                public sealed partial class Single(string @class) : Response;
+                public sealed partial class Pair(string @event, int @default) : Response;
+            }
+            """;
+
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(source);
+
+        AssertNoErrors(diagnostics);
+
+        var responseType = compilation.GetTypeByMetadataName("Sample.Response");
+        Assert.NotNull(responseType);
+        Assert.Equal(2, responseType!.GetMembers("op_Implicit").Length);
+        Assert.Single(responseType.GetTypeMembers("Single").Single().GetMembers("class"));
+        var pair = responseType.GetTypeMembers("Pair").Single();
+        Assert.Single(pair.GetMembers("event"));
+        Assert.Single(pair.GetMembers("default"));
+    }
+
+    [Fact]
+    public void KeywordTypeAndNamespaceNamesCompile()
+    {
+        const string source = """
+            namespace Sample.@namespace
+            {
+                public partial class @class
+                {
+                    [TaggedUnions.TaggedUnion]
+                    public abstract partial class @event
+                    {
+                        private @event() { }
+
+                        public sealed partial class @default(string Value) : @event;
+                    }
+                }
+            }
+            """;
+
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(source);
+
+        AssertNoErrors(diagnostics);
+
+        var unionType = compilation.GetTypeByMetadataName("Sample.namespace.class+event");
+        Assert.NotNull(unionType);
+        Assert.Single(unionType!.GetMembers("op_Implicit"));
+        Assert.Single(unionType.GetMembers("Match"));
+    }
+
+    [Theory]
+    [InlineData("object")]
+    [InlineData("object?")]
+    [InlineData("dynamic")]
+    [InlineData("ResponseBase")]
+    [InlineData("Response")]
+    [InlineData("Response?")]
+    [InlineData("Response.Other")]
+    public void CaseWrappingTypeWithoutUserDefinedConversionSkipsOperatorAndWarns(
+        string wrappedType
+    )
+    {
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(
+            WrappingSource(wrappedType, attribute: "")
+        );
+
+        AssertNoErrors(diagnostics);
+        var warning = Assert.Single(diagnostics, d => d.Id == "TU0008");
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains(
+            "'Wrapper'",
+            warning.GetMessage(System.Globalization.CultureInfo.InvariantCulture),
+            StringComparison.Ordinal
+        );
+
+        var responseType = compilation.GetTypeByMetadataName("Sample.Response");
+        Assert.NotNull(responseType);
+
+        // Only Other's operator is left.
+        var implicitOperator = Assert.Single(
+            responseType!.GetMembers("op_Implicit").OfType<IMethodSymbol>()
+        );
+        Assert.Equal(
+            SpecialType.System_Int32,
+            Assert.Single(implicitOperator.Parameters).Type.SpecialType
+        );
+        Assert.Single(
+            responseType
+                .GetTypeMembers("Wrapper")
+                .Single()
+                .GetMembers("Value")
+                .OfType<IPropertySymbol>()
+        );
+    }
+
+    [Fact]
+    public void NoImplicitOperatorAttributeSuppressesWarningForObject()
+    {
+        var (_, diagnostics) = GeneratorTestHelper.RunGenerator(
+            WrappingSource("object", attribute: "[TaggedUnions.NoImplicitOperator]")
+        );
+
+        AssertNoErrors(diagnostics);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "TU0008");
+    }
+
+    [Fact]
+    public void TupleOperatorIsGeneratedForCaseWithObjectAmongItsParameters()
+    {
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(
+            WrappingSource("string Name, object", attribute: "")
+        );
+
+        AssertNoErrors(diagnostics);
+        Assert.DoesNotContain(diagnostics, d => d.Id == "TU0008");
+
+        var responseType = compilation.GetTypeByMetadataName("Sample.Response");
+        Assert.Equal(2, responseType!.GetMembers("op_Implicit").Length);
+    }
+
+    private static string WrappingSource(string wrappedType, string attribute) =>
+        $$"""
+            namespace Sample;
+
+            public abstract class ResponseBase { }
+
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Response : ResponseBase
+            {
+                private Response() { }
+
+                {{attribute}}
+                public sealed partial class Wrapper({{wrappedType}} Value) : Response;
+                public sealed partial class Other(int Value) : Response;
+            }
+            """;
+
     private static void AssertNoErrors(
         System.Collections.Immutable.ImmutableArray<Diagnostic> diagnostics
     )

@@ -37,9 +37,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             /// <summary>
             /// Put on a tagged-union case to skip generating an implicit conversion operator for it.
-            /// Required when the case's single constructor parameter is an interface type, since C#
-            /// does not allow user-defined conversions to or from an interface; also usable if you
-            /// simply don't want the implicit operator for a particular case.
+            /// Suppresses warning TU0008 when C# does not allow a user-defined conversion from the
+            /// type of the case's single constructor parameter (an interface, object, dynamic, or
+            /// the union itself, a base class of it or a class derived from it); also usable if
+            /// you simply don't want the implicit operator for a particular case.
             /// </summary>
             [System.AttributeUsage(System.AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
             internal sealed class NoImplicitOperatorAttribute : System.Attribute
@@ -191,28 +192,26 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             }
         }
 
-        // An implicit operator can't convert to/from an interface type - skip (with a warning)
-        // instead of emitting code that will fail to compile with CS0552.
+        // Skip (with a warning) each operator that C# doesn't allow, since emitting it would fail
+        // to compile inside generated code.
         foreach (var caseInfo in caseInfos)
         {
-            if (caseInfo.SkipImplicitOperator)
+            if (caseInfo.SkipImplicitOperator || caseInfo.Constructor.Parameters.Length != 1)
             {
                 continue;
             }
 
-            if (
-                caseInfo.Constructor.Parameters.Length == 1
-                && caseInfo.Constructor.Parameters[0].Type.TypeKind == TypeKind.Interface
-            )
+            var wrappedType = caseInfo.Constructor.Parameters[0].Type;
+            if (DisallowedConversionSource(union, wrappedType) is { } disallowedSource)
             {
-                var p = caseInfo.Constructor.Parameters[0];
                 context.ReportDiagnostic(
                     Diagnostic.Create(
-                        Diagnostics.ImplicitOperatorFromInterface,
+                        Diagnostics.ImplicitOperatorNotAllowed,
                         caseInfo.Type.Locations[0],
                         caseInfo.Type.Name,
                         union.Name,
-                        p.Type.ToDisplayString()
+                        wrappedType.ToDisplayString(),
+                        disallowedSource
                     )
                 );
                 caseInfo.SkipImplicitOperator = true;
@@ -260,11 +259,50 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         }
 
         var source = GenerateSource(union, caseInfos);
+        // A hint name can't contain the '@' of an escaped keyword.
         var namespacePrefix = union.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
-            : union.ContainingNamespace.ToDisplayString().Replace('.', '_') + "_";
+            : union.ContainingNamespace.ToDisplayString().Replace("@", "").Replace('.', '_') + "_";
         var hintName = $"{namespacePrefix}{GetNestedName(union)}.g.cs";
         context.AddSource(hintName, SourceText.From(source, Encoding.UTF8));
+    }
+
+    /// <summary>
+    /// What makes C# reject a user-defined conversion from <paramref name="source"/> to
+    /// <paramref name="union"/> (CS0552-CS0555, CS1964), worded for TU0008; null if it's allowed.
+    /// </summary>
+    private static string? DisallowedConversionSource(INamedTypeSymbol union, ITypeSymbol source)
+    {
+        if (source.TypeKind == TypeKind.Interface)
+        {
+            return "an interface";
+        }
+        if (source.TypeKind == TypeKind.Dynamic)
+        {
+            return "'dynamic'";
+        }
+        if (SymbolEqualityComparer.Default.Equals(source, union))
+        {
+            return "the union type itself";
+        }
+        if (DerivesFrom(union, source))
+        {
+            return "a base class of the union";
+        }
+        return DerivesFrom(source, union) ? "a class derived from the union" : null;
+    }
+
+    private static bool DerivesFrom(ITypeSymbol type, ITypeSymbol baseType)
+    {
+        for (var t = type.BaseType; t is not null; t = t.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(t, baseType))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string GetNestedName(INamedTypeSymbol type)
@@ -300,11 +338,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         foreach (var containingType in containingTypes)
         {
-            _ = sb.AppendLine($"partial class {containingType.Name}");
+            _ = sb.AppendLine($"partial class {Identifier(containingType.Name)}");
             _ = sb.AppendLine("{");
         }
 
-        _ = sb.AppendLine($"partial class {union.Name}");
+        _ = sb.AppendLine($"partial class {Identifier(union.Name)}");
         _ = sb.AppendLine("{");
 
         // Implicit conversion operators.
@@ -351,8 +389,8 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
     private static void AppendOperator(StringBuilder sb, INamedTypeSymbol union, CaseInfo caseInfo)
     {
-        var unionName = union.Name;
-        var caseName = caseInfo.Type.Name;
+        var unionName = Identifier(union.Name);
+        var caseName = Identifier(caseInfo.Type.Name);
         var parameters = caseInfo.Constructor.Parameters;
 
         if (parameters.Length == 1)
@@ -360,10 +398,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             var p = parameters[0];
             var typeName = p.Type.ToDisplayString(TypeDisplayFormat);
             _ = sb.AppendLine(
-                $"    public static implicit operator {unionName}({typeName} {p.Name})"
+                $"    public static implicit operator {unionName}({typeName} {Identifier(p.Name)})"
             );
             _ = sb.AppendLine("    {");
-            _ = sb.AppendLine($"        return new {caseName}({p.Name});");
+            _ = sb.AppendLine($"        return new {caseName}({Identifier(p.Name)});");
             _ = sb.AppendLine("    }");
             _ = sb.AppendLine();
         }
@@ -371,9 +409,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         {
             var tupleElements = string.Join(
                 ", ",
-                parameters.Select(p => $"{p.Type.ToDisplayString(TypeDisplayFormat)} {p.Name}")
+                parameters.Select(p =>
+                    $"{p.Type.ToDisplayString(TypeDisplayFormat)} {Identifier(p.Name)}"
+                )
             );
-            var args = string.Join(", ", parameters.Select(p => $"pair.{p.Name}"));
+            var args = string.Join(", ", parameters.Select(p => $"pair.{Identifier(p.Name)}"));
 
             _ = sb.AppendLine(
                 $"    public static implicit operator {unionName}(({tupleElements}) pair)"
@@ -393,7 +433,9 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
     {
         var typeParams = string.Join(
             ", ",
-            caseInfos.Select(c => $"System.Func<{c.Type.Name}, TResult> {CamelCase(c.Type.Name)}")
+            caseInfos.Select(c =>
+                $"System.Func<{Identifier(c.Type.Name)}, TResult> {ParameterName(c)}"
+            )
         );
         _ = sb.AppendLine($"    public TResult Match<TResult>({typeParams})");
         _ = sb.AppendLine("    {");
@@ -401,11 +443,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         {
             var c = caseInfos[i];
             _ = sb.AppendLine(
-                $"        if (this is {c.Type.Name} case{i}) return {CamelCase(c.Type.Name)}(case{i});"
+                $"        if (this is {Identifier(c.Type.Name)} case{i}) return {ParameterName(c)}(case{i});"
             );
         }
         _ = sb.AppendLine(
-            $"        throw new System.InvalidOperationException(\"Unreachable: unknown case of \" + nameof({union.Name}) + \".\");"
+            $"        throw new System.InvalidOperationException(\"Unreachable: unknown case of \" + nameof({Identifier(union.Name)}) + \".\");"
         );
         _ = sb.AppendLine("    }");
         _ = sb.AppendLine();
@@ -419,7 +461,7 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
     {
         var parameters = string.Join(
             ", ",
-            caseInfos.Select(c => $"System.Action<{c.Type.Name}> {CamelCase(c.Type.Name)}")
+            caseInfos.Select(c => $"System.Action<{Identifier(c.Type.Name)}> {ParameterName(c)}")
         );
         _ = sb.AppendLine($"    public void Switch({parameters})");
         _ = sb.AppendLine("    {");
@@ -427,11 +469,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         {
             var c = caseInfos[i];
             _ = sb.AppendLine(
-                $"        if (this is {c.Type.Name} case{i}) {{ {CamelCase(c.Type.Name)}(case{i}); return; }}"
+                $"        if (this is {Identifier(c.Type.Name)} case{i}) {{ {ParameterName(c)}(case{i}); return; }}"
             );
         }
         _ = sb.AppendLine(
-            $"        throw new System.InvalidOperationException(\"Unreachable: unknown case of \" + nameof({union.Name}) + \".\");"
+            $"        throw new System.InvalidOperationException(\"Unreachable: unknown case of \" + nameof({Identifier(union.Name)}) + \".\");"
         );
         _ = sb.AppendLine("    }");
     }
@@ -454,13 +496,13 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         foreach (var containingType in containingTypes)
         {
-            _ = sb.AppendLine($"partial class {containingType.Name}");
+            _ = sb.AppendLine($"partial class {Identifier(containingType.Name)}");
             _ = sb.AppendLine("{");
         }
 
-        _ = sb.AppendLine($"partial class {union.Name}");
+        _ = sb.AppendLine($"partial class {Identifier(union.Name)}");
         _ = sb.AppendLine("{");
-        _ = sb.AppendLine($"    partial class {caseInfo.Type.Name}");
+        _ = sb.AppendLine($"    partial class {Identifier(caseInfo.Type.Name)}");
         _ = sb.AppendLine("    {");
 
         var existingPropertyNames = new HashSet<string>(
@@ -480,9 +522,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             _ = needsNullCheck
                 ? sb.AppendLine(
-                    $"        public {typeName} {p.Name} {{ get; }} = {p.Name} ?? throw new System.ArgumentNullException(nameof({p.Name}));"
+                    $"        public {typeName} {Identifier(p.Name)} {{ get; }} = {Identifier(p.Name)} ?? throw new System.ArgumentNullException(nameof({Identifier(p.Name)}));"
                 )
-                : sb.AppendLine($"        public {typeName} {p.Name} {{ get; }} = {p.Name};");
+                : sb.AppendLine(
+                    $"        public {typeName} {Identifier(p.Name)} {{ get; }} = {Identifier(p.Name)};"
+                );
         }
 
         _ = sb.AppendLine("    }");
@@ -498,6 +542,14 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             _ = sb.AppendLine("}");
         }
     }
+
+    /// <summary>A symbol's name as it must be written in source: keywords get an '@'.</summary>
+    private static string Identifier(string name) =>
+        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
+
+    /// <summary>The name of a case's parameter in <c>Match</c> and <c>Switch</c>.</summary>
+    private static string ParameterName(CaseInfo caseInfo) =>
+        Identifier(CamelCase(caseInfo.Type.Name));
 
     private static string CamelCase(string name) =>
         name.Length == 0 ? name
