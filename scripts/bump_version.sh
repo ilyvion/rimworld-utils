@@ -4,6 +4,7 @@
 #
 # Usage: scripts/bump_version.sh <new-version> [--yes] [--allow-staged] [--allow-dirty]
 #                                [--skip-changelog-check] [--skip-refs-check] [--skip-release-checks]
+#        scripts/bump_version.sh -h|--help
 #
 # A version with a suffix (1.2.0-beta.1) is a pre-release. The release workflow only publishes it on
 # GitHub, marked as a pre-release, with the changelog's Unreleased section as its notes. The changelog
@@ -33,6 +34,10 @@ for arg in "$@"; do
         skip_refs_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
         skip_release_checks="true"
+    elif [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
+        # The comment block at the top of this file.
+        sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
+        exit 0
     elif [[ "$arg" == -* ]]; then
         echo "Unknown option: $arg" >&2
         exit 4
@@ -83,6 +88,17 @@ fi
 prerelease="false"
 if [[ "$new_version" == *-* ]]; then
     prerelease="true"
+fi
+
+# --- Don't release a version twice ---
+# The project can already have the version of its first release, which isn't tagged yet.
+if [[ "$new_version" == "$old_version" && ("$prerelease" == "true" || "$first_release" != "true") ]]; then
+    echo "Aborting: the mod's version is already $new_version."
+    exit 1
+fi
+if grep -q "^## \[${new_version//./\\.}\]" "$changelog_file"; then
+    echo "Aborting: $changelog_file already has a section for $new_version."
+    exit 1
 fi
 
 # --- Don't release while there are reminders left by bump_reminder.sh ---
