@@ -10,7 +10,8 @@
 # - CONFIGURATION: Build configuration (optional, default: Debug)
 # - TARGET: Mod folder to install into (optional, default: Mods/$MOD_NAME in the Flatpak Steam RimWorld install)
 # - RIMWORLD_VERSION: Version of RimWorld (optional, default: 1.7; the first command line argument, when given, takes precedence)
-# - EXTRA_FILES: Array of additional files to copy (optional, default: empty)
+# - EXTRA_FILES: Array of additional files to copy (optional, default: empty). Of About/, only About.xml,
+#   Preview.png, PublishedFileId.txt and ModIcon.png are copied unless other files are named here.
 # - EXTRA_RW_<major>_<minor>_FILES (e.g. EXTRA_RW_1_7_FILES): Array of additional files to copy when building that version (optional, default: empty)
 # - SKIP_BUILD: If set to true, the build step is skipped (optional, default false)
 # - SKIP_MOD_FOLDER_REMOVAL: If set to true, the target mod folder is not emptied before copying (optional, default false)
@@ -151,7 +152,11 @@ find "$CLEANUP_ROOT" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \
 # copy mod files
 cp -R --preserve=timestamps "$RIMWORLD_VERSION" "$TARGET"
 maybe_copy Common "$TARGET"
-rsync -av --exclude='*.pdn' --exclude='*.xcf' --exclude='*.svg' --exclude='*.ttf' About/ "$TARGET/About"
+ABOUT_FILES=(About/About.xml About/Preview.png About/PublishedFileId.txt About/ModIcon.png)
+mkdir -p "$TARGET/About"
+for file in "${ABOUT_FILES[@]}"; do
+    maybe_copy "$file" "$TARGET/About"
+done
 maybe_copy CHANGELOG.md "$TARGET"
 maybe_copy LICENSE "$TARGET"
 maybe_copy README.md "$TARGET"
@@ -175,6 +180,10 @@ for file in "${!EXTRA_RW_VERSION_FILES_REF}"; do
     else
         echo "Warning: Extra RW version ${RIMWORLD_VERSION} file '$file' from '${EXTRA_RW_VERSION_FILES}' does not exist, skipping."
     fi
+done
+
+find About -type f | sort | while IFS= read -r file; do
+    [[ -e "$TARGET/$file" ]] || echo "Not installed, since EXTRA_FILES doesn't name it: $file"
 done
 
 # EXTRA_FILES folders such as Integrations hold every version's test assemblies, but DevTools.dll is

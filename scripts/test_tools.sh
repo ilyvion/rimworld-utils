@@ -42,7 +42,7 @@ selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 
 needed=()
 selected dotnet && needed+=(dotnet)
-selected scripts && needed+=(node python3 rg rsync ssh-keygen)
+selected scripts && needed+=(node python3 rg ssh-keygen)
 selected lint && needed+=(uvx)
 missing=()
 for command in "${needed[@]}"; do
