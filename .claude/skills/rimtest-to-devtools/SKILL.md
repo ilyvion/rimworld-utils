@@ -25,7 +25,6 @@ For each test csproj, following the reference commit:
 - Drop the `OutputPath` override for the main `<Mod>.Tests` project (Common.props' default `../../$(RimWorldVersion)/Assemblies` puts it next to the mod assembly); an integration test project keeps its `Integrations/<X>/<version>/Assemblies` output so it loads only with that mod.
 - Replace the RimTestRedux `ProjectReference` (condition `RimWorldVersion == 1.6`) with the DevTools one from `devtools/project-setup.md` (`$(ProjectDependenciesBasePath)\Third-Party\DevTools\DevTools\DevTools.csproj` with `AdditionalProperties="RimWorldVersion=$(RimWorldVersion);OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies\"`, `CopyLocal=False`, `Private=false`), in an `ItemGroup` conditioned on the DevTools versions (`'$(RimWorldVersion)' == '1.6' Or '$(RimWorldVersion)' == '1.7'` when the mod supports 1.7). Keep the `<Compile Remove="**/*.cs" />` group and the `CS0436` `NoWarn` group, conditioned on every other version (`'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'`).
 - Rewrite the comments in the csproj so they describe DevTools and the versions it builds tests for (no RimTest Redux mentions, no history narration).
-- If the mod assembly binds to types from the full `Lib.Harmony` `0Harmony` that its reference assembly lacks (e.g. `IsExternalInit` for `init` properties, typically with `<Publicize Include="0Harmony" />`), the 1.6 test build fails with `CS7069: Reference to type 'IsExternalInit' claims it is defined in '0Harmony', but it could not be found`: DevTools' transitive `Lib.Harmony.Ref` wins the reference conflict. Add `<PackageReference Include="Lib.Harmony.Ref" Version="2.4.2" ExcludeAssets="all" />` to an `ItemGroup` conditioned on 1.6 only, with a comment saying why (see `devtools/project-setup.md`).
 - Keep the `.sln` as is: the test projects must still lack `Release|Any CPU.Build.0` lines. Don't add any CI/workflow steps: Release builds don't build test projects, and a Release restore works without a DevTools checkout (verify in step 5).
 - `LoadFolders.xml`: delete the `IfModActive="ilyvion.rimtestredux"` entry. Nothing replaces it.
 - Delete the now-stale gitignored `Integrations/RimTestRedux/` build output folder if present, and remove `ilyvion.rimtestredux` from the local `.savedatafolder/<version>/Config/ModsConfig.xml`. If that leaves `Integrations/` empty (no real integrations), also remove `"Integrations"` from `EXTRA_FILES` in `.vscode/build_config.sh`; check `git log -S'"Integrations"' -- .vscode/build_config.sh` to confirm it was only added for RimTest Redux.
@@ -42,7 +41,6 @@ For each test csproj, following the reference commit:
 4. Fix nullable warnings the rewrite exposes (`plan.Count` on a nullable `plan` needs `plan!.Count`).
 5. `DevTools.Testing` declares types whose names clash with Harmony's (`MethodType`, CS0104 in files using `[HarmonyPatch(..., MethodType.X)]`); add `using MethodType = HarmonyLib.MethodType;` to those files.
 6. Version `#if`s in test files must match the ones on the code they test. RimTest Redux ran only on 1.6, so a test guarded `#if !v1_6` for a polyfill compiled under `#if !v1_6_OR_GREATER` was never exercised on 1.7; once DevTools runs 1.7 it tests the BCL type instead and fails. Use the same condition as the code under test.
-7. `csharpier format Source/<Mod>.Tests ...`.
 
 Tests needing a live map or game (rare in RimTest suites, which ran before any game loaded) would need `TestType.Playing`; if a test's comments say it can't run without a map, keep `MainMenu`. Converting to `Playing` is new test logic, outside this skill's scope: ask the user, and if they want it, follow `devtools/scene-harness.md` (shared state must be restored, ticks driven by the test, real code paths driven).
 
@@ -50,7 +48,7 @@ Two behaviours differ from RimTest Redux and can surface after conversion: any l
 
 ## 3. Build: 0 warnings, 0 errors, every supported version
 
-`OBJ_DIR=obj/agent scripts/build_all.sh --rebuild` (every version in `About.xml` `<supportedVersions>`; `--rebuild` makes every project report its warnings). Expected fixes:
+`OBJ_DIR=obj/agent scripts/build_all.sh --format --rebuild` (formats the code, then builds every version in `About.xml` `<supportedVersions>`; `--rebuild` makes every project report its warnings). Expected fixes:
 - CA1852: make fixtures `sealed`.
 - CA1829/CA1826: the script turns `Has.Count(n)` into `.Count()`, so these are usually the bulk (hundreds). Replace `.Count()` with the property the warning names (`Count` or `Length`) at each reported line/column, e.g. with a small script that parses the build log; `.Where(p).Count()` flagged IDE0120 becomes `.Count(p)`.
 - CS8602/CS8604: null-forgiving, or the `if (x == null) return;` guard described in step 2 when it follows a non-throwing null `Expect`. Some appear only in the 1.7 build, since net10.0's BCL has nullable annotations that net48's lacks (e.g. `Enumerable.Count(source)`).
@@ -74,5 +72,5 @@ Run the full suite once, on 1.7, or on 1.6 if the mod doesn't support 1.7; step 
 ## 7. Finish
 
 - Final search: `rg -il --hidden -g '!.git' -g '!obj' -g '!.deps' -g '!.savedatafolder' rimtest .` lists no file except notes files the user owns.
-- Re-run `csharpier` and the multi-version build if you touched anything after step 3.
+- If you touched anything after step 3, run `OBJ_DIR=obj/agent scripts/build_all.sh --format` again.
 - Summarize: files converted, whitelist entries added and why, anything skipped, test counts before/after. Mention that `/add-unit-tests` can move the tests that don't need the game to a project that also runs in CI. Leave the commit to the user.

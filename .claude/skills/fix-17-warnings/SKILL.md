@@ -1,7 +1,7 @@
 ---
 name: fix-17-warnings
 disable-model-invocation: true
-description: "Fix the build warnings a mod's RimWorld 1.7 (net10.0) build produces once 1.7 support has been added: first nullability warnings (CS86xx), then CA1510/CA1512 (ArgumentNullException.ThrowIfNull / ArgumentOutOfRangeException.ThrowIf* throw helpers, shimmed for 1.6 and earlier), then IDE0330 (System.Threading.Lock, shimmed for 1.6 and earlier), then CA1305 on StringBuilder.Append with an interpolated string (shimmed for 1.6 and earlier), then CA2263 on the non-generic Enum lookups (Enum.GetValues<TEnum> etc., shimmed for 1.6 and earlier), then stop and report what's left. Use when asked to fix, clean up or address 1.7 warnings, or the warnings left behind by update-to-17."
+description: "Fix the build warnings a mod's RimWorld 1.7 (net10.0) build produces once 1.7 support has been added: first nullability warnings (CS86xx), then CA1510/CA1512 (ArgumentNullException.ThrowIfNull / ArgumentOutOfRangeException.ThrowIf* throw helpers, shimmed for 1.6 and earlier), then IDE0330 (System.Threading.Lock, shimmed for 1.6 and earlier), then CA1305 on StringBuilder.Append with an interpolated string (shimmed for 1.6 and earlier), then CA2263 on the non-generic Enum lookups (Enum.GetValues<TEnum> etc., shimmed for 1.6 and earlier), then stop and report what's left. Use when asked to fix, clean up or address 1.7 warnings, or the warnings left behind by update-rimworld-version."
 ---
 
 # Fixing RimWorld 1.7 build warnings
@@ -137,7 +137,7 @@ Rebuild all versions (`OBJ_DIR=obj/agent scripts/build_all.sh`) before moving on
 
 ## Verify
 
-- `csharpier format .`
+- `OBJ_DIR=obj/agent scripts/build_all.sh --format`, which formats the code and builds every version again.
 - Run the test suite on 1.6 (`scripts/run_tests.sh 1.6`). It's the regression check for the null checks and, when the mod has its own copy of the helpers or `Lock`, the runtime check for them and for the `StringBuilder.Append` and `Enum` shims.
 - If the mod has a `<Mod>.UnitTests` project, also run `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`, which covers its tests on every supported version.
 - Players can't see any of these changes, so they don't need a changelog entry.

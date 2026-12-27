@@ -23,7 +23,7 @@ Check these first and stop with an explanation if one fails:
 - **DevTools can build for at least one supported version.** DevTools supports only RimWorld 1.6 and 1.7.
   - "The DevTools versions" below means whichever of those are in the mod's `About/About.xml` `<supportedVersions>`.
   - "The other versions" means the remaining supported versions (e.g. 1.4, 1.5).
-  - If neither 1.6 nor 1.7 is supported, tell the user that tests can't run until the mod supports one of them (`update-to-17` adds 1.7).
+  - If neither 1.6 nor 1.7 is supported, tell the user that tests can't run until the mod supports one of them (`/update-rimworld-version` adds one).
 - **DevTools is cloned at `../Third-Party/DevTools`** (`DevTools/DevTools.csproj` inside it). If it's missing, ask the user where it is; never search the filesystem.
 - **Find out whether the main project uses ilyvion.Laboratory.** It does if `Directory.Build.props` or the main csproj sets `<UseLaboratory>true</UseLaboratory>`. The test project must match that.
 

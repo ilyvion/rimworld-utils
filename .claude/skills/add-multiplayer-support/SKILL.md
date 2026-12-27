@@ -243,7 +243,7 @@ For features not being synced in this pass:
   - DevTools tests run single-player, where sync calls run directly, so existing tests keep covering behavior.
   - Add tests for anything moved into commands: command semantics, no-op on unchanged values, re-validation when the target is gone, payload `SyncWorker` round-trips if they're testable without Multiplayer.
   - Follow `tests.md`.
-- **Build** every supported version per CLAUDE.md (0 warnings, 0 errors) and run `csharpier format .`.
+- **Format and build** every supported version: `OBJ_DIR=obj/agent scripts/build_all.sh --format` (0 warnings, 0 errors).
 - **Startup check** (agent-runnable):
   - Launch a Multiplayer-supported version with the Multiplayer mod active (the `run` skill).
   - Confirm `Player.log` has no `Multiplayer ::` errors, `SerializationException`, `ILGenerator`, or "Error registering" lines mentioning the mod.
@@ -255,7 +255,7 @@ For features not being synced in this pass:
   4. On a desync, share `MpDesyncs/Desync-*.zip` from the RimWorld save data folder. It contains the readable desync info and the traces.
 
   A second real client can also join locally: another RimWorld instance with a different `-savedatafolder=` connecting to `127.0.0.1`.
-- **CHANGELOG.md:** an "Added" entry ('Multiplayer compatibility'). For partial support, also list what is disabled in multiplayer.
+- **CHANGELOG.md:** `scripts/changelog_add.sh Added 'Multiplayer compatibility.'`, then `scripts/steam_changelog_check.sh`. For partial support, the entry also lists what is disabled in multiplayer.
 - **Workshop description / About.xml description:** state the level of support. Multiplayer shows a compatibility rating per mod from its own community database (fetched from `bot.rimworldmultiplayer.com`), which the mod author doesn't control. Tell the user they can submit the mod there once it's tested.
 
 ## Checklist before reporting done

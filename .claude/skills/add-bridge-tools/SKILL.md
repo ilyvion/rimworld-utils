@@ -18,7 +18,7 @@ Ask the user (AskUserQuestion) when what a tool should do is unclear; don't gues
 ## 1. Preconditions
 
 - The mod uses the shared tooling: `Directory.Build.props` imports `../rimworld-utils/Common.props`.
-- The mod supports 1.7 (`About/About.xml` `<supportedVersions>`). Without it, tell the user `update-to-17` comes first.
+- The mod supports 1.7 (`About/About.xml` `<supportedVersions>`). Without it, tell the user `/update-rimworld-version 1.7` comes first.
 - If no tools were named, ask what they should check. Good tools replace a manual sequence: spawn or set up, run the mod's code, tick, report.
 
 ## 2. Project (skip if `Source/<Mod>.BridgeTools` exists)
