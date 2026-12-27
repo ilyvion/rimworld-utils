@@ -64,8 +64,7 @@ def generate(project_dir, version):
                 with open(os.path.join(root, "LanguageData.g.cs"), encoding="utf-8") as f:
                     return f.read()
     errors = "\n".join(line for line in result.stdout.splitlines() if " error " in line)
-    sys.exit(f"{project_dir}: no LanguageData.g.cs was generated. Is UseLanguageData on, and are "
-             f"there Keyed files?\n{errors}")
+    sys.exit(f"{project_dir}: no LanguageData.g.cs was generated. Is UseLanguageData on?\n{errors}")
 
 
 Accessor = collections.namedtuple("Accessor", "key_path member_path params")
@@ -420,6 +419,9 @@ def main():
         project = os.path.normpath(project)
         version = args.version or latest_version(project)
         namespace, accessors, groups = parse_generated(generate(project, version))
+        if not accessors:
+            sys.exit(f"{project}: the generated LanguageData has no keys. Are there Keyed files in "
+                     "LanguageDataDir?")
         report = {"translate": 0, "keys": 0, "groups": 0, "files": 0, "mismatches": [],
                   "grouped": [], "dynamic": []}
         for dirpath, dirnames, files in os.walk(project):

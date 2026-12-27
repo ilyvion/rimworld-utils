@@ -81,6 +81,9 @@ The group becomes one method that takes the enums, then the keys' placeholder pa
 | LD0008 | A key group has no key for an enum member not listed after `except` |
 | LD0009 | A key group's keys have different placeholders; the group is ignored |
 | LD0010 | A key group's name is already a key or another group; the group is ignored |
+| LD0011 | No key was found in any language file, so `LanguageData` is empty: check `LanguageDataDir` and the project's `LanguageDataFile` items |
+| LD0012 | A key group lists a name after `except` that isn't a member of the hole's enum, in the game version being built |
+| LD0013 | A `params:` comment has no key after it |
 
 ## Tests
 

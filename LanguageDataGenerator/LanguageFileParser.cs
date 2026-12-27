@@ -180,6 +180,16 @@ internal static class LanguageFileParser
                     read = reader.Read();
                 }
             }
+            foreach (var (body, location) in pendingParams)
+            {
+                diagnostics.Add(
+                    Diagnostic.Create(
+                        Diagnostics.ParamsCommentWithoutKey,
+                        location,
+                        Regex.Replace(body.Trim(), @"\s+", " ")
+                    )
+                );
+            }
         }
         catch (XmlException e)
         {

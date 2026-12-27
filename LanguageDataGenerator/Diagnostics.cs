@@ -95,4 +95,31 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    public static readonly DiagnosticDescriptor NoKeys = new(
+        id: "LD0011",
+        title: "No translation keys found",
+        messageFormat: "UseLanguageData is on, but {0}, so LanguageData is empty; check LanguageDataDir and the project's LanguageDataFile items",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor UnknownExceptMember = new(
+        id: "LD0012",
+        title: "Key group excepts a name that isn't an enum member",
+        messageFormat: "Key group '{0}' lists '{1}' after 'except', which is not a member of '{2}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor ParamsCommentWithoutKey = new(
+        id: "LD0013",
+        title: "Params comment has no key after it",
+        messageFormat: "Params comment '{0}' is ignored: no key comes after it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }

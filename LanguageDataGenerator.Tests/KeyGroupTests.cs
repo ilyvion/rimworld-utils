@@ -101,6 +101,47 @@ public class KeyGroupTests
     }
 
     [Fact]
+    public void ExceptNameThatIsNotAMemberIsReported()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- group: My.Mode.{mode: Mode except Second, Secnod, Gone} -->
+                <My.Mode.First>First</My.Mode.First>
+                """
+            ),
+            stripPrefixes: "My.",
+            consumer: Consumer(Mode, "LanguageData.Mode(Mode.First)")
+        );
+
+        Assert.Equal(["LD0012", "LD0012"], Ids(run));
+        var messages = run
+            .GeneratorDiagnostics.Select(d => d.GetMessage(CultureInfo.InvariantCulture))
+            .ToList();
+        Assert.Contains(messages, m => m.Contains("'Secnod'", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("'Gone'", StringComparison.Ordinal));
+        Assert.Equal("My.Mode.First", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
+    [Fact]
+    public void ExceptNameIsCheckedAgainstItsOwnHolesEnum()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- group: My.Pick.{a: Mode except Left}.Or.{b: Side except Left} -->
+                <My.Pick.First.Or.Right>1</My.Pick.First.Or.Right>
+                <My.Pick.Second.Or.Right>2</My.Pick.Second.Or.Right>
+                """
+            ),
+            consumer: Consumer(Mode + " public enum Side { Left, Right }")
+        );
+
+        Assert.Equal(["LD0012"], Ids(run));
+        Assert.Contains("not a member of 'Mode'", Message(run, "LD0012"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FlagsCombinationWithoutMemberTranslatesThePatternsKey()
     {
         var run = Run(

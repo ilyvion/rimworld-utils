@@ -76,7 +76,7 @@ internal static class LanguageDataEmitter
         public string Placeholder { get; set; } = "";
     }
 
-    public static string? Emit(
+    public static string Emit(
         IReadOnlyList<LanguageFile> files,
         IReadOnlyList<string> defaultStripPrefixes,
         string? @namespace,
@@ -108,9 +108,18 @@ internal static class LanguageDataEmitter
             }
         }
 
-        if (seen.Count == 0)
+        // A file that can't be read is already reported, and is the likelier cause.
+        if (seen.Count == 0 && diagnostics.All(d => d.Id != Diagnostics.MalformedFile.Id))
         {
-            return null;
+            diagnostics.Add(
+                Diagnostic.Create(
+                    Diagnostics.NoKeys,
+                    Location.None,
+                    files.Count == 0
+                        ? "no language file was found"
+                        : $"no key was found in the language files ({files.Count})"
+                )
+            );
         }
 
         var qualifiedRoot = string.IsNullOrEmpty(@namespace)
@@ -307,6 +316,24 @@ internal static class LanguageDataEmitter
                 return null;
             }
             models.Add(model);
+        }
+        foreach (var (hole, model) in group.Holes.Zip(models, (h, m) => (h, m)))
+        {
+            foreach (var name in hole.Except.Distinct(StringComparer.Ordinal))
+            {
+                if (model.Members.All(m => m.Name != name))
+                {
+                    diagnostics.Add(
+                        Diagnostic.Create(
+                            Diagnostics.UnknownExceptMember,
+                            group.Location,
+                            group.Pattern,
+                            name,
+                            hole.TypeName
+                        )
+                    );
+                }
+            }
         }
 
         var holeNames = group

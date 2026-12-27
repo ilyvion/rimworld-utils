@@ -321,8 +321,66 @@ public class LanguageDataGeneratorTests
     [Fact]
     public void FilesWithoutMetadataAreIgnored()
     {
-        var run = Run([("/a/Test.skip.xml", File("<My.A>A</My.A>"))]);
-        Assert.Null(run.Source);
+        var run = Run([
+            ("/a/Test.skip.xml", File("<My.A>A</My.A>")),
+            ("/a/Test.xml", File("<My.B>B</My.B>")),
+        ]);
+        var assembly = run.Load();
+
+        Assert.Null(Const(assembly, "Sample.LanguageData+Keys+My", "A"));
+        Assert.Equal("My.B", Const(assembly, "Sample.LanguageData+Keys+My", "B"));
+    }
+
+    [Fact]
+    public void NoLanguageFilesWarnsAndGeneratesAnEmptyClass()
+    {
+        var run = Run([]);
+
+        AssertDiagnostic(run, "LD0011", "no language file was found");
+        Assert.NotNull(run.Load().GetType("Sample.LanguageData+Keys"));
+    }
+
+    [Fact]
+    public void LanguageFilesWithoutKeysWarnAndGenerateAnEmptyClass()
+    {
+        var run = Run([("/a/A.xml", File("")), ("/a/B.xml", File("<!-- Nothing yet -->"))]);
+
+        AssertDiagnostic(run, "LD0011", "no key was found in the language files (2)");
+        Assert.NotNull(run.Load().GetType("Sample.LanguageData+Keys"));
+    }
+
+    [Fact]
+    public void UnreadableFileWithoutKeysIsReportedOnlyAsUnreadable()
+    {
+        var run = Run(File("<My.A>unterminated"));
+
+        Assert.Equal(["LD0001"], run.GeneratorDiagnostics.Select(d => d.Id));
+        Assert.NotNull(run.Load().GetType("Sample.LanguageData+Keys"));
+    }
+
+    [Fact]
+    public void ParamsCommentsWithNoKeyAfterThemWarn()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- params: {0}: used -->
+                <My.A>{0}</My.A>
+                <!-- params: {0}: first -->
+                <!-- An ordinary comment -->
+                <!-- params: {1}: second -->
+                """
+            )
+        );
+
+        Assert.Equal(["LD0013", "LD0013"], run.GeneratorDiagnostics.Select(d => d.Id));
+        AssertDiagnostic(run, "LD0013", "'{0}: first'");
+        AssertDiagnostic(run, "LD0013", "'{1}: second'");
+        Assert.Equal(
+            [4, 6],
+            run.GeneratorDiagnostics.Select(d => d.Location.GetLineSpan().StartLinePosition.Line)
+                .Order()
+        );
     }
 
     [Fact]

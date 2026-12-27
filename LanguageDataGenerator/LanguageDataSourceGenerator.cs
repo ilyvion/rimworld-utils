@@ -86,13 +86,10 @@ public sealed class LanguageDataSourceGenerator : IIncrementalGenerator
                 {
                     spc.ReportDiagnostic(diagnostic);
                 }
-                if (source != null)
-                {
-                    spc.AddSource(
-                        $"{LanguageDataEmitter.ClassName}.g.cs",
-                        SourceText.From(source, Encoding.UTF8)
-                    );
-                }
+                spc.AddSource(
+                    $"{LanguageDataEmitter.ClassName}.g.cs",
+                    SourceText.From(source, Encoding.UTF8)
+                );
             }
         );
     }
