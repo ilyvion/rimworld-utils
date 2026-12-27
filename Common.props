@@ -196,12 +196,12 @@
     >
         <Compile
             Include="$(MSBuildThisFileDirectory)TestKit\*.cs"
-            Exclude="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs"
+            Exclude="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs;$(MSBuildThisFileDirectory)TestKit\DeclaredSettingExtensions.cs"
             Link="TestKit\%(Filename)%(Extension)"
         />
         <Compile
-            Include="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs"
-            Link="TestKit\ScribeRoundTrip.cs"
+            Include="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs;$(MSBuildThisFileDirectory)TestKit\DeclaredSettingExtensions.cs"
+            Link="TestKit\%(Filename)%(Extension)"
             Condition="'$(UseLaboratory)'=='true'"
         />
         <Publicize Include="Assembly-CSharp:RimWorld.AlertsReadout.activeAlerts" />
