@@ -18,6 +18,7 @@
 #   1  a version, size or version-mention problem; each is printed with PROBLEM
 #   4  usage error
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT="${BASH_SOURCE[0]}"
@@ -101,3 +102,4 @@ if [[ $# -gt 0 ]]; then
 fi
 
 exit "$problems"
+}

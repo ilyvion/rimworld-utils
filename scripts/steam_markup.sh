@@ -13,6 +13,7 @@
 #   0  the markup is printed
 #   1  the steamdown checkout or node was not found, or the conversion failed
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 utils_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -49,3 +50,5 @@ markup=$(awk 'NR == 1 { sub(/^steam-markup<</, ""); delim = $0; next } $0 == del
     "$tmp/output" | "$utils_dir/scripts/steam_change_note.py" finish)
 
 printf '%s\n' "$markup"
+exit
+}

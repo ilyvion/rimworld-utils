@@ -168,7 +168,7 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
   | 2 | The game exited without finishing the run (crash, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
   | 3 | The build failed, or the game never started (e.g. Steam isn't running); it prints the errors |
   | 4 | Usage error |
-  | 5 | DevTools failed to start; it prints the load errors (often a dependency mod not installed for this version: `OBJ_DIR=obj/agent scripts/build_all.sh` in that mod installs every version) and stops the game |
+  | 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |
   | 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
   | 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
 
@@ -177,6 +177,8 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
 - Run in-game tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build, plus a smoke run for code specific to versions before 1.6 ("Smoke runs on 1.3 to 1.5" below). The `update-rimworld-version` and `fix-17-warnings` skills say otherwise for themselves.
 - **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan, and the unit tests) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires and only the user can start, by typing `/bump-check-full-suite`. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts, `update-rimworld-version` on the version it adds) still does one.
 - Sessions can test different mods at the same time: a build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
+- **Your mod's dependencies and listed mods are installed for you.** A build also installs the sibling mods that the mod depends on, and a launch those in its `ModsConfig.xml` or test plan, for the same version. It builds only those whose source changed since they were installed. `Warning: Could not install <folder>` in the output means that a listed mod doesn't build, and that the run used an old copy of it or none.
+- Building one version keeps the mod's other installed versions if they match the current source, and deletes them otherwise.
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
 - Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
 - `.savedatafolder` is a throwaway test directory: only `<version>/Config/ModsConfig.xml` and `<version>/Config/Prefs.xml` are kept, so don't store anything else there that is needed later. `scripts/setup_savedata.sh [<version>...]` creates a default `Prefs.xml` for each supported version without one; without that file, 1.3 and 1.4 start in full screen.
@@ -189,7 +191,6 @@ In-game tests don't run on versions before 1.6. `scripts/smoke.sh [--timeout SEC
 - Exit codes: 0 passed, 1 the game logged errors, 2 the game exited early, 3 the build failed or the game or a dependency isn't installed, 4 usage error, 6 a game for this project is already running, 124 timed out.
 - Logs are in `.savedatafolder/smoke/<version>/`; `SmokeTest.log` has every error with its stack trace.
 - On 1.3 the game logs errors about newer `About.xml` fields of every installed mod. Only errors about the mod's own `About.xml` count; `IgnoreIfNoMatchingField="True"` on the field prevents them.
-- Like every build of one version, it leaves the mod installed for that version only. After smoke-testing a mod that others depend on (Laboratory), run `OBJ_DIR=obj/agent scripts/build_all.sh` in it.
 - The game drops defs of a class that doesn't exist without logging anything, so a smoke run doesn't notice them.
 
 ### Unit tests without the game

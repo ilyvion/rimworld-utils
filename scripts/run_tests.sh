@@ -24,6 +24,7 @@
 # code 5 this script stops the game; on 124 it leaves it running. RimTest Redux games are stopped after the run unless --keep-running.
 # The launcher's own output is in .savedatafolder/<version>/run_tests.log.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT="${BASH_SOURCE[0]}"
@@ -166,6 +167,9 @@ RUN_TESTS_STOP="$STOP_COMMAND" "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "$
 STATUS=$?
 set -e
 
+# An outdated mod can be why tests failed.
+rg --no-config '^Warning: Could not install' "$SAVE_DIR/launch-build.log" 2>/dev/null || true
+
 if [[ "$STATUS" == 5 ]] || [[ "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == false && "$STATUS" != 124 ]]; then
     if game_running; then
         stop_game && echo "Stopped the game."
@@ -184,3 +188,4 @@ if [[ "$STATUS" != 124 && ! ( "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == true
     fi
 fi
 exit "$STATUS"
+}

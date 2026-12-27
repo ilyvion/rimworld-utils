@@ -14,6 +14,7 @@
 #
 # Exit codes: 0 done, 1 no versions found, 2 usage error.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
@@ -90,3 +91,5 @@ for version in "${versions[@]}"; do
 EOF
     echo "Created $prefs"
 done
+exit
+}

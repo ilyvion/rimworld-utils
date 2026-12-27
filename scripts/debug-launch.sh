@@ -24,6 +24,7 @@
 # The first argument is the RimWorld version (default: 1.7); any further arguments are passed to
 # RimWorld.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
@@ -132,3 +133,4 @@ wait "$LAUNCH_PID"
 GAME_EXIT=$?
 set -e
 exit "$GAME_EXIT"
+}

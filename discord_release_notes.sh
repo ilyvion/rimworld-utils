@@ -11,6 +11,7 @@
 #   CHANGELOG_CONTENT    The changelog entry, in Markdown
 #   VERSION              The version shown in the header line
 #   DISCORD_WEBHOOK_URL  The webhook to post to; required by --post
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 # Makes ${#var} count characters instead of bytes
@@ -207,3 +208,5 @@ done
 if [ -n "$chunk" ]; then
   flush
 fi
+exit
+}

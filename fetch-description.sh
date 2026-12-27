@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Saves a mod's current Steam Workshop description to SteamDescription.txt.
 # Run from the mod repository's root; the Workshop id is read from About/PublishedFileId.txt.
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 id_file=About/PublishedFileId.txt
@@ -34,3 +35,5 @@ mv "$tmp" "$output"
 trap - EXIT
 
 echo "Saved the description of '$(jq -r '.title' <<<"$details")' ($id) to $output."
+exit
+}

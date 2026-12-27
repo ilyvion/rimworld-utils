@@ -14,6 +14,7 @@
 # If the release can't be completed, such as when signing the tag fails, its changes are undone.
 #
 # Tests: scripts/bump-version-tests/
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 # --- Check for flags ---
@@ -397,3 +398,5 @@ if [[ "$prerelease" != "true" ]] && git -C "$wiki_dir" rev-parse --is-inside-wor
         echo "  git -C $wiki_dir push"
     fi
 fi
+exit
+}

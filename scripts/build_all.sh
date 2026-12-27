@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # Builds the mod for every RimWorld version in About/About.xml's <supportedVersions> by calling
-# build.sh for each, emptying the target mod folder only before the first build so the result
-# contains every version's output, except that only the last version built keeps its test assemblies
+# build.sh for each, deleting outdated files from the target mod folder only before the first build so
+# the result contains every version's output, except that only the last version built keeps its test assemblies
 # and DevTools.dll (see build.sh).
 # Run it as scripts/build_all.sh, through the project's scripts symlink to rimworld-utils/scripts.
 #
@@ -12,7 +12,8 @@
 #   A formatter failure is printed and makes the script exit non-zero after the builds.
 # - --rebuild: Recompile every project (REBUILD=true for build.sh), so warnings in unchanged code
 #   are reported again.
-# OBJ_DIR is passed on to build.sh.
+# OBJ_DIR is passed on to build.sh. The user's own mods that this one depends on are installed too, but
+# not those that are only in a ModsConfig.xml.
 #
 # Each version's build output goes to a log file. The script prints every distinct warning and error
 # per version, then a summary, and exits non-zero if any version failed to build.
@@ -21,6 +22,7 @@
 # assemblies checked while it builds; stale ones are listed after the summary, without failing the
 # script.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
@@ -76,7 +78,8 @@ keep_mod_folder=false
 for version in "${versions[@]}"; do
     log="$log_dir/$version.log"
     status=0
-    REBUILD="$rebuild" SKIP_MOD_FOLDER_REMOVAL="$keep_mod_folder" scripts/build.sh "$version" \
+    REBUILD="$rebuild" SKIP_MOD_FOLDER_REMOVAL="$keep_mod_folder" \
+        SKIP_LISTED_MODS=true scripts/build.sh "$version" \
         >"$log" 2>&1 || status=$?
     keep_mod_folder=true
 
@@ -123,3 +126,5 @@ if [[ -n "$refs_log" ]] && ! wait "$refs_pid"; then
 fi
 
 [[ ${#failed[@]} -eq 0 ]] && ! $format_failed
+exit
+}

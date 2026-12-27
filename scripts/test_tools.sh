@@ -16,6 +16,7 @@
 #
 # Exit codes: 0 every check passed, 1 at least one failed, 2 usage error or a missing command.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -uo pipefail
 
 SHELLCHECK=shellcheck-py==0.12.0.1
@@ -107,3 +108,4 @@ for i in "${!names[@]}"; do
     fi
 done
 exit "$failed"
+}

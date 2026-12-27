@@ -26,6 +26,7 @@
 # Usage: hot-reload.sh [<version>] [<dotnet watch options>] [-- <RimWorld arguments>]
 # The version defaults to 1.7. Intermediate output goes to obj/watch/<version> in each project.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
@@ -165,3 +166,5 @@ if [[ "${1:-}" == --launch ]]; then
 else
     watch "$@"
 fi
+exit
+}

@@ -9,6 +9,7 @@
 #   0  no problems
 #   1  the size is over the limit, entries are joined, there is a double quote, or the conversion failed
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
@@ -35,3 +36,4 @@ while IFS= read -r line; do
 done <<<"$unreleased"
 
 exit "$status"
+}

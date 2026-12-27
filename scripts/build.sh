@@ -4,6 +4,19 @@
 # Run it from the project folder as scripts/build.sh, through the project's scripts symlink to
 # rimworld-utils/scripts. Meant to be used with the tasks.json file from this repository.
 #
+# Usage: build.sh [--if-outdated | --dependencies] [version]
+# - --if-outdated: Do nothing if the version is installed and was built from the mod's current source.
+# - --dependencies: Install only the user's own mods that this one depends on.
+#
+# With the mod, it installs the user's other mods (own_mods.py) that this one depends on, or that the
+# save folder's ModsConfig.xml or the launched test plan lists, for the same version. Those that are
+# already installed from their current source are left alone. A build fails if one the mod depends on
+# can't be installed; for a listed one it prints a line that starts with "Warning: Could not install".
+#
+# .install-state in the installed mod holds a fingerprint of the source each version was built from.
+# Installing one version keeps the others that were built from the current source and deletes the rest,
+# so an installed version is never older than the mod's shared files.
+#
 # Configuration is loaded from .vscode/build_config.sh.
 # The script expects the following variables to be set:
 # - MOD_NAME: Name of the mod (required)
@@ -14,7 +27,7 @@
 #   Preview.png, PublishedFileId.txt and ModIcon.png are copied unless other files are named here.
 # - EXTRA_RW_<major>_<minor>_FILES (e.g. EXTRA_RW_1_7_FILES): Array of additional files to copy when building that version (optional, default: empty)
 # - SKIP_BUILD: If set to true, the build step is skipped (optional, default false)
-# - SKIP_MOD_FOLDER_REMOVAL: If set to true, the target mod folder is not emptied before copying (optional, default false)
+# - SKIP_MOD_FOLDER_REMOVAL: If set to true, nothing in the target mod folder is deleted before copying (optional, default false)
 #
 # Read from the environment only, not from the config file:
 # - OBJ_DIR: Folder, relative to each project, that holds intermediate output as <OBJ_DIR>/<version>
@@ -23,12 +36,17 @@
 # - REBUILD: If set to true, every project of the mod is recompiled, so warnings in unchanged code
 #   are reported again.
 # - REFS_DIR: Folder other mods' reference assemblies resolve from (optional, default: .deps/refs).
+# - SKIP_LISTED_MODS: If set to true, only mods that this one depends on are installed with it.
+# - SMOKE_SAVE_DIR: Save folder of a smoke run, used in place of .savedatafolder/<version>.
+# - TEST_PLAN: Name of the DevTools test plan that is about to be launched.
 # - INSTALL_LOCK_FD: Set by gabs-launch.sh: its open file descriptor for the install lock,
 #   Mods/.install-lock, which stays locked after this script exits, until that launcher closes it.
 #
 # Installing into a Mods folder waits for the install lock, which another mod's build.sh holds while
-# it installs, and its gabs-launch.sh until the game has started.
+# it installs, and its gabs-launch.sh until the game has started. The other mods are checked and
+# installed under the same lock, so no other build can replace them before this mod's game starts.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 maybe_copy() {
@@ -54,6 +72,46 @@ get_script_path() {
     local DIR
     DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
     echo "$DIR/$(basename "$SOURCE")"
+}
+
+MODE=build
+case "${1:-}" in
+    --if-outdated | --dependencies) MODE="${1#--}"; shift ;;
+    -*)
+        echo "Unknown option: $1" >&2
+        exit 2
+        ;;
+esac
+
+PROJECT_DIR="$(pwd -P)"
+UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+
+# Lists the content of a repository's working tree, committed or not, or only of the given paths in it.
+tree_content() (
+    cd "$1" || exit 1
+    shift
+    dir="$(mktemp -d)" || exit 1
+    trap 'rm -rf "$dir"' EXIT
+    # With a copy of the index, git reads only the files that changed.
+    cp "$(git rev-parse --git-path index)" "$dir/index" || exit 1
+    export GIT_INDEX_FILE="$dir/index"
+    git add -A -- "${@:-.}" && tree="$(git write-tree)" && git ls-tree -r "$tree" -- "$@"
+)
+
+# A fingerprint of everything the installed files are made from: the mod's source and the shared build
+# files, but not notes, release check markers or .savedatafolder. Prints nothing if the mod isn't a
+# git repository.
+source_fingerprint() {
+    local mod shared
+    [[ -e .git ]] || return 0
+    mod="$(tree_content . 2>/dev/null)" || return 0
+    shared="$(tree_content "$UTILS_DIR" Common.props Common.targets AssetPackBaker \
+        LaboratoryVersionAnalyzer LanguageDataGenerator TaggedUnions scripts/build.sh 2>/dev/null)" || return 0
+    {
+        echo "$CONFIGURATION"
+        echo "$shared"
+        grep -vP '\t(\.savedatafolder/|\.claude/|\.full_suite$|\.rimbridge_run|(?!CHANGELOG\.md$|README\.md$)[^/]*\.md$)' <<<"$mod"
+    } | sha1sum | cut -c1-40
 }
 
 # Load configuration
@@ -101,6 +159,70 @@ case "${SKIP_BUILD,,}" in
         ;;
 esac
 
+CLEANUP_ROOT="$(dirname "$TARGET")"
+STATE_FILE="$TARGET/.install-state"
+# Taken before the build, so a change made during it counts as not installed.
+FINGERPRINT="$(source_fingerprint)"
+
+# Whether version $1 is installed and was built from the current source.
+is_current() {
+    [[ -n "$FINGERPRINT" && -d "$TARGET/$1" ]] \
+        && grep -qxF -- "$1 $FINGERPRINT" "$STATE_FILE" 2>/dev/null
+}
+
+# Waits until no other mod is being installed or started. The lock file holds the name of the mod that
+# has the lock. A folder that isn't named Mods isn't the game's and has no lock.
+take_install_lock() {
+    [[ "$(basename "$CLEANUP_ROOT")" == Mods ]] || return 0
+    if [[ -z "${INSTALL_LOCK_FD:-}" ]]; then
+        mkdir -p "$CLEANUP_ROOT"
+        exec {INSTALL_LOCK_FD}>>"$CLEANUP_ROOT/.install-lock"
+    fi
+    if ! flock --nonblock "$INSTALL_LOCK_FD"; then
+        echo "Waiting for $(cat "$CLEANUP_ROOT/.install-lock"), which is being installed or started"
+        flock "$INSTALL_LOCK_FD"
+    fi
+    echo "$MOD_NAME on RimWorld $RIMWORLD_VERSION ($PWD)" >"$CLEANUP_ROOT/.install-lock"
+}
+
+# Installs the user's other mods that this one is used with, unless they are up to date. Needs the
+# install lock.
+install_own_mods() {
+    [[ "$(basename "$CLEANUP_ROOT")" == Mods ]] || return 0
+    local args=(. "$RIMWORLD_VERSION") mods kind folder
+    if [[ "$MODE" == build && "${SKIP_LISTED_MODS:-false}" != true ]]; then
+        args+=(--mod-list "${SMOKE_SAVE_DIR:-.savedatafolder/$RIMWORLD_VERSION}/Config/ModsConfig.xml")
+        [[ -z "${TEST_PLAN:-}" ]] || args+=(--plan "$TEST_PLAN")
+    fi
+    mods="$(python3 "$UTILS_DIR/scripts/own_mods.py" "${args[@]}")"
+    while IFS=$'\t' read -r kind folder; do
+        # A mod whose install led to this one is skipped.
+        [[ -n "$folder" && ":${INSTALLING_MODS:-}:" != *":$folder:"* ]] || continue
+        # This mod's own settings are left out; OBJ_DIR and the lock are shared.
+        if ! (
+            export INSTALL_LOCK_FD INSTALLING_MODS="${INSTALLING_MODS:-}:$PROJECT_DIR"
+            cd "$folder" && env -u CONFIGURATION -u MOD_NAME -u TARGET -u SKIP_BUILD \
+                -u SKIP_MOD_FOLDER_REMOVAL -u REBUILD -u REFS_DIR -u RimWorldSteamWorkshopFolderPath \
+                scripts/build.sh --if-outdated "$RIMWORLD_VERSION" </dev/null
+        ); then
+            if [[ "$kind" == needed ]]; then
+                echo "$MOD_NAME needs $folder, which could not be installed for RimWorld $RIMWORLD_VERSION." >&2
+                return 1
+            fi
+            echo "Warning: Could not install $folder for RimWorld $RIMWORLD_VERSION; its installed copy is missing or outdated."
+        fi
+    done <<<"$mods"
+}
+
+if [[ "$MODE" != build ]]; then
+    # Also when this mod is up to date, one it depends on may not be.
+    take_install_lock
+    install_own_mods
+    if [[ "$MODE" == dependencies ]] || is_current "$RIMWORLD_VERSION"; then
+        exit 0
+    fi
+    echo "Installing $MOD_NAME for RimWorld $RIMWORLD_VERSION: no installed copy matches its source"
+fi
 
 mkdir -p ".savedatafolder/$RIMWORLD_VERSION"
 
@@ -137,29 +259,42 @@ dotnet build --configuration "$CONFIGURATION" \
     "${OBJ_DIR_PROPERTY[@]}" \
     "$MOD_NAME.sln"
 
-# Installing changes the Mods folder that every game loads from, so it waits while another mod is
-# being installed or its game is starting. The lock file holds the name of the mod that has the lock.
-CLEANUP_ROOT="$(dirname "$TARGET")"
-if [[ "$(basename "$CLEANUP_ROOT")" == Mods ]]; then
-    if [[ -z "${INSTALL_LOCK_FD:-}" ]]; then
-        mkdir -p "$CLEANUP_ROOT"
-        exec {INSTALL_LOCK_FD}>>"$CLEANUP_ROOT/.install-lock"
-    fi
-    if ! flock --nonblock "$INSTALL_LOCK_FD"; then
-        echo "Waiting for $(cat "$CLEANUP_ROOT/.install-lock"), which is being installed or started"
-        flock "$INSTALL_LOCK_FD"
-    fi
-    echo "$MOD_NAME on RimWorld $RIMWORLD_VERSION ($PWD)" >"$CLEANUP_ROOT/.install-lock"
+# Installing changes the Mods folder that every game loads from. The other mods come first: each
+# install deletes every mod's test assemblies, and this mod has to keep its own.
+if [[ "$MODE" == build ]]; then
+    take_install_lock
+    install_own_mods
 fi
+# Again, since the other mods' installs put their names in the lock file.
+take_install_lock
 
-# remove mod folder
+# Other versions whose installed files stay, and their lines for .install-state.
+KEPT_VERSIONS=()
+KEPT_STATE=""
+if [[ -f "$STATE_FILE" ]]; then
+    KEPT_STATE="$(grep -v "^${RIMWORLD_VERSION//./\\.} " "$STATE_FILE" || true)"
+fi
+rm -f "$STATE_FILE"
+
+# remove what is outdated from the mod folder
 case "${SKIP_MOD_FOLDER_REMOVAL,,}" in
     true|1|yes|on)
         echo "Skipping mod folder removal because SKIP_MOD_FOLDER_REMOVAL is set to true."
         ;;
     *)
         mkdir -p "$TARGET"
-        find "$TARGET" -mindepth 1 -delete
+        if [[ -n "$FINGERPRINT" ]]; then
+            KEPT_STATE="$(grep -F -- " $FINGERPRINT" <<<"$KEPT_STATE" || true)"
+        else
+            KEPT_STATE=""
+        fi
+        KEEP=()
+        while read -r version _; do
+            [[ -n "$version" && -d "$TARGET/$version" ]] || continue
+            KEPT_VERSIONS+=("$version")
+            KEEP+=(! -name "$version")
+        done <<<"$KEPT_STATE"
+        find "$TARGET" -mindepth 1 -maxdepth 1 "${KEEP[@]}" -exec rm -rf -- {} +
         ;;
 esac
 
@@ -192,16 +327,18 @@ for file in "${EXTRA_FILES[@]}"; do
         echo "Warning: Extra file '$file' from 'EXTRA_FILES' does not exist, skipping."
     fi
 done
-EXTRA_RW_VERSION_FILES="EXTRA_RW_${RIMWORLD_VERSION//./_}_FILES"
-EXTRA_RW_VERSION_FILES_REF="${EXTRA_RW_VERSION_FILES}[@]"
-for file in "${!EXTRA_RW_VERSION_FILES_REF}"; do
-    if [[ -e "$file" ]]; then
-        dest="$(dirname "$TARGET/$file")"
-        mkdir -p "$dest"
-        maybe_copy "$file" "$dest"
-    else
-        echo "Warning: Extra RW version ${RIMWORLD_VERSION} file '$file' from '${EXTRA_RW_VERSION_FILES}' does not exist, skipping."
-    fi
+for version in "$RIMWORLD_VERSION" "${KEPT_VERSIONS[@]}"; do
+    EXTRA_RW_VERSION_FILES="EXTRA_RW_${version//./_}_FILES"
+    EXTRA_RW_VERSION_FILES_REF="${EXTRA_RW_VERSION_FILES}[@]"
+    for file in "${!EXTRA_RW_VERSION_FILES_REF}"; do
+        if [[ -e "$file" ]]; then
+            dest="$(dirname "$TARGET/$file")"
+            mkdir -p "$dest"
+            maybe_copy "$file" "$dest"
+        else
+            echo "Warning: Extra RW version ${version} file '$file' from '${EXTRA_RW_VERSION_FILES}' does not exist, skipping."
+        fi
+    done
 done
 
 find About -type f | sort | while IFS= read -r file; do
@@ -214,3 +351,11 @@ done
 (cd "$TARGET" && find . -name '*.Tests.dll' -not -path "*/$RIMWORLD_VERSION/*" -delete)
 
 find "$TARGET" -iname '*.dll' -exec touch {}.hotswap \;
+
+# Written last, so an install that was cut short counts as outdated.
+{
+    [[ -z "$KEPT_STATE" ]] || echo "$KEPT_STATE"
+    [[ -z "$FINGERPRINT" ]] || echo "$RIMWORLD_VERSION $FINGERPRINT"
+} >"$STATE_FILE"
+exit
+}

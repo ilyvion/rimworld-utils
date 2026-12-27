@@ -13,6 +13,7 @@
 #
 # Tests: scripts/bump-version-tests/reminder.sh
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT="${BASH_SOURCE[0]}"
@@ -38,3 +39,5 @@ reminder_file="$(bump_check_reminder_file)"
 echo "- $text" >>"$reminder_file"
 echo "Reminders for the next release of $(basename "$PWD") ($reminder_file):"
 sed 's/^/  /' "$reminder_file"
+exit
+}

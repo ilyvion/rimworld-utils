@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that a mod works in the RimWorld versions its in-game tests don't run on. For each version it
-# builds and installs the mod, starts the game with only the mod, the mods it depends on, Core and the
+# builds and installs the mod and the user's own mods it depends on, starts the game with only the mod, the mods it depends on, Core and the
 # expansions, waits for the main menu, makes a small map, runs it for 2000 ticks and quits. The run
 # fails if the game logs an error on the way. It finds the project from its own path, so it must be
 # called through the project's scripts symlink (scripts/smoke.sh).
@@ -32,6 +32,7 @@
 #   1    the game logged errors
 #   0    every version passed
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT="${BASH_SOURCE[0]}"
@@ -138,6 +139,11 @@ prepare() {
     mkdir -p "$SAVE_DIR/Config"
     # Not every mod's .savedatafolder has a .gitignore.
     echo '*' >"$PROJECT_DIR/.savedatafolder/smoke/.gitignore"
+    if ! OBJ_DIR="${OBJ_DIR:-obj/agent}" scripts/build.sh --dependencies "$version" \
+        >"$SAVE_DIR/dependencies-build.log" 2>&1; then
+        tail -n 40 "$SAVE_DIR/dependencies-build.log" >&2
+        return 1
+    fi
     python3 "$UTILS_DIR/scripts/smoke_mods.py" config . "$HELPER_ID" "$version" "$GAME_DIR" \
         "$mods_dir" "$workshop" >"$SAVE_DIR/Config/ModsConfig.xml" || return 1
     # With development mode on, the game checks all defs for errors.
@@ -276,3 +282,5 @@ for status in 3 2 124 1; do
         [[ "${STATUS[$version]}" != "$status" ]] || exit "$status"
     done
 done
+exit
+}

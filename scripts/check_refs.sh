@@ -18,6 +18,7 @@
 # Exit status: 1 when the build against fresh refs fails (no option), when any ref is stale
 # (--list), or when a stale ref's original is gone (--update); otherwise 0.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 mode=check
@@ -103,3 +104,5 @@ if [[ $status -ne 0 ]]; then
     exit 1
 fi
 echo "The build against fresh refs succeeds. To refresh the refs: scripts/check_refs.sh --update"
+exit
+}

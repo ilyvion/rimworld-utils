@@ -8,6 +8,7 @@
 # - --list: only list the stale refs, without building.
 # OBJ_DIR is passed on to check_refs.sh.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -58,3 +59,5 @@ echo "=== Summary ==="
 printf '%s\n' "${summary[@]}"
 
 [[ "$failed" == false ]]
+exit
+}

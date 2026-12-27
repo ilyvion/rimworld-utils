@@ -119,8 +119,7 @@ def mod_list(mod, helper, version, game, folders):
             if missing_version(folder, version):
                 raise ModError(
                     f"{of_name} needs {name}, but {folder} was installed without its files for"
-                    f" RimWorld {version}. If it is one of your own mods, running"
-                    " `OBJ_DIR=obj/agent scripts/build_all.sh` in it installs every version."
+                    f" RimWorld {version}"
                 )
             add_dependencies(dependency, name)
             early = CORE in ids(dependency.find("loadBefore"))

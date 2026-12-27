@@ -13,6 +13,7 @@
 #   partial            Write .rimbridge_run_partial from the report read on stdin: some things
 #                      passed. Removes .rimbridge_run.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 UTILS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
@@ -178,3 +179,5 @@ case "${1:-}" in
         exit 4
         ;;
 esac
+exit
+}

@@ -13,6 +13,7 @@
 # STEAM_COMMON, GAMES_DIR and RIMWORLD_EXECUTABLE in .vscode/build_config.sh are described in
 # launch_lib.sh.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
@@ -40,3 +41,5 @@ if [[ "$HAS_LOGFILE" == true ]]; then
     exec_game
 fi
 (exec_game) 2>&1 | tee >(strip_colors >"$SAVE_DIR/Player.log")
+exit
+}

@@ -76,7 +76,7 @@
 #
 # Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being
-# launched. That build uses OBJ_DIR=obj/agent unless OBJ_DIR is already set (see build.sh).
+# launched, and so are the user's other mods in the mod list or test plan. That build uses OBJ_DIR=obj/agent unless OBJ_DIR is already set (see build.sh).
 # From that build's install step until the game has loaded (for a test plan, until the plan has
 # finished), the script holds the lock Mods/.install-lock, which other mods' builds wait for before
 # installing: they delete every mod's test assemblies.
@@ -84,6 +84,7 @@
 # before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
 # else game-exited.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
@@ -148,7 +149,14 @@ if [[ "$(basename "$(dirname "$TARGET")")" == Mods ]]; then
     exec {INSTALL_LOCK_FD}>>"$(dirname "$TARGET")/.install-lock"
 fi
 
-OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" \
+TEST_PLAN=""
+for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
+    case "${FORWARDED_ARGS[i]}" in
+        --test-plan|-p) TEST_PLAN="${FORWARDED_ARGS[i + 1]:-}" ;;
+    esac
+done
+
+OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" TEST_PLAN="$TEST_PLAN" \
     "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
     | tee "$SAVE_DIR/launch-build.log"
 
@@ -181,7 +189,7 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     else
         HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
     fi
-    # build.sh empties the mod folder, so the config is written after it. Test.log is truncated
+    # build.sh deletes Configs from the mod folder, so the config is written after it. Test.log is truncated
     # by DevTools at the start of each run; remove it too so a stale one can't be read.
     mkdir -p "$TARGET/Configs"
     # The project's own Configs/$CONFIG_NAME.xml (optional; DevTools settings such as
@@ -355,3 +363,4 @@ GAME_EXIT=$?
 set -e
 restore_instance_config
 exit "$GAME_EXIT"
+}

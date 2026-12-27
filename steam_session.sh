@@ -19,6 +19,7 @@
 # Neither command fails the release: problems are reported as workflow warnings, and the release then logs in with
 # the credentials.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 : "${STEAM_SESSION_REPO:?}" "${GH_TOKEN:?}" "${STEAM_USERNAME:?}" "${STEAM_PASSWORD:?}" "${STEAM_TFASEED:?}"
@@ -141,3 +142,5 @@ save) save ;;
     exit 2
     ;;
 esac
+exit
+}

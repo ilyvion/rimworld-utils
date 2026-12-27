@@ -12,6 +12,7 @@
 #
 # Exit codes: 0 every build succeeded, 1 at least one failed, 2 usage error or a missing checkout.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -uo pipefail
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
@@ -72,3 +73,4 @@ for i in "${!variants[@]}"; do
     cat "$logs/${variants[$i]}"
 done
 exit "$failed"
+}

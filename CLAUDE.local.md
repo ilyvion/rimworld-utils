@@ -21,7 +21,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all five |
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
-| `scripts/build.sh` | `test_about_files.sh` and `test_assembly_cleanup.sh` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
+| `scripts/build.sh`, `scripts/own_mods.py` | `test_about_files.sh`, `test_assembly_cleanup.sh` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
 | `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, and for `SmokeTest/` also a `scripts/smoke.sh` run of one mod from its root |
@@ -38,6 +38,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
 | `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py`, and for `launch.json` also `scripts/launch-tests/test_launch_commands.py` |
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
+| A new shell script, or the first or last lines of one | `scripts/build-tests/test_install_state.py`, which checks that the whole script is in a `{ }` group that ends with `exit` |
 | A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
 | The "Build Mod", "Check Formatting" and "List Skipped About Files" steps, `ABOUT_FILES` or the artifact's paths in `.github/workflows/build_mod.yml`, or `ABOUT_FILES` in `scripts/build.sh` | `scripts/build-workflow-tests/test_build_mod.py` |
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
@@ -49,6 +50,6 @@ Run only what covers the change, and run independent checks at the same time. `s
 
 ## Effect on the mods
 
-The mods use this directory's working tree through symlinks and imports, so an edit takes effect in all of them at once, before it is committed. Their GitHub workflows use the pushed `main`.
+The mods use this directory's working tree through symlinks and imports, so an edit takes effect in all of them at once, before it is committed. Another session may be running a script while you edit it: the `{ }` group around each script makes Bash read it whole first, so only runs that start later use the edit. Their GitHub workflows use the pushed `main`.
 
 TestKit uses ilyvion.Laboratory, and the Laboratory's workflows use this repository, so push this repository first and the Laboratory after it. `.github/workflows/check_testkit.yml` allows for that order: in this repository's CI, TestKit not building with the pushed Laboratory is only a warning, and the Laboratory's own CI calls the same workflow and fails on it.

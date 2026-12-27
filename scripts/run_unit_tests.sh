@@ -25,6 +25,7 @@
 # Exits with 0 if every test passed or there is no unit test project, with 1 if a build or test
 # failed for any version, and with 2 on a usage error.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 MONO_IMAGE=docker.io/library/mono:6.12
@@ -139,3 +140,5 @@ if [[ ${#failed[@]} -gt 0 ]]; then
     exit 1
 fi
 echo "Passed for RimWorld: ${versions[*]}"
+exit
+}

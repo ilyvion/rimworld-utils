@@ -18,7 +18,7 @@ Not for:
 
 ## Shared tools
 
-`../ilyvion.Laboratory/Source/ilyvion.Laboratory.BridgeTools` holds tools that are useful for every mod. They are available in any game that has `ilyvion.laboratory` enabled in its `ModsConfig.xml` and a Debug build of it installed for the RimWorld version (`OBJ_DIR=obj/agent scripts/build_all.sh` in `ilyvion.Laboratory` installs every version).
+`../ilyvion.Laboratory/Source/ilyvion.Laboratory.BridgeTools` holds tools that are useful for every mod. They are available in any game that has `ilyvion.laboratory` enabled in its `ModsConfig.xml` and a Debug build of it installed for the RimWorld version, which the launch takes care of.
 
 - **`laboratory/click_screen_point`** (1.6 and 1.7): clicks a point on the screen, given as `x` and `y` in the coordinates of `screenRect` in `rimworld/get_ui_layout`, with `button` `left` (default), `right` or `middle`. It works in windows, the main menu and the HUD. It returns the window at the point and the windows the click opened and closed. `success` only means that the click was sent, so check its effect. On a screenshot, divide pixel positions by the UI scale. It doesn't drag or scroll, and doesn't toggle checkboxes, which read the physical mouse: use `rimworld/click_ui_target` with the checkbox's target from `rimworld/get_ui_layout` (it toggles the checkbox even when its result says `changed: false`).
 

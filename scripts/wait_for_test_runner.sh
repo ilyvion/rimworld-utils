@@ -27,6 +27,7 @@
 # run_tests.sh sets RUN_TESTS_STOP to its stop command, which the messages for 5 and 124 then name
 # instead of games_stop/games_status.
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -226,3 +227,4 @@ if [[ "$result" == *'Result: Passed'* ]]; then
     exit 0
 fi
 exit 1
+}

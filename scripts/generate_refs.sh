@@ -4,6 +4,7 @@
 #
 # The existing refs are replaced only once the new ones are complete. Exit status: 1 when a link in
 # .deps/originals is broken or no refs were made, refasmer's own when it fails; otherwise 0.
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.deps"
@@ -27,3 +28,5 @@ fi
 
 rm -rf refs
 mv "$work_dir/refs" refs
+exit
+}

@@ -21,6 +21,7 @@
 #      changed
 #   4  usage error or rejected entry; nothing changed
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 SCRIPT="${BASH_SOURCE[0]}"
@@ -282,3 +283,5 @@ SECTION="$section" ENTRIES="${entries%$'\n'}" awk '
 
 cat "$tmp" >"$changelog"
 "$SCRIPT_DIR/unreleased_changelog.sh" "$changelog"
+exit
+}

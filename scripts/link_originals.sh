@@ -8,6 +8,7 @@
 # - ORIGINALS: Array of Steam Workshop item IDs to symlink (required)
 # - ORIGINALS_ROOT: Directory containing the Workshop items, keyed by ID (required)
 
+{ # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 shopt -s nullglob
 
@@ -145,3 +146,5 @@ fi
 if [[ "$SYMLINKS_CHANGED" == false && "$README_CHANGED" == false ]]; then
     echo "Everything is already in sync."
 fi
+exit
+}
