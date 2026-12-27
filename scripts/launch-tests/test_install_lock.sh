@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Tests that a build of one mod waits while another mod's game is starting, since installing a mod
+# deletes every mod's test assemblies. Runs gabs-launch.sh and build.sh on two throwaway mods that
+# share a Mods folder, with fake dotnet and flatpak-spawn commands and a fake game.
+#
+# Usage: scripts/launch-tests/test_install_lock.sh
+set -uo pipefail
+
+src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+base=$(mktemp -d -t launch-tests.XXXXXX)
+mkdir "$base/bin"
+export PATH="$base/bin:$PATH" HOME="$base/home" FAKE_BASE="$base"
+unset OBJ_DIR REBUILD REFS_DIR GABP_SERVER_PORT TEST_RAND_SEED
+
+# Fails for a mod with a broken file. Leaves a process running, like the real one's build servers.
+cat >"$base/bin/dotnet" <<'FAKE'
+#!/usr/bin/env bash
+sleep 60 </dev/null >/dev/null 2>&1 &
+echo $! >>"$FAKE_BASE/servers"
+[[ ! -e broken ]]
+FAKE
+
+# Runs commands meant for the host directly, but the fake game in place of the real launch.
+cat >"$base/bin/flatpak-spawn" <<'FAKE'
+#!/usr/bin/env bash
+shift
+[[ "$*" == *"flatpak run"* ]] || exec "$@"
+exec "$FAKE_BASE/bin/fake-game" "$@"
+FAKE
+
+# Loads its mod's assemblies once $scenario/load exists, then writes Test.log if it runs tests. Writes
+# a plan's end line once $scenario/finish-plan exists, and exits once $scenario/quit does.
+cat >"$base/bin/fake-game" <<'FAKE'
+#!/usr/bin/env python3
+import glob, mmap, os, sys, time
+
+scenario = os.environ["SCENARIO"]
+save_dir = next(a for a in sys.argv if a.startswith("-savedatafolder=")).split("=", 1)[1]
+
+
+def reached(name):
+    return os.path.exists(f"{scenario}/{name}")
+
+
+def wait_for(name):
+    while not reached(name):
+        if reached("quit"):
+            sys.exit(0)
+        time.sleep(0.05)
+
+
+open(f"{scenario}/started", "w").close()
+wait_for("load")
+maps = []
+for path in glob.glob(f"{scenario}/Mods/ModA/1.7/Assemblies/*.dll"):
+    with open(path, "rb") as file:
+        maps.append(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
+if "--test" in sys.argv or "--test-plan" in sys.argv:
+    with open(f"{save_dir}/Test.log", "w") as log:
+        log.write("Starting tests with seed: 1\nTest runner finished. Result: Passed\n")
+wait_for("finish-plan")
+with open(f"{save_dir}/Test.log", "a") as log:
+    log.write("Test plan finished. Result: Passed\n")
+wait_for("quit")
+FAKE
+chmod +x "$base"/bin/*
+
+# Creates ModA and ModB in $base/$1, both installed into $base/$1/Mods.
+setup() {
+    echo "## $1"
+    export SCENARIO=$base/$1
+    local mod
+    for mod in ModA ModB; do
+        mkdir -p "$SCENARIO/$mod/.vscode" "$SCENARIO/$mod/1.7/Assemblies" "$SCENARIO/$mod/About" \
+            "$SCENARIO/Mods"
+        ln -s "$src" "$SCENARIO/$mod/scripts"
+        printf '%s\n' "MOD_NAME=$mod" "TARGET='$SCENARIO/Mods/$mod'" \
+            >"$SCENARIO/$mod/.vscode/build_config.sh"
+        printf '<packageId>test.%s</packageId>\n' "$mod" >"$SCENARIO/$mod/About/About.xml"
+        local dll
+        for dll in "$mod" "$mod.Tests" DevTools; do
+            echo dll >"$SCENARIO/$mod/1.7/Assemblies/$dll.dll"
+        done
+    done
+}
+
+launch_a() {
+    (cd "$SCENARIO/ModA" && exec scripts/gabs-launch.sh "$@") >"$SCENARIO/launch.log" 2>&1 </dev/null &
+    launch_pid=$!
+}
+build_b() {
+    (cd "$SCENARIO/ModB" && exec scripts/build.sh 1.7) >"$SCENARIO/build.log" 2>&1 </dev/null &
+    build_pid=$!
+}
+
+# Waits up to 15 seconds for a command to succeed.
+eventually() {
+    local deadline=$((SECONDS + 15))
+    until "$@"; do
+        ((SECONDS < deadline)) || return 1
+        sleep 0.1
+    done
+}
+exited() { ! kill -0 "$1" 2>/dev/null; }
+running() { kill -0 "$1" 2>/dev/null; }
+installed() { [[ -f "$SCENARIO/Mods/$1/1.7/Assemblies/$1.Tests.dll" ]]; }
+b_done() { exited "$build_pid" && installed ModB; }
+# Whether ModB's build is still being held back some time after it could have finished.
+b_waits() { sleep 1.5; running "$build_pid" && installed ModA && ! installed ModB; }
+quit_game() { touch "$SCENARIO/quit"; eventually exited "$launch_pid"; }
+
+failed=0
+# Reports whether the command before it succeeded.
+check() {
+    if [ $? = 0 ]; then
+        echo "ok    $1"
+    else
+        echo "FAIL  $1"
+        tail -n 20 "$SCENARIO"/*.log | sed 's/^/      /'
+        failed=1
+    fi
+}
+
+setup test-run
+launch_a --test --exit
+eventually test -e "$SCENARIO/started"
+check "the launch's own build doesn't wait for the launch"
+build_b
+b_waits
+check "a build waits while a test run's game is starting"
+rg -q 'Waiting.*ModA' "$SCENARIO/build.log"
+check "the waiting build names the mod it waits for"
+touch "$SCENARIO/load"
+eventually b_done && running "$launch_pid"
+check "the build goes on once the tests have started, while the game is running"
+quit_game
+
+setup test-plan
+launch_a --test-plan Plan --exit
+eventually test -e "$SCENARIO/started"
+touch "$SCENARIO/load"
+eventually test -e "$SCENARIO/ModA/.savedatafolder/1.7/Test.log"
+build_b
+b_waits
+check "a build waits for a whole test plan, whose jobs start games of their own"
+touch "$SCENARIO/finish-plan"
+eventually b_done && running "$launch_pid"
+check "the build goes on once the plan has finished"
+quit_game
+
+setup no-test-arguments
+launch_a
+eventually test -e "$SCENARIO/started"
+build_b
+b_waits
+check "a build waits while a game without test arguments is starting"
+touch "$SCENARIO/load"
+eventually b_done && running "$launch_pid"
+check "the build goes on once that game has loaded its test assemblies"
+quit_game
+
+setup no-test-assemblies
+rm "$SCENARIO/ModA/1.7/Assemblies"/{ModA.Tests,DevTools}.dll
+launch_a
+eventually test -e "$SCENARIO/started"
+build_b
+eventually b_done && running "$launch_pid"
+check "a game that has no test assemblies to load holds no build back"
+quit_game
+
+setup game-exits
+launch_a --test --exit
+eventually test -e "$SCENARIO/started"
+quit_game
+build_b
+eventually b_done
+check "a build goes on after a game that exited before its tests started"
+
+setup launch-build-fails
+touch "$SCENARIO/ModA/broken"
+launch_a --test --exit
+eventually exited "$launch_pid"
+build_b
+eventually b_done
+check "a build goes on after a launch whose build failed"
+
+xargs kill <"$base/servers" 2>/dev/null
+if [ "$failed" = 0 ]; then
+    cd / && rm -rf "$base"
+else
+    echo "Files: $base"
+fi
+exit "$failed"

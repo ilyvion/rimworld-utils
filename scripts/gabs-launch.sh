@@ -83,6 +83,9 @@
 # Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being
 # launched. That build uses OBJ_DIR=obj/agent unless OBJ_DIR is already set (see build.sh).
+# From that build's install step until the game has loaded (for a test plan, until the plan has
+# finished), the script holds the lock Mods/.install-lock, which other mods' builds wait for before
+# installing: they delete every mod's test assemblies.
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
 # before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
 # else game-exited.
@@ -169,7 +172,17 @@ on_exit() {
 }
 trap on_exit EXIT
 
-OBJ_DIR="${OBJ_DIR:-obj/agent}" "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
+TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
+# build.sh locks this descriptor when it starts installing. A lock lasts until every copy of its
+# descriptor is closed, so it stays held here until release_install_lock's process exits.
+INSTALL_LOCK_FD=""
+if [[ "$(basename "$(dirname "$TARGET")")" == Mods ]]; then
+    mkdir -p "$(dirname "$TARGET")"
+    exec {INSTALL_LOCK_FD}>>"$(dirname "$TARGET")/.install-lock"
+fi
+
+OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" \
+    "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
     | tee "$SAVE_DIR/launch-build.log"
 
 RUNNING_TESTS=false
@@ -201,7 +214,6 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     else
         HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
     fi
-    TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
     # build.sh empties the mod folder, so the config is written after it. Test.log is truncated
     # by DevTools at the start of each run; remove it too so a stale one can't be read.
     mkdir -p "$TARGET/Configs"
@@ -296,6 +308,38 @@ if [[ -n "${GABP_SERVER_PORT:-}" ]]; then
     )
 fi
 
+# Whether the game still needs its mod's installed files to stay as they are.
+game_is_starting() {
+    if [[ "$RUNNING_TESTS" == true && "$CONFIG_NAME" == TestPlanConfig ]]; then
+        # Each of the plan's jobs starts another game.
+        ! grep -q 'Test plan finished\. Result:' "$SAVE_DIR/Test.log" 2>/dev/null
+    elif [[ "$RUNNING_TESTS" == true ]]; then
+        # DevTools creates it once everything has loaded.
+        [[ ! -e "$SAVE_DIR/Test.log" ]]
+    else
+        # Without test arguments (RimTest Redux, live sessions) no log marks the end of loading.
+        local assemblies=("$TARGET/$RIMWORLD_VERSION/Assemblies"/*.Tests.dll)
+        [[ -e "${assemblies[0]}" ]] || return 1
+        # The bracket keeps the pattern from matching this command line itself.
+        ! flatpak-spawn --host bash -c '
+            for pid in $(pgrep -f -- "$1"); do
+                grep -qF -- "/$2" "/proc/$pid/maps" 2>/dev/null && exit 0
+            done
+            exit 1
+        ' bash "[-]savedatafolder=$SAVE_DIR" "$(basename "${assemblies[0]}")"
+    fi
+}
+
+# Runs in the background with the only open copy of INSTALL_LOCK_FD, so the lock ends when this
+# returns: once the game has started or exited, or, except for a test plan, after 5 minutes.
+release_install_lock() {
+    local deadline=$((SECONDS + 300))
+    while kill -0 "$GAME_PID" 2>/dev/null && game_is_starting; do
+        [[ "$CONFIG_NAME" == TestPlanConfig ]] || ((SECONDS < deadline)) || break
+        sleep 1
+    done
+}
+
 rm -f "$LAUNCH_PENDING"
 
 # Runs on the host: joins Steam's sandbox (--parent-pid) the way Steam's own launches do, and, when
@@ -303,6 +347,7 @@ rm -f "$LAUNCH_PENDING"
 # path, runs the game on a hidden gamescope display. gamescope always exits with 0, so the game's
 # exit code goes through that file. gamescope has to start on this side of flatpak-spawn, which
 # passes on the session's DISPLAY rather than the caller's.
+[[ -n "$INSTALL_LOCK_FD" ]] || exec {INSTALL_LOCK_FD}>/dev/null
 flatpak-spawn --host bash -c '
     set -o pipefail
     log=$1
@@ -350,8 +395,10 @@ flatpak-spawn --host bash -c '
   "${LOG_ARGS[@]}" \
   -savedatafolder="$SAVE_DIR" \
   "${GABS_LAUNCH_ARGS[@]}" \
-      "${FORWARDED_ARGS[@]}" &
+      "${FORWARDED_ARGS[@]}" {INSTALL_LOCK_FD}>&- &
 GAME_PID=$!
+release_install_lock &
+exec {INSTALL_LOCK_FD}>&-
 set +e
 wait "$GAME_PID"
 GAME_EXIT=$?

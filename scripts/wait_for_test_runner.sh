@@ -120,6 +120,10 @@ until finished; do
         else
             echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
         fi
+        if [[ -e "$PENDING" ]] && waiting_for="$(tail -n 1 "$BUILD_LOG" 2>/dev/null | grep '^Waiting for ')"; then
+            echo "The game hasn't been launched yet, because the build waits for another mod:"
+            echo "$waiting_for"
+        fi
         exit 124
     fi
     sleep 2
@@ -184,8 +188,19 @@ if grep -q 'No tests matched the selection' "$LOG" && ! grep -qE 'Test (runner|p
     exit 2
 fi
 
-passed="$(grep -cP '^--\t\[Passed\]' "$LOG" || true)"
-failed="$(grep -cP '^--\t\[Failed\]' "$LOG" || true)"
+# Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
+# game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
+# all but failed tests when verboseLogging is off. So the higher count is the right one.
+count() {
+    awk -v status="$1" '
+        /^Tests finished in / && match($0, "[0-9]+ " status) { total += substr($0, RSTART) }
+        index($0, "--\t[" status "]") == 1 { lines++ }
+        END { print (total > lines ? total : lines) + 0 }
+    ' "$LOG"
+}
+
+passed="$(count Passed)"
+failed="$(count Failed)"
 if ((failed > 0)); then
     echo "Failures in $LOG (stack frames omitted):"
     # Each [Failed] line and its message, up to the next test or fixture line.
@@ -199,7 +214,12 @@ if ((failed > 0)); then
         echo "Run seed: $seeds (repeat a failure with scripts/run_tests.sh --seed <seed> --filter '<the failed test>')"
     fi
 fi
-echo "Passed: $passed, Failed: $failed"
+summary="Passed: $passed, Failed: $failed"
+for status in Skipped Canceled NotRun Pending; do
+    number="$(count "$status")"
+    ((number == 0)) || summary+=", $status: $number"
+done
+echo "$summary"
 result="$(grep -E "$END_PATTERN" "$LOG" | tail -n 1)"
 echo "$result"
 if [[ "$result" == *'Result: Passed'* ]]; then

@@ -23,6 +23,11 @@
 # - REBUILD: If set to true, every project of the mod is recompiled, so warnings in unchanged code
 #   are reported again.
 # - REFS_DIR: Folder other mods' reference assemblies resolve from (optional, default: .deps/refs).
+# - INSTALL_LOCK_FD: Set by gabs-launch.sh: its open file descriptor for the install lock,
+#   Mods/.install-lock, which stays locked after this script exits, until that launcher closes it.
+#
+# Installing into a Mods folder waits for the install lock, which another mod's build.sh holds while
+# it installs, and its gabs-launch.sh until the game has started.
 
 set -euo pipefail
 
@@ -123,11 +128,29 @@ case "${REBUILD,,}" in
         ;;
 esac
 
-# Build the project
+# Build the project. The build servers it leaves running must not inherit the install lock.
+if [[ -n "${INSTALL_LOCK_FD:-}" ]]; then
+    dotnet() { command dotnet "$@" {INSTALL_LOCK_FD}>&-; }
+fi
 dotnet build --configuration "$CONFIGURATION" \
     --property "RimWorldVersion=$RIMWORLD_VERSION" \
     "${OBJ_DIR_PROPERTY[@]}" \
     "$MOD_NAME.sln"
+
+# Installing changes the Mods folder that every game loads from, so it waits while another mod is
+# being installed or its game is starting. The lock file holds the name of the mod that has the lock.
+CLEANUP_ROOT="$(dirname "$TARGET")"
+if [[ "$(basename "$CLEANUP_ROOT")" == Mods ]]; then
+    if [[ -z "${INSTALL_LOCK_FD:-}" ]]; then
+        mkdir -p "$CLEANUP_ROOT"
+        exec {INSTALL_LOCK_FD}>>"$CLEANUP_ROOT/.install-lock"
+    fi
+    if ! flock --nonblock "$INSTALL_LOCK_FD"; then
+        echo "Waiting for $(cat "$CLEANUP_ROOT/.install-lock"), which is being installed or started"
+        flock "$INSTALL_LOCK_FD"
+    fi
+    echo "$MOD_NAME on RimWorld $RIMWORLD_VERSION ($PWD)" >"$CLEANUP_ROOT/.install-lock"
+fi
 
 # remove mod folder
 case "${SKIP_MOD_FOLDER_REMOVAL,,}" in
@@ -144,7 +167,6 @@ esac
 # installs is kept. Test assemblies break game startup when DevTools.dll is missing, so every mod's
 # are deleted with it. A parent folder not named Mods isn't the game's, and only $TARGET is cleaned.
 mkdir -p "$TARGET"
-CLEANUP_ROOT="$(dirname "$TARGET")"
 [[ "$(basename "$CLEANUP_ROOT")" == Mods ]] || CLEANUP_ROOT="$TARGET"
 find "$CLEANUP_ROOT" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \
     -o -name '*.Tests.dll' -o -name '*.Tests.dll.hotswap' \) -delete
