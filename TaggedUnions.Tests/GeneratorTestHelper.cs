@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TaggedUnions;
+using Xunit;
 
 namespace TaggedUnions.Tests;
 
@@ -21,7 +23,7 @@ internal static class GeneratorTestHelper
             .ToList();
 
         var compilation = CSharpCompilation.Create(
-            assemblyName: "TaggedUnions.Tests.Generated",
+            assemblyName: "TaggedUnions.Tests.Generated_" + Guid.NewGuid().ToString("N"),
             syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
             references: references,
             options: new CSharpCompilationOptions(
@@ -42,5 +44,39 @@ internal static class GeneratorTestHelper
         var compileDiagnostics = outputCompilation.GetDiagnostics();
 
         return (outputCompilation, generatorDiagnostics.AddRange(compileDiagnostics));
+    }
+
+    /// <summary>
+    /// Runs the generator, then emits and loads the compilation, failing the test on any error.
+    /// </summary>
+    public static Assembly Load(string source)
+    {
+        var (compilation, diagnostics) = RunGenerator(source);
+        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return Assembly.Load(stream.ToArray());
+    }
+
+    /// <summary>
+    /// Calls a public static method. An exception it throws reaches the caller unwrapped.
+    /// </summary>
+    public static object? Invoke(
+        Assembly assembly,
+        string typeName,
+        string methodName,
+        params object?[] arguments
+    )
+    {
+        var method = assembly.GetType(typeName)?.GetMethod(methodName);
+        Assert.NotNull(method);
+        return method!.Invoke(
+            null,
+            BindingFlags.DoNotWrapExceptions,
+            binder: null,
+            arguments,
+            culture: null
+        );
     }
 }

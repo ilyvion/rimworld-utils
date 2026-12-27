@@ -51,8 +51,8 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor UnionMustBeClass = new(
         id: "TU0006",
-        title: "Tagged union base must be a class",
-        messageFormat: "Type '{0}' is marked [TaggedUnion] but is not a class",
+        title: "Tagged union base must be a non-record class",
+        messageFormat: "Type '{0}' is marked [TaggedUnion] but is not a non-record class",
         category: "TaggedUnions",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -73,6 +73,42 @@ internal static class Diagnostics
         messageFormat: "Case '{0}' of tagged union '{1}' wraps type '{2}'; C# does not allow user-defined conversions from {3}, so no implicit operator was generated for this case. Add [TaggedUnions.NoImplicitOperator] to suppress this warning.",
         category: "TaggedUnions",
         defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor ShorthandCaseMustBePartial = new(
+        id: "TU0009",
+        title: "Tagged union case with a primary constructor must be partial",
+        messageFormat: "Case '{0}' of tagged union '{1}' has a primary constructor, so it must be declared partial for its properties to be generated",
+        category: "TaggedUnions",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor CaseNameReserved = new(
+        id: "TU0010",
+        title: "Tagged union case has a reserved name",
+        messageFormat: "Case '{0}' of tagged union '{1}' has a name that the generated Match and Switch methods use; rename the case",
+        category: "TaggedUnions",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor CaseParameterNameCollision = new(
+        id: "TU0011",
+        title: "Tagged union cases have the same parameter name",
+        messageFormat: "Cases '{0}' and '{1}' of tagged union '{2}' would both be the parameter '{3}' of the generated Match and Switch methods; rename one of them",
+        category: "TaggedUnions",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    public static readonly DiagnosticDescriptor UnsupportedUnionShape = new(
+        id: "TU0012",
+        title: "Tagged union is generic or in an unsupported containing type",
+        messageFormat: "Tagged union '{0}' {1}, which is not supported; declare it as a non-generic class, outside of other types or only inside non-generic, non-record classes",
+        category: "TaggedUnions",
+        defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 }

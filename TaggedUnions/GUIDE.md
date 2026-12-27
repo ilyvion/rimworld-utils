@@ -76,7 +76,7 @@ The generator adds a second partial part to `DecryptResponse` with:
 - `public static implicit operator DecryptResponse((DecryptStatus status, string errorMessage) pair) => new Failed(pair.status, pair.errorMessage);`
 - `Match<TResult>(Func<OK,TResult> ok, Func<Failed,TResult> failed)` and `Switch(Action<OK> ok, Action<Failed> failed)`
 
-A case whose camel-cased name is a C# keyword gets an escaped parameter: name it `@default:` for a case called `Default`.
+A case whose camel-cased name is a C# keyword gets an escaped parameter: name it `@default:` for a case called `Default`. Two cases whose camel-cased names are the same, such as `OK` and `Ok`, are an error (`TU0011`), and so is a case named `Match`, `Switch` or `TResult` (`TU0010`).
 
 With these you can write:
 
@@ -127,12 +127,16 @@ With the attribute present, the case is built with `new Waiting(conditions)` at 
 | `TU0003` | A case isn't `sealed` |
 | `TU0004` | A case has zero or more than one public constructor (operator inference needs exactly one) |
 | `TU0005` | Two cases would generate colliding implicit operators |
-| `TU0006` | `[TaggedUnion]` was put on something other than a class |
+| `TU0006` | `[TaggedUnion]` was put on something other than a non-record class |
 | `TU0007` | (warning) A `[TaggedUnion]` type has no nested cases deriving from it |
 | `TU0008` | (warning) A case's implicit operator was skipped because C# doesn't allow a conversion from its wrapped type (an interface, `object`, `dynamic`, or the union itself, a base class or a derived class of it); add `[TaggedUnions.NoImplicitOperator]` to suppress |
+| `TU0009` | A shorthand (primary constructor) case isn't `partial` |
+| `TU0010` | A case is named `Match`, `Switch` or `TResult`, which the generated methods use |
+| `TU0011` | Two cases would have the same parameter name in `Match` and `Switch` |
+| `TU0012` | The union is generic, or nested in a generic type, a record, a struct or an interface |
 
 ## Known limitations
 
 - A case class must have exactly one public constructor.
 - Cases must be nested directly inside the union base (no discovery across files/namespaces).
-- Generic union bases are untested — stick to non-generic unions for now.
+- A union can't be generic or a record, and any type it is nested in must be a non-generic, non-record class.
