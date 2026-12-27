@@ -24,6 +24,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/gabs-launch.sh` | `scripts/launch-tests/test_install_lock.sh`, and a filtered test run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` |
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
+| `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |

@@ -197,7 +197,9 @@ Code is formatted with `csharpier format .`, which `scripts/build_all.sh --forma
 
 ## CHANGELOG.md
 
-Add entries with `scripts/changelog_add.sh <Dependencies|Added|Changed|Fixed> "<entry>" ["<entry>"...]` instead of reading and editing the file. It applies the rules below and prints the resulting Unreleased section; read or edit `CHANGELOG.md` directly only to change existing entries.
+Add entries with `scripts/changelog_add.sh <Dependencies|Added|Changed|Fixed> "<entry>" ["<entry>"...]` instead of reading and editing the file. It applies the rules below and prints the resulting Unreleased section; read or edit `CHANGELOG.md` directly only to change existing entries other than dependency versions.
+
+When the required version of a dependency changes, such as Laboratory's in `VersionCheckDef`, run `scripts/changelog_add.sh Dependencies "ilyvion's Laboratory: v<version>"`. It adds the dependency, or updates its version if it is already listed, and adds the note that the release requires the update. `scripts/changelog_add.sh --remove-dependency "ilyvion's Laboratory"` removes both.
 
 - No quotation marks ("..."); use apostrophes ('...').
 - Section order per release: Dependencies, Added, Changed, Fixed.

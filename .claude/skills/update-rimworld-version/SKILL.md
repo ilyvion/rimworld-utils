@@ -59,14 +59,7 @@ Read `versions/<version>.md`, next to this file, for each version after the sour
         </ilyvion.Laboratory.VersionCheckDef>
     </Defs>
     ```
-- **`CHANGELOG.md`**: `scripts/changelog_add.sh Added 'Support for RimWorld <target>.'`. If the required Laboratory version was raised, also `scripts/changelog_add.sh Dependencies "ilyvion's Laboratory: v<version>"`, then add this below that entry by hand, as earlier releases have it, unless the section already has it:
-
-    ```markdown
-    > [!IMPORTANT]  
-    > This release requires an update to ilyvion's Laboratory!
-    ```
-
-    Then run `scripts/steam_changelog_check.sh`, and `scripts/changelog_lint.py` if you edited the file by hand.
+- **`CHANGELOG.md`**: `scripts/changelog_add.sh Added 'Support for RimWorld <target>.'`. If the required Laboratory version was raised, also `scripts/changelog_add.sh Dependencies "ilyvion's Laboratory: v<version>"`, which also adds the note that the release requires the update. Then run `scripts/steam_changelog_check.sh`.
 
 ## 3. Code: version conditions
 
