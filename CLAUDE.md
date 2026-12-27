@@ -65,7 +65,10 @@ The decompiler MCP has `Assembly-CSharp.dll` for each version registered as `rw1
 - 1.7: `unitystubs17` (`UnityStubs.dll`), `waylith17` (`Waylith.dll`), `rw17-corelib` (`System.Private.CoreLib.dll`), `harmony17` (the Harmony mod's `0Harmony.dll`)
 - 1.6: `unitycore16` (`UnityEngine.CoreModule.dll`), `harmony16` (the Harmony mod's `0Harmony.dll`)
 
-Many other mods and libraries have aliases too: find them with `list_contexts`, `includeRegistered: true` and a `filter`.
+Many other mods and libraries have aliases too.
+
+- **Pass `contextAlias` on every call that takes it.** Without it, a call uses the current context, which can be any assembly. Before concluding that a type or member doesn't exist, check that the search ran in the right context.
+- **Before calling `load_assembly`, look for an existing alias** with `list_contexts`, `includeRegistered: true` and a `filter`. Don't register a second alias for the same file.
 
 ## RimWorld modding lore (`lore/`)
 
