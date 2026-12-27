@@ -42,6 +42,8 @@ RimWorld 1.7 (Steam/Flatpak):
 
 Assemblies for 1.3–1.6 are in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/Game Assemblies/<version>/`. Use these for anything specific to a version older than 1.7.
 
+The 1.3–1.6 games themselves are in `rimworld-utils/Games/<version>/RimWorld`, outside git. The folders in `Game Assemblies/` are symlinks into them, broken until the game is installed; `rg` and `find` need `-L` to look inside. `rimworld-utils/scripts/setup_games.py` downloads the versions that are missing; the user has to run it in a terminal the first time, to log in to Steam. Never read or print the contents of `Games/steamcmd/home`: it holds that login.
+
 The decompiler MCP has `Assembly-CSharp.dll` for each version registered as `rw13`, `rw14`, `rw15`, `rw16` and `rw17`. Pass the alias as `contextAlias` (or call `select_context`) instead of calling `load_assembly`; it loads on demand.
 
 ## RimWorld modding lore (`lore/`)
@@ -147,6 +149,7 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
 - [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, ask the user to type `/add-bridge-tools` (agents can't start that skill).
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
 - Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
+- `.savedatafolder` is a throwaway test directory: only `<version>/Config/ModsConfig.xml` and `<version>/Config/Prefs.xml` are kept, so don't store anything else there that is needed later. `scripts/setup_savedata.sh [<version>...]` creates a default `Prefs.xml` for each supported version without one; without that file, 1.3 and 1.4 start in full screen.
 
 ### Unit tests without the game
 

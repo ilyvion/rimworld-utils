@@ -25,6 +25,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
+| `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
+| `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
 | `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py` |
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
 | A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
