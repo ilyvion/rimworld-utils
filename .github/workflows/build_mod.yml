@@ -230,6 +230,7 @@ jobs:
                     --property "RimWorldVersion=$rw_version"\
                     --property "ProjectDependenciesBasePath=${{ inputs.project_dependencies_base_path }}"\
                     --property "RimWorldSteamWorkshopFolderPath=${{ inputs.steam_workshop_folder_path }}"\
+                    --property "BuiltModPath=$PWD" \
                     --configuration "${{ inputs.solution_configuration }}" \
                     "${{ inputs.mod_name }}.sln"
                   done

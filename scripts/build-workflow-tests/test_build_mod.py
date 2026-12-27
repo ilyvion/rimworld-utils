@@ -79,6 +79,13 @@ class BuildMod(unittest.TestCase):
             self.assertNotIn("-warnaserror", call)
             self.assertNotIn("", call)
 
+    def test_every_versions_build_names_the_mod_being_built(self):
+        status, calls = run_step("Build Mod")
+        self.assertEqual(status, 0)
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertIn(f"BuiltModPath={os.getcwd()}", call)
+
     def test_failed_build_fails_the_step(self):
         status, _ = run_step("Build Mod", dotnet_status=1)
         self.assertNotEqual(status, 0)

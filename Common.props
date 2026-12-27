@@ -163,6 +163,10 @@
         <CheckLaboratoryVersion
             Condition="'$(CheckLaboratoryVersion)'=='' And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.UnitTests')) Or $(MSBuildProjectName.EndsWith('.BridgeTools')))"
             >false</CheckLaboratoryVersion>
+        <!-- build_mod.yml sets BuiltModPath to the mod's folder, so the released code of the mods it depends on can't fail its build -->
+        <CheckLaboratoryVersion
+            Condition="'$(CheckLaboratoryVersion)'=='' And '$(BuiltModPath)'!='' And !$(MSBuildProjectDirectory.StartsWith($([MSBuild]::EnsureTrailingSlash('$(BuiltModPath)'))))"
+            >false</CheckLaboratoryVersion>
         <CheckLaboratoryVersion Condition="'$(CheckLaboratoryVersion)'==''"
             >true</CheckLaboratoryVersion>
         <!-- Folder whose *.xml files (recursively) are searched for the VersionCheckDef -->
