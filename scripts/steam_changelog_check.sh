@@ -12,24 +12,17 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
-limit=8000
 status=0
 
 unreleased=$("$SCRIPT_DIR/unreleased_changelog.sh")
-size=0
+markup=""
 # steam_markup.sh rejects empty input.
 if [[ -n "$unreleased" ]]; then
-    markup=$(printf '%s\n' "$unreleased" | "$SCRIPT_DIR/steam_markup.sh")
-    size=$(printf '%s\n' "$markup" | wc -c)
-    # steam_markup.sh has printed the warning.
-    [[ "$markup" != *\"* ]] || status=1
+    markup=$(printf '%s\n' "$unreleased" | "$SCRIPT_DIR/steam_markup.sh")$'\n'
 fi
 
-echo "Unreleased changelog as Steam markup: $size bytes (limit $limit)"
-if ((size > limit)); then
-    echo "warning: $((size - limit)) bytes over Steam's change note limit" >&2
-    status=1
-fi
+printf 'Unreleased changelog as Steam markup: '
+printf '%s' "$markup" | "$SCRIPT_DIR/steam_change_note.py" check || status=1
 
 while IFS= read -r line; do
     if [[ "$line" == *.-* ]]; then

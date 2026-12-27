@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Converts Markdown on stdin to the Steam markup that release_mod.yml uploads as the Workshop change
 # note, and prints it: inline code becomes [b]...[/b], the result goes through the steamdown action's
-# committed bundle at its origin/main, and list items lose their indentation.
+# committed bundle at its origin/main, and list items lose their indentation. The first and last step
+# are steam_change_note.py's, which the workflow runs too.
 #
-# Usage: scripts/unreleased_changelog.sh | scripts/steam_markup.sh [| wc -c]
+# Usage: scripts/unreleased_changelog.sh | scripts/steam_markup.sh [| scripts/steam_change_note.py check]
 #
 # The steamdown checkout is found at STEAMDOWN_DIR, by default ../../steamdown from rimworld-utils.
 # Its origin/main is what the workflow's ilyvion/steamdown@main runs; fetch it to pick up changes.
-# Prints a warning to stderr if the markup contains a double quote, which fails the Steam upload.
 #
 # Exit codes:
 #   0  the markup is printed
@@ -30,22 +30,7 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Same transformation as release_mod.yml's 'Prepare Changelog for Steam' step.
-prepared=$(python3 -c '
-import re
-import sys
-
-text = sys.stdin.read()
-
-
-def bold(m):
-    escaped = re.sub(r"([\\`*_{}\[\]()#+\-.!|~<>:@])", r"\\\1", m.group(2))
-    return f"[b]{escaped}[/b]"
-
-
-text = re.sub(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", bold, text)
-print(text)
-')
+prepared=$("$utils_dir/scripts/steam_change_note.py" prepare)
 
 git -C "$steamdown_dir" archive origin/main dist | tar -x -C "$tmp"
 : >"$tmp/output"
@@ -61,10 +46,6 @@ fi
 
 # GITHUB_OUTPUT holds 'steam-markup<<DELIMITER', the value, then 'DELIMITER'.
 markup=$(awk 'NR == 1 { sub(/^steam-markup<</, ""); delim = $0; next } $0 == delim { exit } { print }' \
-    "$tmp/output" | sed 's/^[[:space:]]\+\[\*\]/[*]/')
-
-if [[ "$markup" == *\"* ]]; then
-    echo "warning: the markup contains a double quote, which would fail the Steam upload" >&2
-fi
+    "$tmp/output" | "$utils_dir/scripts/steam_change_note.py" finish)
 
 printf '%s\n' "$markup"

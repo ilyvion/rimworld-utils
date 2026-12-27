@@ -28,6 +28,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
+| The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
+| `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh` |
 | `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
 
 ## Effect on the mods

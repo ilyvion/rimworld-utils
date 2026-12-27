@@ -75,6 +75,24 @@ jobs:
               with:
                   fetch-depth: 0
 
+            # A mod without a <modVersion> has no version to compare with.
+            # Tests: scripts/release-workflow-tests/mod_version.sh
+            - name: Check Tag Matches Mod Version
+              shell: bash
+              run: |
+                  if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+                    echo "::error title=Not a Version Tag::Releases are made from a tag named after the version, such as v1.2.0, not from $GITHUB_REF."
+                    exit 1
+                  fi
+                  tag_version=${GITHUB_REF#refs/tags/v}
+                  mod_version=$(python3 -c 'import sys, xml.etree.ElementTree as ET; print((ET.parse(sys.argv[1]).findtext("modVersion") or "").strip())' About/About.xml)
+                  if [ -z "$mod_version" ]; then
+                    echo "::notice file=About/About.xml,title=No Mod Version::About/About.xml has no <modVersion>, so the tag's version can't be checked against it."
+                  elif [ "$mod_version" != "$tag_version" ]; then
+                    echo "::error file=About/About.xml,title=Version Mismatch::The tag is for version $tag_version, but About/About.xml's <modVersion> is $mod_version. Use scripts/bump_version.sh to make releases."
+                    exit 1
+                  fi
+
             - name: Check Steam Description for Changes Since Last Release
               if: ${{ steps.variables.outputs.prerelease != 'true' }}
               id: steam_description
@@ -190,6 +208,7 @@ jobs:
                   path: "rimworld-utils"
                   sparse-checkout: |
                       discord_release_notes.sh
+                      scripts/steam_change_note.py
                       steam_guard.py
                       steam_session.sh
                       steam_workshop_update.py
@@ -247,28 +266,7 @@ jobs:
               env:
                   CHANGELOG_CONTENT: ${{ steps.changelog_reader.outputs.changes }}
               run: |
-                  # steamdown turns inline code into a block-level [code] element, which
-                  # breaks the surrounding sentence onto separate lines on Steam. Steam has
-                  # no inline code, so it's emitted as [b]...[/b] instead, which steamdown
-                  # passes through as text. Markdown punctuation inside is backslash-escaped
-                  # so steamdown keeps it literal instead of parsing it (e.g. __result) or
-                  # autolinking it (e.g. http://localhost).
-                  prepared=$(python3 - <<'PY'
-                  import os
-                  import re
-
-                  text = os.environ["CHANGELOG_CONTENT"]
-
-
-                  def bold(m):
-                      escaped = re.sub(r"([\\`*_{}\[\]()#+\-.!|~<>:@])", r"\\\1", m.group(2))
-                      return f"[b]{escaped}[/b]"
-
-
-                  text = re.sub(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", bold, text)
-                  print(text)
-                  PY
-                  )
+                  prepared=$(printf '%s\n' "$CHANGELOG_CONTENT" | python3 rimworld-utils/scripts/steam_change_note.py prepare)
 
                   delimiter="STEAM_CHANGELOG_$(openssl rand -hex 8)"
                   {
@@ -284,8 +282,6 @@ jobs:
               with:
                   markdown: ${{ steps.steam_changelog.outputs.markdown }}
 
-            # Drops the indentation steamdown puts before each [*], to attempt to reduce the
-            # count toward the 8000-byte change note limit.
             - name: Strip List Item Indentation from Steam Markup
               if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' }}
               id: steam_markup
@@ -293,7 +289,7 @@ jobs:
               env:
                   STEAM_MARKUP: ${{ steps.markdown_steam.outputs.steam-markup }}
               run: |
-                  stripped=$(printf '%s\n' "$STEAM_MARKUP" | sed 's/^[[:space:]]\+\[\*\]/[*]/')
+                  stripped=$(printf '%s\n' "$STEAM_MARKUP" | python3 rimworld-utils/scripts/steam_change_note.py finish)
 
                   delimiter="STEAM_MARKUP_$(openssl rand -hex 8)"
                   {
@@ -302,13 +298,15 @@ jobs:
                     echo "$delimiter"
                   } >> "$GITHUB_OUTPUT"
 
-            - name: Fail if Steam markup contains a double quote
+            # Tests: scripts/release-workflow-tests/change_note.sh
+            - name: Check Steam Change Note
               if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' }}
+              shell: bash
               env:
                   STEAM_MARKUP: ${{ steps.steam_markup.outputs.markup }}
               run: |
-                  if [[ "$STEAM_MARKUP" == *\"* ]]; then
-                    echo "Changelog contains a double quote, which would cause the Steam upload to fail."
+                  if ! printf '%s\n' "$STEAM_MARKUP" | python3 rimworld-utils/scripts/steam_change_note.py check; then
+                    echo "::error file=CHANGELOG.md,title=Steam Change Note::Steam would reject the changelog as a change note; the warnings above say why."
                     exit 1
                   fi
 
