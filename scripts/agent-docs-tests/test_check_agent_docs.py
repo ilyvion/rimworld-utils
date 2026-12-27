@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Tests for check_agent_docs.py. Run this file directly."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "check_agent_docs.py")
+
+
+class CheckAgentDocsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = folder.name
+        self.home = os.path.join(self.base, "home")
+        os.mkdir(self.home)
+        self.write("repo/scripts/build.sh", 'case "$1" in --format | --rebuild-all) ;; esac\n')
+        self.write("repo/lore/ui.md", "# UI\n")
+        self.write("repo/.claude/skills/run/SKILL.md", "Read [the details](details/more.md).\n")
+        self.write("repo/.claude/skills/run/details/more.md", "See [the skill](../SKILL.md).\n")
+        shutil.copy(SCRIPT, os.path.join(self.base, "repo/scripts"))
+        subprocess.run(["git", "init", "-q", os.path.join(self.base, "repo")], check=True)
+
+    def write(self, name, text):
+        path = os.path.join(self.base, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as stream:
+            stream.write(text)
+
+    def run_check(self, *args, script="repo/scripts/check_agent_docs.py", **env):
+        environment = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+        return subprocess.run(
+            [sys.executable, os.path.join(self.base, script), *args],
+            env={**environment, "HOME": self.home, **env},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+        )
+
+    def problems(self, text, name="devtools/doc.md"):
+        self.write(f"repo/{name}", text)
+        result = self.run_check()
+        self.assertEqual("", result.stderr)
+        problems = [line for line in result.stdout.splitlines() if line.startswith(f"{name}:")]
+        self.assertEqual(1 if problems else 0, result.returncode, result.stdout)
+        return [line.removeprefix(f"{name}:") for line in problems]
+
+    def assert_accepted(self, *texts, **kwargs):
+        for text in texts:
+            with self.subTest(text):
+                self.assertEqual([], self.problems(text, **kwargs))
+
+    def assert_problem(self, text, message, line=1, **kwargs):
+        with self.subTest(text):
+            problems = self.problems(text, **kwargs)
+            self.assertEqual(1, len(problems), problems)
+            self.assertTrue(problems[0].startswith(f"{line}: "), problems)
+            self.assertIn(message, problems[0])
+
+    def test_reports_links_to_missing_files(self):
+        self.assert_problem("Text.\n\n[ui](../lore/gone.md#top)", "../lore/gone.md", line=3)
+        self.assert_accepted(
+            "[ui](../lore/ui.md#top) [here](#top) [web](https://example.com/gone.md)",
+            "[lore](../lore/)",
+            "`[text](gone)`",
+        )
+
+    def test_reports_missing_paths_in_code(self):
+        for path in (
+            "gabs.md",
+            "gone.sh",
+            "scripts/gone.sh",
+            "lore/gone.md",
+            ".claude/skills/gone/",
+            "rimworld-utils/gone.props",
+            "../rimworld-utils/lore/gone.md",
+            "/home/alex/Documents/Projects/RimWorld/rimworld-utils/lore/gone.md",
+        ):
+            self.assert_problem(f"Read `{path}`.", "gone" if "gone" in path else path)
+        self.assert_problem("```bash\nls\nscripts/gone.sh 1.7\n```", "scripts/gone.sh", line=3)
+
+    def test_accepts_paths_that_exist(self):
+        self.assert_accepted(
+            "`ui.md`, `lore/ui.md:12`, `../lore/ui.md`, `build.sh`, `.claude/skills/run/`",
+            "`rimworld-utils/lore/ui.md` and `../rimworld-utils/scripts/build.sh`",
+            "`/home/alex/Documents/Projects/RimWorld/rimworld-utils/lore/ui.md`",
+        )
+
+    def test_accepts_paths_that_are_not_fixed_or_in_a_mod(self):
+        self.assert_accepted(
+            "`lore/<file>.md`, `scripts/*.sh`, `$S/gone.py`",
+            "`CHANGELOG.md`, `Source/Mod/Gone.md`, `.vscode/launch.json`, `Gone.cs`",
+            "```xml\n<a>scripts/gone.sh</a>\n```",
+        )
+
+    def test_reports_paths_relative_to_a_skill(self):
+        name = ".claude/skills/run/SKILL.md"
+        self.assert_accepted("`details/more.md`", name=name)
+        self.assert_problem("`details/gone.md`", "details/gone.md", name=name)
+
+    def test_reports_options_that_a_script_does_not_have(self):
+        for command in (
+            "scripts/build.sh --gone",
+            "OBJ_DIR=obj/agent build.sh 1.7 [--gone <x>]",
+            "ls --all | scripts/build.sh --format --gone",
+        ):
+            self.assert_problem(f"`{command}`", "build.sh has no option --gone")
+        self.assert_problem("`build.sh --rebuild`", "no option --rebuild")
+        self.assert_problem("```\nscripts/build.sh \\\n  --gone\n```", "--gone", line=3)
+
+    def test_accepts_options_of_the_script_and_of_other_commands(self):
+        self.assert_accepted(
+            "`scripts/build.sh --format`",
+            "`scripts/build.sh | sort --unique`",
+            "`scripts/build.sh; dotnet build --property`",
+            "`scripts/build.sh '--quoted'`",
+        )
+
+    def test_reports_unknown_skills(self):
+        self.assert_accepted("The `run` skill, or `/run 1.7`, uses `/tmp`.")
+        self.assert_problem("Use the `gone` skill.", "the skill gone")
+        self.assert_problem("The `run` and `gone` skills.", "the skill gone")
+        self.assert_problem("The `gone`, `run`, and `address-task` skills.", "the skill gone")
+        self.assert_problem("Type `/gone 1.7`.", "the skill gone")
+
+    def test_checks_personal_skills_only_where_they_are(self):
+        text = "The `address-task` skill."
+        self.assert_accepted(text)
+        self.assertIn("Skipped 1 ", self.run_check().stdout)
+        self.write("home/.claude/skills/other/SKILL.md", "")
+        self.assert_problem(text, "~/.claude/skills")
+        self.write("home/.claude/commands/address-task.md", "")
+        self.assert_accepted(text)
+        self.assertNotIn("Skipped", self.run_check().stdout)
+
+    def test_checks_paths_outside_the_repository_only_where_they_are(self):
+        self.assert_accepted("`../Laboratory/gone.md`, `~/.claude/hooks/gone.py`")
+        self.assertIn("Skipped 2 ", self.run_check().stdout)
+        self.write("Laboratory/here.md", "")
+        self.write("home/.claude/with space/here.py", "")
+        self.assert_problem("`../Laboratory/gone.md`", "../Laboratory/gone.md")
+        self.assert_problem("`~/.claude/hooks/gone.py`", "~/.claude/hooks/gone.py")
+        self.assert_accepted("`../Laboratory/here.md`, `~/.claude/with space/here.py`")
+
+    def test_reports_unusable_lore_hints(self):
+        def lore(hint):
+            return f"# Lore\n\n## Entry\n\n<!-- hint cs: A -->\n{hint}\n"
+
+        def entry(hint):
+            return f"# Lore\n\n## Entry\n{hint}\nText.\n"
+
+        name = "lore/things.md"
+        self.assert_accepted(entry("<!-- hint cs,search: A\\( -->\n<!-- hint defs: B -->"), name=name)
+        self.assert_problem(entry("<!-- hint cs: A( -->"), "regex is invalid", line=4, name=name)
+        self.assert_problem(entry("<!-- hint cs,xml: A -->"), "'xml'", line=4, name=name)
+        self.assert_problem(entry("<!-- hint: A -->"), "form", line=4, name=name)
+        self.assert_problem(lore("Text."), "directly below", line=5, name=name)
+
+    def test_checks_new_files_only_in_folders(self):
+        self.write("repo/REPORT.md", "`gone.md`")
+        self.assertEqual(0, self.run_check().returncode)
+        subprocess.run(["git", "-C", os.path.join(self.base, "repo"), "add", "REPORT.md"], check=True)
+        self.assertIn("REPORT.md:1: ", self.run_check().stdout)
+
+    def test_does_not_accept_ignored_files(self):
+        self.write("repo/.gitignore", "/lore/local.md\n")
+        self.write("repo/lore/local.md", "")
+        self.assert_problem("`lore/local.md`", "lore/local.md")
+
+    def test_checks_the_repository_through_a_mods_symlink(self):
+        os.mkdir(os.path.join(self.base, "mod"))
+        os.symlink(os.path.join(self.base, "repo/scripts"), os.path.join(self.base, "mod/scripts"))
+        self.write("repo/lore/ui.md", "`gone.md`")
+        self.assertIn("lore/ui.md:1: ", self.run_check(script="mod/scripts/check_agent_docs.py").stdout)
+
+    def test_annotates_the_line_in_a_workflow(self):
+        self.write("repo/lore/ui.md", "`gone.md`")
+        self.assertIn("::error file=lore/ui.md,line=1,", self.run_check(GITHUB_ACTIONS="true").stdout)
+
+    def test_rejects_arguments(self):
+        self.assertEqual(2, self.run_check("--unknown").returncode)
+
+
+if __name__ == "__main__":
+    unittest.main()

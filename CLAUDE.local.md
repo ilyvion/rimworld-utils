@@ -24,6 +24,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
+| `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
+| Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and invalid lore hints) | `scripts/test_tools.sh lint` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |

@@ -7,7 +7,8 @@
 #   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects
 #   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs PyYAML, and the steamdown
 #            checkout that steam_markup.sh describes
-#   lint     shellcheck (warnings and errors), ruff and actionlint, over tracked and new files
+#   lint     shellcheck (warnings and errors), ruff and actionlint, over tracked and new files, and
+#            check_agent_docs.py
 #
 # Without arguments, all three groups run. The checks run at the same time; a failed one's output is
 # printed. The linters are run by uvx in the versions below.
@@ -27,7 +28,7 @@ for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint) groups+=("$arg") ;;
         -h | --help)
-            sed -n '2,15s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -43,7 +44,7 @@ selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 needed=()
 selected dotnet && needed+=(dotnet)
 selected scripts && needed+=(node python3 rg ssh-keygen)
-selected lint && needed+=(uvx)
+selected lint && needed+=(python3 uvx)
 missing=()
 for command in "${needed[@]}"; do
     command -v "$command" >/dev/null || missing+=("$command")
@@ -88,6 +89,7 @@ if selected lint; then
     start ruff uvx "$RUFF" check --no-cache .
     # actionlint checks the workflows' scripts with the shellcheck it finds on PATH.
     start actionlint uvx --with "$SHELLCHECK" --from "$ACTIONLINT" actionlint
+    start "agent docs" scripts/check_agent_docs.py
 fi
 
 failed=0

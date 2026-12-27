@@ -20,6 +20,8 @@ for command in dotnet uvx; do
     add_script "$base/bin/$command" 'echo "$(basename "$0") $*" >>"$CALLS"; [[ " $* " != *" ${FAIL:-none} "* ]]'
 done
 export PATH="$base/bin:$PATH" CALLS="$base/calls"
+# shellcheck disable=SC2016 # expanded by the fake script
+add_script "$repo/scripts/check_agent_docs.py" 'echo "agent-docs" >>"$CALLS"; [ "${FAIL:-}" != agent-docs ]'
 
 add_script "$repo/scripts/a-tests/passes.sh" 'echo hidden output'
 add_script "$repo/scripts/a-tests/common.sh" 'echo sourced only; exit 1'
@@ -48,7 +50,8 @@ check() {
 
 run "$repo/scripts/test_tools.sh"
 exited 0 && printed "ok    scripts/a-tests/passes.sh" && printed "ok    .claude/skills/b/test_b.py" \
-    && called "dotnet test" && called " shellcheck " && called "ruff" && called "actionlint"
+    && called "dotnet test" && called " shellcheck " && called "ruff" && called "actionlint" \
+    && called "agent-docs"
 check "every group runs without arguments"
 ! printed "common.sh" && ! printed "hidden output"
 check "common.sh isn't run as a test, and a passing check's output isn't printed"
@@ -64,7 +67,7 @@ run "$base/mod/scripts/test_tools.sh" scripts
 exited 0 && printed "ok    .claude/skills/b/test_b.py"
 check "a mod's scripts symlink checks rimworld-utils"
 
-for tool in test shellcheck check actionlint; do
+for tool in test shellcheck check actionlint agent-docs; do
     FAIL=$tool run "$repo/scripts/test_tools.sh"
     exited 1 && printed "FAIL  "
     check "a failure of the tool called with '$tool' fails the run"
