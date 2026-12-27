@@ -18,7 +18,7 @@ The canonical RimWorld pattern (since ~2020): your mod depends on Brrainz's "Har
 </loadAfter>
 ```
 
-*Why not ship `0Harmony.dll` yourself:* if two mods both ship Harmony at slightly different versions (very common — every release of `Lib.Harmony` is a new version token), Mono's assembly resolver picks one and the other mod's patches die at boot with `TypeLoadException`. Brrainz's mod centralizes this so there's exactly one Harmony in the AppDomain.
+*Why not ship `0Harmony.dll` yourself:* if two mods both ship Harmony at slightly different versions (very common — every release of `Lib.Harmony` is a new version token), only one of them is loaded and the other mod's patches die at boot (`TypeLoadException` on Mono; on 1.7 the second DLL fails to load, see `runtime-17.md`, "On 1.7, two mods can't load different builds of a DLL with the same name"). Brrainz's mod centralizes this so there's exactly one Harmony in the AppDomain.
 
 ## Change specific call sites with a transpiler
 <!-- hint cs: \[HarmonyPrefix\]\s*(\w+ )*static bool\b|\bstatic bool Prefix\( -->
@@ -167,9 +167,9 @@ Recipe: Postfix-patch `UIRoot_Entry.UIRootUpdate` and drive your input handlers 
 
 ## Harmony version mismatch between your build and the runtime kills every def in the mod
 
-RimWorld's Mono refuses to bind a typeref like `HarmonyLib.CodeInstruction` compiled against one `0Harmony` version to a loaded `0Harmony` of a different version — even though both are weakly-named. The result is a `ReflectionTypeLoadException` on `Assembly.GetTypes()` that kills your entire mod assembly. RimWorld swallows the exception silently and you only see it as a flood of `Type X is not a Def type or could not be found` errors for every def in your Defs/ folder, plus one easy-to-miss `ReflectionTypeLoadException getting types in assembly X` line in Player.log.
+On 1.6 and earlier, RimWorld's Mono refuses to bind a typeref like `HarmonyLib.CodeInstruction` compiled against one `0Harmony` version to a loaded `0Harmony` of a different version — even though both are weakly-named. On 1.7, CoreCLR accepts a loaded version that is the same or higher and refuses a lower one (tested on .NET 10 outside the game). The result is a `ReflectionTypeLoadException` on `Assembly.GetTypes()` that kills your entire mod assembly. RimWorld swallows the exception silently and you only see it as a flood of `Type X is not a Def type or could not be found` errors for every def in your Defs/ folder, plus one easy-to-miss `ReflectionTypeLoadException getting types in assembly X` line in Player.log.
 
-*Why it's tricky:* the mod works until the Lib.Harmony version it was compiled against drifts from the `0Harmony.dll` that `brrainz.harmony` loads, and then **every def in your XML stops loading** with what looks like a totally unrelated XML/type error. `rg -B2 -A30 "ReflectionTypeLoadException getting types" .savedatafolder/<version>/Player.log` is the fastest way to surface the real cause. Don't rely on `PublicKeyToken=null` "weak binding" to paper over version drift; Mono enforces the version-qualified typeref strictly here. The compiled-against version comes from `Common.props`.
+*Why it's tricky:* the mod works until the Lib.Harmony version it was compiled against drifts from the `0Harmony.dll` that `brrainz.harmony` loads, and then **every def in your XML stops loading** with what looks like a totally unrelated XML/type error. `rg -B2 -A30 "ReflectionTypeLoadException getting types" .savedatafolder/<version>/Player.log` is the fastest way to surface the real cause. Don't rely on `PublicKeyToken=null` "weak binding" to paper over version drift. The compiled-against version comes from `Common.props`.
 
 ## Patching all overrides of an abstract method (e.g. PawnColumnWorker.DoCell across DLC/mod subclasses)
 <!-- hint cs: \bTargetMethods\(\) -->
@@ -212,9 +212,9 @@ Key points:
 ## Don't patch generic methods or methods of generic classes when T is a reference type — shared JIT codegen breaks every other instantiation
 <!-- hint cs: \bMakeGenericMethod\b|\[HarmonyPatch\(typeof\(\w+< -->
 
-Harmony 2.x cannot patch an open generic method definition: passing `typeof(X).GetMethod("Foo")` (the open definition) to `[HarmonyPatch]` silently fails to bind with "Patch target not found", which looks like version drift. You have to close it first, via `MakeGenericMethod(...)` for a generic method or `AccessTools.Method(typeof(GenericClass<Arg>), "Name")` for a method on a generic class. For reference-type arguments, that is where the real problem starts.
+Harmony cannot patch an open generic method definition such as `typeof(X).GetMethod("Foo")`. Harmony 2 (1.6 and earlier) fails to bind it with "Patch target not found", which looks like version drift; Harmony 3 (1.7) throws `NotSupportedException: Specified method is not supported.` You have to close it first, via `MakeGenericMethod(...)` for a generic method or `AccessTools.Method(typeof(GenericClass<Arg>), "Name")` for a method on a generic class. For reference-type arguments, that is where the real problem starts.
 
-In .NET, generic code instantiated over reference types shares one JIT'd machine-code body across all such instantiations. Harmony attaches the patch to that shared body, so the patched prologue runs for **every** reference-type instantiation, but its parameter capture/cast logic is typed to the one you closed over:
+On Mono and CoreCLR alike, generic code instantiated over reference types shares one JIT'd machine-code body across all such instantiations. Harmony attaches the patch to that shared body, so the patched prologue runs for **every** reference-type instantiation, but its parameter capture/cast logic is typed to the one you closed over:
 
 ```csharp
 var m = openGeneric.MakeGenericMethod(typeof(TabRecord));

@@ -549,7 +549,7 @@ rect2.x += rect2.width;        // our slot
 ## LongEventHandler.ExecuteWhenFinished is NOT a safe background→main-thread marshal
 <!-- hint cs: \bExecuteWhenFinished\b -->
 
-To run Unity/main-thread work (Texture2D ctor, EncodeToPNG, Scribe, Messages) from a background thread (ThreadPool/`new Thread`), do NOT use `LongEventHandler.ExecuteWhenFinished(action)`. When no long event is in progress (at the menu or in-game), it executes the action **inline on the calling thread**, so your "main-thread" code runs off-thread and Unity HARD-CRASHES the process (no managed exception — a native crash dump with `UnityEngine.Texture2D:Internal_CreateImpl` near the top of the Mono stack, and the log only shows a benign `"Type X probably needs a StaticConstructorOnStartup attribute … assets must be loaded in the main thread"` warning).
+To run Unity/main-thread work (Texture2D ctor, EncodeToPNG, Scribe, Messages) from a background thread (ThreadPool/`new Thread`), do NOT use `LongEventHandler.ExecuteWhenFinished(action)`. When no long event is in progress (at the menu or in-game), it executes the action **inline on the calling thread**, so your "main-thread" code runs off-thread and Unity HARD-CRASHES the process (no managed exception — a native crash dump with `UnityEngine.Texture2D:Internal_CreateImpl` near the top of the Mono stack, and the log only shows a benign `"Type X probably needs a StaticConstructorOnStartup attribute … assets must be loaded in the main thread"` warning). That crash is from 1.6 and earlier; off-thread texture creation wasn't tested on 1.7.
 
 With ilyvion's Laboratory 0.35.0 or later, use its `MainThreadDispatcher`, which runs queued actions once per frame in the menu and in-game, but not during loading screens:
 

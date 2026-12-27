@@ -57,8 +57,42 @@ Fix: create the PNG at the path the def references. A 64×64 white silhouette on
 - The running game loads a different copy of the mod than the one you edited.
 - The path is a different field type's root layout (see the `expandingIconTexture` entry above).
 
-## RimWorld auto-loads mod AssetBundles — don't AssetBundle.LoadFromFile them yourself (returns null)
+A texture or sound that is wrong only in a released build, or doesn't change when its file is edited, is usually about the asset pack: see the next entry.
+
+## On 1.7, releases load textures and sounds from `Assets.zip`, and local builds from the loose files
+<!-- hint defs: <(borderMipMaps|uncompressed)> -->
+<!-- hint cs,search: \b(ModAssetPacks|ContentPacks?|BakeModAssetPacks)\b -->
+
+An asset pack is an `Assets.zip` in a load folder (`Common/Assets.zip`, `1.7/Assets.zip`), holding that folder's `Textures/`, already compressed and with mip maps, and its `Sounds/`. RimWorld 1.7 and later read it; earlier versions ignore it.
+
+| Build | Has packs |
+| --- | --- |
+| CI and releases (`build_mod.yml`), for a mod that supports 1.7 or later | Yes, next to the loose files, unless the workflow passes `bake_asset_packs: false` |
+| `scripts/build.sh`, and so `run_tests.sh` and GABS launches | No |
+
+For a file that is in the pack, the game uses the packed version even if the loose file is different or missing. The exception is a pack with an `Assets.zip.stamps` file next to it, which the game writes when it bakes one itself (`-BakeModAssetPacks=<mod folder>`, or an upload from the in-game mod list): there, a loose file that was edited after the bake is used instead. AssetPackBaker, which CI uses, writes no stamps. So after replacing a texture in a downloaded release, delete that load folder's `Assets.zip` to see the change.
+
+**To reproduce a release's textures and sounds locally**, run this in the mod's root, then build or launch as usual, which copies the packs with the load folders:
+
+```
+dotnet run --project ../rimworld-utils/AssetPackBaker/AssetPackBaker.csproj --configuration Release -- .
+```
+
+Delete every `Assets.zip` it wrote when done. The mods' `.gitignore` files don't list them, and a leftover pack hides later edits to the loose files.
+
+What the pack can change:
+
+- Textures are compressed as BC7, or as BC4 if they are opaque and use a single channel. They stay uncompressed if they are at most 16×16 or their file name ends in `_Uncompressed`.
+- `<borderMipMaps>` in a def applies to a packed texture only if the def is in the `Defs` folder of the same load folder and has the `<texPath>` next to it. Defs added or changed by XML patches don't count.
+- `<uncompressed>` in a def has no effect in AssetPackBaker, unlike in the game's own bake. Use the `_Uncompressed` file name.
+- Baking fails if a `.png`, `.jpg` or `.psd` file holds another format, and skips symbolic links under `Textures/`.
+
+*Why it's tricky:* the tests and local launches never load a pack, so a problem with one first shows in the release.
+
+## RimWorld auto-loads mod AssetBundles — don't AssetBundle.LoadFromFile them yourself
 <!-- hint cs: \bAssetBundle\.LoadFrom -->
+
+On 1.6 and earlier, loading a bundle a second time returns null, as described below. On 1.7 it opens a second copy of the bundle instead (read in the decompiler, not run). The recipe is the same on every version.
 
 RimWorld's `ModAssetBundlesHandler.ReloadAll` (called during mod load) scans `<mod>/AssetBundles/**` and `AssetBundle.LoadFromFile`s **every extensionless file** it finds (recursively, including platform subfolders like `AssetBundles/StandaloneWindows64/rcgi`). The loaded bundles land in `content.assetBundles.loadedAssetBundles` (a `List<AssetBundle>`, public field on `ModContentPack`).
 

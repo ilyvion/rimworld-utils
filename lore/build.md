@@ -41,6 +41,8 @@ public override void MapComponentUpdate()
 }
 ```
 
+The crash described here is that of 1.6 and earlier. What the same calls do on 1.7, which has no Unity player, wasn't tested; the game still loads assets on the main thread only.
+
 *Why it's tricky:* the crash is a native Unity crash (`Got a UNKNOWN while executing native code`), not a clean C# exception. The stack trace shows `Mono JIT Code` mixed with `UnityPlayer` native frames. Easy to misattribute to GPU drivers or Unity bugs when it's actually a threading violation.
 
 ## Mod constructor runs on a background thread via LongEventHandler — do NOT call Unity graphics APIs (Shader.Find, new Material, Texture2D, etc.) there
@@ -57,6 +59,8 @@ Any Unity graphics API call from the constructor will cause a native Unity crash
 The crash stack trace signature: `LongEventHandler:RunEventFromAnotherThread → PlayDataLoader:DoPlayLoad → LoadedModManager:CreateModClasses → Mod.ctor` with a native crash in `UnityEngine.ResourcesAPIInternal:FindShaderByName` or similar.
 
 Fix: defer all Unity API calls to the first render frame (`Camera.onPostRender`), `MapComponentUpdate()`, or `MapComponentDraw()` — all of which run on the main thread. Use a lazy-init flag pattern.
+
+The crash described here is that of 1.6 and earlier; the same calls weren't tested on 1.7.
 
 *Why it's tricky:* it's a native Unity crash, not a managed exception. The managed stack trace shows `Mono JIT Code` mixed with `UnityPlayer` native frames. Nothing in the log says "called off main thread" — you have to spot `RunEventFromAnotherThread` in the trace.
 
