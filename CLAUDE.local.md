@@ -26,6 +26,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
+| A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |

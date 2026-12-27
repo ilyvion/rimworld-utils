@@ -13,17 +13,17 @@ jobs:
             contents: read
         steps:
             - name: Checkout Repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             # The mod's scripts folder is a symlink into this repository.
             - name: Checkout rimworld-utils Repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: "ilyvion/rimworld-utils"
                   path: "rimworld-utils"
 
             - name: Checkout steamdown Repository
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: "ilyvion/steamdown"
                   ref: "main"

@@ -1,0 +1,17 @@
+version: 2
+updates:
+    # Updates the SHA and the version comment of the actions pinned in .github/workflows.
+    - package-ecosystem: "github-actions"
+      directory: "/"
+      schedule:
+          interval: "weekly"
+      # Leaves time for a compromised release to be noticed. Security updates don't wait for it.
+      cooldown:
+          default-days: 7
+      groups:
+          actions:
+              patterns: ["*"]
+      ignore:
+          - dependency-name: "ilyvion/*"
+      commit-message:
+          prefix: "ci"
