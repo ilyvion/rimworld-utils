@@ -17,6 +17,22 @@ Both live next to this repo under `RimWorld/` and are the user's own; read their
 
 `scripts/` in a mod's root is a symlink to `rimworld-utils/scripts`, which holds the shared build, test, release and refs scripts. Run them from the mod's root as `scripts/<name>.sh`; they find the mod from the path they're called by, so never call them through their resolved `rimworld-utils/scripts/` path.
 
+## Skills only the user can start
+
+Agents can't start these skills and don't see them in their skill list. When a task calls for one, ask the user to type its name. Sections below name others where they apply.
+
+| Skill | What it does |
+| --- | --- |
+| `/add-multiplayer-support` | Makes a mod compatible with the Multiplayer mod |
+| `/update-rimworld-version` | Adds support for another RimWorld version |
+| `/fix-17-warnings` | Fixes the warnings of a mod's 1.7 build |
+| `/rimworld-testing-opportunities` | Reports what else in a mod could be tested |
+| `/bridge-tools-opportunities` | Reports which GABS tools of its own a mod would benefit from |
+| `/laboratory-opportunities` | Reports newer Laboratory features a mod could use |
+| `/bump-check-rimbridge` | Release check of unreleased changes in a live game, which `bump_version.sh` requires |
+| `/setup-github-repo` | Creates a mod's GitHub repository and `origin` remote |
+| `/git-blame-ignore-revs` | Updates `.git-blame-ignore-revs` |
+
 ## Non-public members of referenced assemblies
 
 Use a `Publicize` item in the `.csproj` (Krafs.Publicizer), never reflection, to reach a private/internal member of RimWorld or another mod. Syntax and examples: `lore/build.md`.
@@ -44,7 +60,12 @@ Assemblies for 1.3–1.6 are in `/home/alex/Documents/Projects/RimWorld/rimworld
 
 The 1.3–1.6 games themselves are in `rimworld-utils/Games/<version>/RimWorld`, outside git. The folders in `Game Assemblies/` are symlinks into them, broken until the game is installed; `rg` and `find` need `-L` to look inside. `rimworld-utils/scripts/setup_games.py` downloads the versions that are missing; the user has to run it in a terminal the first time, to log in to Steam. Never read or print the contents of `Games/steamcmd/home`: it holds that login.
 
-The decompiler MCP has `Assembly-CSharp.dll` for each version registered as `rw13`, `rw14`, `rw15`, `rw16` and `rw17`. Pass the alias as `contextAlias` (or call `select_context`) instead of calling `load_assembly`; it loads on demand.
+The decompiler MCP has `Assembly-CSharp.dll` for each version registered as `rw13`, `rw14`, `rw15`, `rw16` and `rw17`. Pass the alias as `contextAlias` (or call `select_context`) instead of calling `load_assembly`; it loads on demand. Also registered:
+
+- 1.7: `unitystubs17` (`UnityStubs.dll`), `waylith17` (`Waylith.dll`), `rw17-corelib` (`System.Private.CoreLib.dll`), `harmony17` (the Harmony mod's `0Harmony.dll`)
+- 1.6: `unitycore16` (`UnityEngine.CoreModule.dll`), `harmony16` (the Harmony mod's `0Harmony.dll`)
+
+Many other mods and libraries have aliases too: find them with `list_contexts`, `includeRegistered: true` and a `filter`.
 
 ## RimWorld modding lore (`lore/`)
 
@@ -95,12 +116,17 @@ A project with `<UseLanguageData>true</UseLanguageData>` gets a generated intern
 - A new key with placeholders gets a `<!-- params: {0}: name -->` comment in the English file naming each parameter.
 - Moving a project without it onto it: ask the user to type `/convert-langdata` (agents can't start that skill).
 
+## Tagged unions (`UseTaggedUnions`)
+
+A project with `<UseTaggedUnions>true</UseTaggedUnions>` gets a source generator that adds conversions and exhaustive `Match`/`Switch` methods to abstract partial classes marked `[TaggedUnion]`. Read [TaggedUnions/GUIDE.md](TaggedUnions/GUIDE.md) before writing or changing one.
+
 ## Which test framework a project uses
 
 Check the `<ModName>.Tests` project's references: `RimTestRedux.csproj` (`[TestSuite]`) means **RimTest Redux**; `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`) means **DevTools**. Test instructions have a branch for each.
 
 A `<ModName>.UnitTests` project is separate from that choice: it uses xunit and runs without the game ("Unit tests without the game" below). A mod can have both projects.
 
+- A mod with no `<ModName>.Tests` project (`scripts/run_tests.sh` exits with code 4 and `No test project …`): ask the user to type `/add-devtools-tests` (agents can't start that skill).
 - To convert RimTest Redux to DevTools, ask the user to type `/rimtest-to-devtools` (agents can't start that skill).
 
 ### DevTools reference (`devtools/`)
@@ -143,10 +169,9 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
   | 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
 
 - A RimTest Redux project needs RimTest Redux enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run. `--filter` and `--plan` are DevTools only. Its game is stopped after the run unless `--keep-running` is passed (pass it when the reply asks the user to check something in that game).
-- For a live game session (screenshots, UI, debug actions), use the `run` skill.
+- For a live game session (screenshots, UI, debug actions), see "Live game checks" below.
 - Run in-game tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build. The `update-rimworld-version` and `fix-17-warnings` skills say otherwise for themselves.
 - **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan, and the unit tests) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires and only the user can start, by typing `/bump-check-full-suite`. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts, `update-rimworld-version` on the version it adds) still does one.
-- [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, ask the user to type `/add-bridge-tools` (agents can't start that skill).
 - Sessions can test different mods at the same time: a build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
 - Each project's launched game uses its own save data folder, `.savedatafolder/<version>/` in the project root: its config (`Config/ModsConfig.xml` for the enabled mods), saves and logs (`Player.log`, and DevTools' `Test.log`) are there. Read them there directly, without searching for them; the global Steam/Flatpak RimWorld config and logs are not the ones these launches use.
@@ -164,6 +189,14 @@ OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full nam
 - After changing code these tests cover, run them on every version, unfiltered: they take seconds, and versions before 1.7 have code paths of their own that in-game runs on 1.7 don't cover. The rule to run only filtered tests is about in-game tests.
 - A failure to load `Assembly-CSharp`, `UnityEngine` or `UnityStubs` means the code under test uses a game type (`Mathf` included).
 - To give a mod such a project, and move its tests that don't need the game there, ask the user to type `/add-unit-tests` (agents can't start that skill). Its `SKILL.md` also lists what behaves differently in xunit and on Mono.
+
+## Live game checks
+
+Launch and drive a live game with the `run` skill, only when asked to ("Writing tests" below).
+
+- **Versions:** check on 1.7 (1.6 if the mod doesn't support 1.7), and also on 1.6 when the change has code or files specific to it (`#if v1_6`, a version load folder). RimBridgeServer supports only 1.6 and 1.7, so older versions can't be checked this way.
+- [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, ask the user to type `/add-bridge-tools` (agents can't start that skill).
+- **`debug-assistance` MCP server:** served by the user's DebugAssistance mod (`../DebugAssistance`) from inside a running game: captured errors, method call probes, hot patches, decompiling. It is up only while a game runs with that mod enabled and its 'Enable MCP server for AI agents' setting on (off by default), so a failed connection is normal: don't report or troubleshoot it. If a task needs its tools, ask the user to start such a game.
 
 ## Hot reload
 
