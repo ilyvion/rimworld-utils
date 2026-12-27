@@ -98,6 +98,26 @@ var message = response.Match(
 
 Both forms can be mixed freely within the same union, exactly as in the example above.
 
+### Generic unions
+
+A union can have type parameters, with or without constraints, and its cases use them:
+
+```csharp
+[TaggedUnions.TaggedUnion]
+public abstract partial class Result<T, TError>
+{
+    private Result() { }
+
+    public sealed partial class OK(T Value) : Result<T, TError>;
+    public sealed partial class Failed(TError Error) : Result<T, TError>;
+}
+```
+
+- A shorthand case's property of a type parameter's type gets the null check only if the constraints make it a non-nullable reference type (`where T : class`, but not `where T : class?` or no constraint).
+- If the type arguments make two cases wrap the same type, as in `Result<string, string>`, the compiler rejects the implicit conversion as ambiguous where it is used; write `new Result<string, string>.OK(value)` there.
+
+A union can also be nested in any type, generic or not, as long as every containing type is `partial`.
+
 ### Implicit operator inference
 
 - A one-parameter case constructor → an operator converting directly from that parameter's type.
@@ -133,10 +153,11 @@ With the attribute present, the case is built with `new Waiting(conditions)` at 
 | `TU0009` | A shorthand (primary constructor) case isn't `partial` |
 | `TU0010` | A case is named `Match`, `Switch` or `TResult`, which the generated methods use |
 | `TU0011` | Two cases would have the same parameter name in `Match` and `Switch` |
-| `TU0012` | The union is generic, or nested in a generic type, a record, a struct or an interface |
+| `TU0012` | A case has type parameters of its own |
 
 ## Known limitations
 
 - A case class must have exactly one public constructor.
 - Cases must be nested directly inside the union base (no discovery across files/namespaces).
-- A union can't be generic or a record, and any type it is nested in must be a non-generic, non-record class.
+- A union can't be a record.
+- A case can't have type parameters of its own; declare them on the union.

@@ -147,39 +147,16 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void GenericUnionIsReported() =>
+    public void GenericCaseIsReported() =>
         AssertOnlyError(
             "TU0012",
-            "Response",
+            "OK",
             """
             [TaggedUnions.TaggedUnion]
-            public abstract partial class Response<T>
+            public abstract partial class Response
             {
-                public sealed partial class OK(string Value) : Response<T>;
-            }
-            """
-        );
-
-    [Theory]
-    [InlineData("class Outer<T>")]
-    [InlineData("struct Outer")]
-    [InlineData("record Outer")]
-    [InlineData("interface Outer")]
-    public void UnionInAnUnsupportedContainingTypeIsReported(string containingType) =>
-        AssertOnlyError(
-            "TU0012",
-            "Response",
-            $$"""
-            public partial {{containingType}}
-            {
-                public partial class Middle
-                {
-                    [TaggedUnions.TaggedUnion]
-                    public abstract partial class Response
-                    {
-                        public sealed partial class OK(string Value) : Response;
-                    }
-                }
+                public sealed partial class OK<T>(T Value) : Response;
+                public sealed class Pending : Response;
             }
             """
         );

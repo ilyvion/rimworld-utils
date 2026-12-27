@@ -14,7 +14,9 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
     private const string NoImplicitOperatorAttributeMetadataName =
         "TaggedUnions.NoImplicitOperatorAttribute";
 
-    /// <summary>The type parameter of the generated <c>Match</c>.</summary>
+    /// <summary>
+    /// The type parameter of the generated <c>Match</c>, unless the union has one of that name.
+    /// </summary>
     private const string ResultTypeParameter = "TResult";
 
     // FullyQualifiedFormat alone drops '?' nullable-reference-type annotations, including ones
@@ -85,23 +87,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
     {
         var unionSyntax = (TypeDeclarationSyntax)union.DeclaringSyntaxReferences[0].GetSyntax();
 
-        if (!IsNonRecordClass(union))
+        if (union.TypeKind != TypeKind.Class || union.IsRecord)
         {
             context.ReportDiagnostic(
                 Diagnostic.Create(Diagnostics.UnionMustBeClass, union.Locations[0], union.Name)
-            );
-            return;
-        }
-
-        if (UnsupportedShape(union) is { } unsupportedShape)
-        {
-            context.ReportDiagnostic(
-                Diagnostic.Create(
-                    Diagnostics.UnsupportedUnionShape,
-                    union.Locations[0],
-                    union.Name,
-                    unsupportedShape
-                )
             );
             return;
         }
@@ -172,6 +161,20 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
                         @case.Name,
                         union.Name,
                         publicCtors.Length
+                    )
+                );
+                hasError = true;
+                continue;
+            }
+
+            if (@case.TypeParameters.Length > 0)
+            {
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.CaseMustNotBeGeneric,
+                        @case.Locations[0],
+                        @case.Name,
+                        union.Name
                     )
                 );
                 hasError = true;
@@ -328,42 +331,12 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         }
 
         var source = GenerateSource(union, caseInfos);
-        // A hint name can't contain the '@' of an escaped keyword.
+        // A hint name can't contain the '@' of an escaped keyword or the '`' of a metadata name.
         var namespacePrefix = union.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : union.ContainingNamespace.ToDisplayString().Replace("@", "").Replace('.', '_') + "_";
         var hintName = $"{namespacePrefix}{GetNestedName(union)}.g.cs";
         context.AddSource(hintName, SourceText.From(source, Encoding.UTF8));
-    }
-
-    private static bool IsNonRecordClass(INamedTypeSymbol type) =>
-        type is { TypeKind: TypeKind.Class, IsRecord: false };
-
-    /// <summary>
-    /// What keeps the generator from declaring another part of <paramref name="union"/>, which it
-    /// does with plain <c>partial class Name</c> declarations, worded for TU0012; null if nothing
-    /// does.
-    /// </summary>
-    private static string? UnsupportedShape(INamedTypeSymbol union)
-    {
-        if (union.TypeParameters.Length > 0)
-        {
-            return "is generic";
-        }
-
-        for (var t = union.ContainingType; t is not null; t = t.ContainingType)
-        {
-            if (t.TypeParameters.Length > 0)
-            {
-                return $"is nested in the generic type '{t.Name}'";
-            }
-            if (!IsNonRecordClass(t))
-            {
-                return $"is nested in '{t.Name}', which is not a non-record class";
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -409,7 +382,7 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         var names = new Stack<string>();
         for (var t = type; t is not null; t = t.ContainingType)
         {
-            names.Push(t.Name);
+            names.Push(t.Arity > 0 ? $"{t.Name}-{t.Arity}" : t.Name);
         }
 
         return string.Join("_", names);
@@ -437,11 +410,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         foreach (var containingType in containingTypes)
         {
-            _ = sb.AppendLine($"partial class {Identifier(containingType.Name)}");
+            _ = sb.AppendLine(PartialDeclaration(containingType));
             _ = sb.AppendLine("{");
         }
 
-        _ = sb.AppendLine($"partial class {Identifier(union.Name)}");
+        _ = sb.AppendLine(PartialDeclaration(union));
         _ = sb.AppendLine("{");
 
         // Implicit conversion operators.
@@ -488,7 +461,7 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
     private static void AppendOperator(StringBuilder sb, INamedTypeSymbol union, CaseInfo caseInfo)
     {
-        var unionName = Identifier(union.Name);
+        var unionName = NameWithTypeParameters(union);
         var caseName = Identifier(caseInfo.Type.Name);
         var parameters = caseInfo.Constructor.Parameters;
 
@@ -530,15 +503,14 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         List<CaseInfo> caseInfos
     )
     {
-        var typeParams = string.Join(
+        var result = ResultTypeParameterName(union);
+        var parameters = string.Join(
             ", ",
             caseInfos.Select(c =>
-                $"global::System.Func<{Identifier(c.Type.Name)}, {ResultTypeParameter}> {ParameterName(c)}"
+                $"global::System.Func<{Identifier(c.Type.Name)}, {result}> {ParameterName(c)}"
             )
         );
-        _ = sb.AppendLine(
-            $"    public {ResultTypeParameter} Match<{ResultTypeParameter}>({typeParams})"
-        );
+        _ = sb.AppendLine($"    public {result} Match<{result}>({parameters})");
         _ = sb.AppendLine("    {");
         var matched = MatchedVariableName(caseInfos);
         for (var i = 0; i < caseInfos.Count; i++)
@@ -577,6 +549,27 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         }
         AppendUnknownCaseThrow(sb, union);
         _ = sb.AppendLine("    }");
+    }
+
+    /// <summary>
+    /// The name of the type parameter of <c>Match</c>, which no type parameter of the union or its
+    /// containing types has.
+    /// </summary>
+    private static string ResultTypeParameterName(INamedTypeSymbol union)
+    {
+        var taken = new HashSet<string>();
+        for (var t = union; t is not null; t = t.ContainingType)
+        {
+            taken.UnionWith(t.TypeParameters.Select(p => p.Name));
+        }
+
+        var name = ResultTypeParameter;
+        while (taken.Contains(name))
+        {
+            name += "_";
+        }
+
+        return name;
     }
 
     // The union's name is a literal because a case's parameter can be called 'nameof'.
@@ -618,11 +611,11 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         foreach (var containingType in containingTypes)
         {
-            _ = sb.AppendLine($"partial class {Identifier(containingType.Name)}");
+            _ = sb.AppendLine(PartialDeclaration(containingType));
             _ = sb.AppendLine("{");
         }
 
-        _ = sb.AppendLine($"partial class {Identifier(union.Name)}");
+        _ = sb.AppendLine(PartialDeclaration(union));
         _ = sb.AppendLine("{");
         _ = sb.AppendLine($"    partial class {Identifier(caseInfo.Type.Name)}");
         _ = sb.AppendLine("    {");
@@ -640,7 +633,9 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             var typeName = p.Type.ToDisplayString(TypeDisplayFormat);
             var needsNullCheck =
-                p.Type.IsReferenceType && p.Type.NullableAnnotation != NullableAnnotation.Annotated;
+                p.Type.IsReferenceType
+                && p.Type.NullableAnnotation != NullableAnnotation.Annotated
+                && !(p.Type is ITypeParameterSymbol typeParameter && CanBeNullable(typeParameter));
 
             _ = needsNullCheck
                 ? sb.AppendLine(
@@ -664,6 +659,54 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             _ = sb.AppendLine("}");
         }
     }
+
+    /// <summary>
+    /// Whether the constraints of <paramref name="typeParameter"/> let its type argument be a
+    /// nullable reference type.
+    /// </summary>
+    private static bool CanBeNullable(ITypeParameterSymbol typeParameter)
+    {
+        if (
+            typeParameter.HasNotNullConstraint
+            || (
+                typeParameter.HasReferenceTypeConstraint
+                && typeParameter.ReferenceTypeConstraintNullableAnnotation
+                    != NullableAnnotation.Annotated
+            )
+        )
+        {
+            return false;
+        }
+
+        return typeParameter
+            .ConstraintTypes.Zip(
+                typeParameter.ConstraintNullableAnnotations,
+                (type, annotation) =>
+                    annotation == NullableAnnotation.Annotated
+                    || (type is ITypeParameterSymbol other && CanBeNullable(other))
+            )
+            .All(allowsNull => allowsNull);
+    }
+
+    /// <summary>
+    /// The start of another part of <paramref name="type"/>. Constraints and other modifiers don't
+    /// have to be repeated on it.
+    /// </summary>
+    private static string PartialDeclaration(INamedTypeSymbol type)
+    {
+        var keyword = type.TypeKind switch
+        {
+            TypeKind.Interface => "interface",
+            TypeKind.Struct => "struct",
+            _ => "class",
+        };
+        return $"partial {(type.IsRecord ? "record " : "")}{keyword} {NameWithTypeParameters(type)}";
+    }
+
+    private static string NameWithTypeParameters(INamedTypeSymbol type) =>
+        type.TypeParameters.IsEmpty
+            ? Identifier(type.Name)
+            : $"{Identifier(type.Name)}<{string.Join(", ", type.TypeParameters.Select(p => Identifier(p.Name)))}>";
 
     /// <summary>A symbol's name as it must be written in source: keywords get an '@'.</summary>
     private static string Identifier(string name) =>

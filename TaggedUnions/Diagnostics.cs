@@ -103,10 +103,10 @@ internal static class Diagnostics
         isEnabledByDefault: true
     );
 
-    public static readonly DiagnosticDescriptor UnsupportedUnionShape = new(
+    public static readonly DiagnosticDescriptor CaseMustNotBeGeneric = new(
         id: "TU0012",
-        title: "Tagged union is generic or in an unsupported containing type",
-        messageFormat: "Tagged union '{0}' {1}, which is not supported; declare it as a non-generic class, outside of other types or only inside non-generic, non-record classes",
+        title: "Tagged union case must not be generic",
+        messageFormat: "Case '{0}' of tagged union '{1}' has type parameters of its own, which Match and Switch can't know; declare them on the union instead",
         category: "TaggedUnions",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
