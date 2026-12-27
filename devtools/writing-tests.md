@@ -67,20 +67,33 @@ A `[Test]` method returning `IEnumerator` is driven by the runner coroutine (`Te
 
 ```csharp
 [Test]
-public IEnumerator PawnFinishesJob()
+public IEnumerator PawnStartsWaiting()
 {
-    Pawn pawn = ...;
-    yield return new WaitTicks(60);                                  // game ticks
-    yield return new WaitUntilTimeout(() => pawn.Dead, maxTicksToWait: 600); // Test.Fail("Timed out") on timeout
-    yield return pawn.WaitJob(JobDefOf.Wait, timeoutTicks: 2500);            // WaitJobType.StartsJob | StartsAndFinishesJob | DoesntStartJob
-    yield return Test.Suspend(secondsTimeOut: 30, "Inspect the map");        // dialog; -1 = wait for close
+    using var scene = new TestScene(Find.CurrentMap);
+    Pawn pawn = scene.SpawnColonist();
+    // ... act ...
+    yield return TestScene.TickUntil(() => pawn.CurJobDef == JobDefOf.Wait, maxTicks: 2500, "the pawn waits"); // fails the test on timeout
+    yield return TestScene.TickFor(60);
 }
 ```
-`WaitTicks`, `WaitUntilTimeout`, `WaitJob` count `Find.TickManager.TicksGame`; they only progress if the game is actually ticking (nothing in DevTools unpauses or sets speed) _(unverified in a live run)_. Async/`Task` and threads are not supported: tests run on the main thread.
+In a `TestType.Playing` test, advance the game with TestKit's `TestScene.TickUntil`/`TickFor`, as above. They tick the game themselves, whatever its speed. See `scene-harness.md`, "Control time yourself".
+
+`yield return Test.Suspend(secondsTimeOut: 30, "Inspect the map")` shows a dialog and waits for it to close (-1 = no timeout). Async/`Task` and threads are not supported: tests run on the main thread.
+
+**Without TestKit** (it needs `<UseTestKit>true</UseTestKit>` and RimWorld 1.6 or later), DevTools has its own wait instructions:
+
+```csharp
+yield return new WaitTicks(60);                                          // game ticks
+yield return new WaitUntilTimeout(() => pawn.Dead, maxTicksToWait: 600); // Test.Fail("Timed out") on timeout
+yield return pawn.WaitJob(JobDefOf.Wait, timeoutTicks: 2500);            // WaitJobType.StartsJob | StartsAndFinishesJob | DoesntStartJob
+```
+They, and their timeouts, count `Find.TickManager.TicksGame`, and nothing in DevTools unpauses the game or sets its speed. In a paused game they wait forever, so the test must set `Find.TickManager.CurTimeSpeed` itself. Don't use them while a `TestScene` is open, since it pauses the game.
 
 ## Creating maps, pawns, things
 
-There are no factories for pawns/things. Use vanilla APIs (`ThingMaker.MakeThing`, `PawnGenerator.GeneratePawn`, `GenSpawn.Spawn`) on `Find.CurrentMap` in a `TestType.Playing` fixture, and clean up with `ScopeEntity`/`ScopeWorldObject`/`ScopeWindow` or `MapUtils.KillEverything(map)`. Pure-logic tests that only use `new Pawn()` / `new Thing()` (as the RimTest Redux tests do) work in `TestType.MainMenu`.
+- **In a `TestType.Playing` test, use a `TestScene`** (or a `SceneFixture`): `Spawn`, `SpawnPawn` and `SpawnColonist` create things and pawns on its map, `Track` registers what the test made another way, and disposing the scene removes it all, so nothing leaks into the map the next fixtures share. Read `scene-harness.md` before writing such a test.
+- **Without TestKit**, use vanilla APIs (`ThingMaker.MakeThing`, `PawnGenerator.GeneratePawn`, `GenSpawn.Spawn`) on `Find.CurrentMap`, since DevTools has no factories for pawns or things, and clean up with `ScopeEntity`/`ScopeWorldObject`/`ScopeWindow` or `MapUtils.KillEverything(map)`.
+- **Pure-logic tests** that only use `new Pawn()` / `new Thing()` work in `TestType.MainMenu`.
 
 ## Whitelisting expected log output
 

@@ -1,10 +1,11 @@
 # DevTools: retrieving test results
 
-**DevTools does not write results to `Player.log`.** There is no `TESTING START`/`END` marker and no end-of-run summary line. Results go to a separate file written by `DevLog`.
+**DevTools does not write results to `Player.log`.** Results go to a separate file, `Test.log`, written by `DevLog`. A run ends with a `Tests finished in ...` summary line and, with `--exit`, a `Test runner finished. Result: ...` line after it (both below).
 
 ## Where results are written
 
-- File: `Test.log` (`Logger.Config.LogFileName`) in `Logger.Config.folder`, default `Application.persistentDataPath` (Linux/Unity: `~/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/`; under Flatpak Steam: `~/.var/app/com.valvesoftware.Steam/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/`) _(path not confirmed in a live run; `-savedatafolder` does not change Unity's persistent data path)_. Override the folder via `Configs/UnitTestConfig.xml` in the mod root (`Ext_TestManagers.LoadConfig` reads `<mod.RootDir>/Configs/UnitTestConfig.xml`):
+- `scripts/run_tests.sh` and GABS test launches put `Test.log` in `.savedatafolder/<version>/`, next to `Player.log`, by writing the `<log><folder>` override below.
+- Without the override: `Test.log` (`Logger.Config.LogFileName`) in `Logger.Config.folder`, default `Application.persistentDataPath` (under Flatpak Steam: `~/.var/app/com.valvesoftware.Steam/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/`), which `-savedatafolder` does not change. Override the folder via `Configs/UnitTestConfig.xml` in the mod root (`Ext_TestManagers.LoadConfig` reads `<mod.RootDir>/Configs/UnitTestConfig.xml`):
 
 ```xml
 <TestConfig>
@@ -24,7 +25,7 @@
   <retryOnFailure>false</retryOnFailure>
 </TestConfig>
 ```
-(Field names are the public fields of `TestConfig`/`Logger.Config`; the file is optional, defaults apply when absent. XML shape and `Type`-valued fields are expected to work through `DirectXmlLoader` but were not exercised _(unverified)_.)
+(Field names are the public fields of `TestConfig`/`Logger.Config`; the file is optional, defaults apply when absent. It is loaded with `DirectXmlLoader`. The `Type`-valued fields, `writer` and `report`, are _(unverified in a live run)_.)
 
 - The first logger instance (mutex owner) truncates `Test.log` at the start of each run (`FileMode.Create`); a second concurrent game instance appends. A test plan's child process never takes ownership, so it always appends.
 - Messages are dropped once the file exceeds `maxFileSize` (10 MB) and **`Logger.Write` also drops every message if the log file does not exist** (`Logging/Logger.cs`).
@@ -106,15 +107,17 @@ internal sealed class PlayerLogWriter : ILogWriter
 ```
 with `<writer>MyMod.Tests.PlayerLogWriter</writer>`. Failed lines also reach `Log.Message` (not warnings), so they do not trip the failure watcher. `Dispose` runs on runner completion (`DevLog.DisableLogger` in a `using`), also when the run throws, but not on a hard crash.
 
-## Recommended grep-able approach (no custom code)
+## Getting the results of a run
 
-1. Launch with `--pid <packageId> --test --exit` (see `launching.md`), redirect nothing; the game exits when done.
-2. Wait in the foreground (`scripts/run_tests.sh` does steps 1 and 2 in one call). It ignores the previous run's `Test.log`, also ends on a failed build or a crashed run, and prints the passed and failed counts, each failure's message and the final `Test runner finished. Result: Passed|Failed` line.
-3. For stack traces, read the lines following each failing line in `Test.log`.
-4. Also run `rg 'Unable to register|must have 1 public constructor|Unable to fetch parameters' .savedatafolder/<version>/Player.log` (discovery errors are `Log.Error` in `Player.log`, and a run with zero discovered fixtures produces no `Test.log` results at all: absence of `[Passed]`/`[Failed]` lines with a finished game means nothing ran).
-5. Without `--exit`, the runner ends by opening the Test Explorer window and the game keeps running; the end-of-run line is then **not** written, so only per-fixture lines exist and you cannot detect completion from the log alone. Use `--exit`, a custom `ILogWriter`, or a `MarkdownReport`.
+Run the tests with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"), which launches the game, waits for the run and prints the result. Read the logs only for what it leaves out:
 
-Cases where the summary/end line is missing: run without `--exit`; runner coroutine aborted by an unhandled exception (fixture constructor throws); game crash or hang; log file over `maxFileSize`; `TestPlan`/`Smoke` managers behave the same for the end line but generate no report.
+- **Stack traces**: the lines following each failing line in `Test.log`.
+- **A fixture missing from the results**: discovery errors are `Log.Error` in `Player.log`. Run `rg 'Unable to register|must have 1 public constructor|Unable to fetch parameters' .savedatafolder/<version>/Player.log`.
+
+When the lines at the end of a run are missing from `Test.log`:
+
+- Both the summary and the end line: the runner coroutine was aborted by an unhandled exception (a fixture constructor throws), the game crashed or hung, the log file is over `maxFileSize`, or there was nothing to run (exit code 2).
+- Only the end line: the run had no `--exit`. The runner then opens the Test Explorer window and the game keeps running.
 
 ## Verified workflow (`run_tests.sh`; RealisticOrbitalTrade, 269 tests)
 
