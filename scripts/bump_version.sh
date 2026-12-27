@@ -13,6 +13,9 @@
 #
 # If the release can't be completed, such as when signing the tag fails, its changes are undone.
 #
+# After a regular release, it offers to push the mod's wiki (../<mod>.wiki) if that has unpushed
+# commits. With --yes, it only shows the command.
+#
 # Tests: scripts/bump-version-tests/
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -381,7 +384,7 @@ echo "Version bump complete, committed, and tagged."
 echo "Review the commit and tag; push when ready:"
 echo "  git push --follow-tags"
 
-# --- Remind to push the wiki, which documents the regular releases' features ---
+# --- Offer to push the wiki, which documents the regular releases' features ---
 wiki_dir="../$(basename "$PWD").wiki"
 if [[ "$prerelease" != "true" ]] && git -C "$wiki_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     if [[ -n "$(git -C "$wiki_dir" status --porcelain)" ]]; then
@@ -390,8 +393,26 @@ if [[ "$prerelease" != "true" ]] && git -C "$wiki_dir" rev-parse --is-inside-wor
     fi
     if unpushed=$(git -C "$wiki_dir" rev-list --count '@{u}..HEAD' 2>/dev/null); then
         if [[ "$unpushed" -gt 0 ]]; then
-            echo "The wiki has $unpushed unpushed commit(s); push them with the release:"
-            echo "  git -C $wiki_dir push"
+            echo "The wiki has $unpushed unpushed commit(s)."
+            ans=""
+            if [[ "$auto_yes" != "true" ]]; then
+                # Without input, read fails; the release is already made, so that counts as a no.
+                read -r -p "Push the wiki now? [y/N] " ans || true
+            fi
+            wiki_pushed="false"
+            case "$ans" in
+                [yY]|[yY][eE][sS])
+                    if git -C "$wiki_dir" push; then
+                        wiki_pushed="true"
+                    else
+                        echo "Pushing the wiki failed."
+                    fi
+                    ;;
+            esac
+            if [[ "$wiki_pushed" != "true" ]]; then
+                echo "Push the wiki with the release:"
+                echo "  git -C $wiki_dir push"
+            fi
         fi
     else
         echo "The wiki's branch has no upstream to compare against; push it with the release if needed:"
