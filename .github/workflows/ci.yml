@@ -48,4 +48,11 @@ jobs:
 
             - name: Run Checks
               shell: bash
-              run: STEAMDOWN_DIR="$(realpath ../steamdown)" scripts/test_tools.sh
+              run: STEAMDOWN_DIR="$(realpath ../steamdown)" scripts/test_tools.sh dotnet scripts lint
+
+    # The testkit group of test_tools.sh.
+    check_testkit:
+        name: TestKit
+        uses: ./.github/workflows/check_testkit.yml
+        with:
+            laboratory_required: false

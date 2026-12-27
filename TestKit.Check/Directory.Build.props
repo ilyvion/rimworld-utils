@@ -1,0 +1,11 @@
+<Project>
+    <!-- Imports what a mod's Directory.Build.props does, in place of this repository's own -->
+    <PropertyGroup>
+        <UseTestKit>true</UseTestKit>
+        <!-- check_testkit.sh sets this one: UseLaboratory on the command line would also apply to ilyvion.Laboratory, which would then reference itself -->
+        <UseLaboratory>$(TestKitWithLaboratory)</UseLaboratory>
+        <ProjectDependenciesBasePath Condition="'$(ProjectDependenciesBasePath)'==''"
+            >..\..</ProjectDependenciesBasePath>
+    </PropertyGroup>
+    <Import Project="../Common.props" />
+</Project>

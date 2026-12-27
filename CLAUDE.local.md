@@ -13,12 +13,13 @@ The general rules still apply, such as writing tests for changes and formatting 
 
 ## Checking a change here
 
-Run only what covers the change, and run independent checks at the same time. `scripts/test_tools.sh` runs every check below except the last row's, or only the groups named: `dotnet`, `scripts`, `lint`. `.github/workflows/ci.yml` runs it on every push to `main` and every pull request. A new test project goes in `rimworld-utils.slnx`; the script finds new test scripts in `scripts/*-tests/` and `.claude/skills/*/test_*.py` by itself.
+Run only what covers the change, and run independent checks at the same time. `scripts/test_tools.sh` runs every check below except the last row's, or only the groups named: `dotnet`, `scripts`, `lint`, `testkit`. `.github/workflows/ci.yml` runs them on every push to `main` and every pull request. A new test project goes in `rimworld-utils.slnx`; the script finds new test scripts in `scripts/*-tests/` and `.claude/skills/*/test_*.py` by itself.
 
 | Changed | Check |
 | --- | --- |
 | `AssetPackBaker/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `dotnet test <Name>.Tests` |
-| `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all four |
+| `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all five |
+| `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | `scripts/build.sh` | The test scripts in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
 | `scripts/gabs-launch.sh` | `scripts/launch-tests/test_install_lock.sh`, and a filtered test run of one mod from its root |
@@ -30,6 +31,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and invalid lore hints) | `scripts/test_tools.sh lint` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
+| `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
 | `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py` |
@@ -40,8 +42,10 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh` |
-| `Common.props`, `Common.targets`, `TestKit/` and other files that mods compile or import | Nothing here uses them, so build one mod that does, from that mod's root |
+| `Common.props`, `Common.targets` and other files that mods compile or import | `scripts/check_testkit.sh` imports them, but uses only some of their options, so build one mod that uses the changed part, from that mod's root |
 
 ## Effect on the mods
 
 The mods use this directory's working tree through symlinks and imports, so an edit takes effect in all of them at once, before it is committed. Their GitHub workflows use the pushed `main`.
+
+TestKit uses ilyvion.Laboratory, and the Laboratory's workflows use this repository, so push this repository first and the Laboratory after it. `.github/workflows/check_testkit.yml` allows for that order: in this repository's CI, TestKit not building with the pushed Laboratory is only a warning, and the Laboratory's own CI calls the same workflow and fails on it.

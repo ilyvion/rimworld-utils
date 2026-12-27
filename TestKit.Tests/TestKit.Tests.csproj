@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        Runs the parts of TestKit/ that need no scene without the game: Stubs.cs stands in for the few
+        RimWorld, Unity and DevTools members they use. TestKit.Check compiles all of it against the
+        real ones.
+    -->
+    <ItemGroup>
+        <Compile Include="..\TestKit\StateRestorer.cs" Link="TestKit\StateRestorer.cs" />
+        <Compile Include="..\TestKit\LogCapture.cs" Link="TestKit\LogCapture.cs" />
+        <Compile Include="..\TestKit\TestScene.Ticking.cs" Link="TestKit\TestScene.Ticking.cs" />
+    </ItemGroup>
+    <ItemGroup>
+        <Using Include="System.Collections" />
+        <Using Include="ilyvion.TestKit" />
+        <Using Include="UnityEngine" />
+        <Using Include="Verse" />
+        <Using Include="Xunit" />
+    </ItemGroup>
+</Project>

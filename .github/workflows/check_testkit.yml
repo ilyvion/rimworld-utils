@@ -1,0 +1,67 @@
+# Builds TestKit/ against DevTools and ilyvion.Laboratory. The CI of this repository and of
+# ilyvion.Laboratory both call it: a TestKit change can need Laboratory code that isn't pushed yet, so
+# only the Laboratory's own run, which comes after that push, fails on it.
+name: Check TestKit Workflow
+
+on:
+    workflow_call:
+        inputs:
+            laboratory_required:
+                type: boolean
+                description: "Fail when TestKit doesn't build with ilyvion.Laboratory, instead of only warning about it"
+                default: true
+                required: false
+
+permissions:
+    contents: read
+
+jobs:
+    check_testkit:
+        name: Check TestKit
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            # The calling repository is checked out at the commit its run is for, the others at their
+            # default branch. All end up next to each other, as they are expected.
+            - name: Checkout rimworld-utils Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: "ilyvion/rimworld-utils"
+                  ref: ${{ github.repository == 'ilyvion/rimworld-utils' && github.sha || '' }}
+                  path: "rimworld-utils"
+
+            - name: Checkout DevTools Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: "ilyvion/SmashPhil-DevTools"
+                  path: "Third-Party/DevTools"
+
+            - name: Checkout ilyvion.Laboratory Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: "ilyvion/ilyvion-laboratory"
+                  ref: ${{ github.repository == 'ilyvion/ilyvion-laboratory' && github.sha || '' }}
+                  path: "ilyvion.Laboratory"
+
+            - name: Setup .NET
+              uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+              with:
+                  global-json-file: "rimworld-utils/global.json"
+
+            - name: Build TestKit Without ilyvion.Laboratory
+              shell: bash
+              working-directory: "rimworld-utils"
+              run: scripts/check_testkit.sh without-laboratory
+
+            - name: Build TestKit With ilyvion.Laboratory
+              id: with_laboratory
+              if: ${{ !cancelled() }}
+              continue-on-error: ${{ !inputs.laboratory_required }}
+              shell: bash
+              working-directory: "rimworld-utils"
+              run: scripts/check_testkit.sh with-laboratory
+
+            - name: Warn About ilyvion.Laboratory
+              if: ${{ !cancelled() && !inputs.laboratory_required && steps.with_laboratory.outcome == 'failure' }}
+              shell: bash
+              run: echo "::warning title=TestKit Doesn't Build With ilyvion.Laboratory::TestKit doesn't build with the ilyvion.Laboratory on GitHub. If it needs Laboratory commits that aren't pushed yet, push them; the Laboratory's CI then runs this check again."

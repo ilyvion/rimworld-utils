@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        Compiles TestKit/ the way a mod's test project does, to find mistakes without building a mod.
+        Usage.cs uses the kit from a namespace of its own, as a mod does. Build it with scripts/check_testkit.sh, which keeps the output of
+        DevTools and ilyvion.Laboratory out of their own folders; it isn't in rimworld-utils.slnx,
+        since it needs both repositories.
+    -->
+    <PropertyGroup>
+        <OutputPath>bin/$(RimWorldVersion)</OutputPath>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <!-- No mod with a VersionCheckDef -->
+        <CheckLaboratoryVersion>false</CheckLaboratoryVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference
+            Include="$(ProjectDependenciesBasePath)\Third-Party\DevTools\DevTools\DevTools.csproj"
+            AdditionalProperties="RimWorldVersion=$(RimWorldVersion)"
+        >
+            <Private>false</Private>
+        </ProjectReference>
+    </ItemGroup>
+</Project>

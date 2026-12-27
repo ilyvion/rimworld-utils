@@ -7,5 +7,6 @@
   <Project Path="LanguageDataGenerator/LanguageDataGenerator.csproj" />
   <Project Path="TaggedUnions.Tests/TaggedUnions.Tests.csproj" />
   <Project Path="TaggedUnions/TaggedUnions.csproj" />
+  <Project Path="TestKit.Tests/TestKit.Tests.csproj" />
   <Project Path="WaitForDebugger/WaitForDebugger.csproj" />
 </Solution>
