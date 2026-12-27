@@ -25,6 +25,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
+| `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py` |
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
 | A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
 | The "Build Mod", "Check Formatting" and "List Skipped About Files" steps, `ABOUT_FILES` or the artifact's paths in `.github/workflows/build_mod.yml`, or `ABOUT_FILES` in `scripts/build.sh` | `scripts/build-workflow-tests/test_build_mod.py` |
