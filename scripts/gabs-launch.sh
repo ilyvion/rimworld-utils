@@ -37,6 +37,10 @@
 # then not set and not forwarded. With TEST_RAND_SEED set in its environment, a DevTools test run
 # uses that run seed (the config's randSeed) instead of a random one.
 #
+# smoke.sh runs this script with SMOKE_SAVE_DIR set in its environment, for RimWorld 1.6 and earlier.
+# That folder then takes the place of .savedatafolder/<version>, the game runs on a hidden display,
+# and the installed mod's test assemblies are deleted, since players don't get them.
+#
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
 # launch. To pick the version per launch and for DevTools test runs (see devtools/results.md), declare
@@ -106,7 +110,7 @@ done
 
 RIMWORLD_VERSION="${RIMWORLD_VERSION:-1.7}"
 
-SAVE_DIR="$PROJECT_DIR/.savedatafolder/$RIMWORLD_VERSION"
+SAVE_DIR="${SMOKE_SAVE_DIR:-$PROJECT_DIR/.savedatafolder/$RIMWORLD_VERSION}"
 mkdir -p "$SAVE_DIR"
 
 # launch-pending exists until the game is about to be spawned, by which point Test.log has been
@@ -214,6 +218,11 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     fi
 fi
 
+if [[ -n "${SMOKE_SAVE_DIR:-}" ]]; then
+    HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
+    find "$TARGET" \( -name DevTools.dll -o -name '*.Tests.dll' \) -delete
+fi
+
 # An unfocused or hidden game stops updating, so its tests never start, unless it runs in the
 # background. Under GABS, RimBridgeServer turns that on; without GABS (run_tests.sh), the instance's
 # Prefs.xml is switched on for the launch and switched back once the game exits.
@@ -273,6 +282,8 @@ game_is_starting() {
     elif [[ "$RUNNING_TESTS" == true ]]; then
         # DevTools creates it once everything has loaded.
         [[ ! -e "$SAVE_DIR/Test.log" ]]
+    elif [[ -n "${SMOKE_SAVE_DIR:-}" ]]; then
+        ! grep -q '^Reached the main menu' "$SAVE_DIR/SmokeTest.log" 2>/dev/null
     else
         # Without test arguments (RimTest Redux, live sessions) no log marks the end of loading.
         local assemblies=("$TARGET/$RIMWORLD_VERSION/Assemblies"/*.Tests.dll)

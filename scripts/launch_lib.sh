@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # How a mod project's game is started: which install a RimWorld version comes from, and the flatpak
-# command that runs it. Sourced by gabs-launch.sh, debug-launch.sh, hot-reload.sh and launch-game.sh.
+# command that runs it. Sourced by gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh,
+# run_tests.sh and smoke.sh.
 #
 # Every version runs inside Steam's Flatpak sandbox and the Steam Linux Runtime Steam itself launches
 # it in: 1.7 and later in Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout)
@@ -134,6 +135,16 @@ find_game_pid() {
             echo "$pid"
             return 0
         fi
+    done
+    return 1
+}
+
+# Whether a gabs-launch.sh started in PROJECT_DIR, by GABS or by a script, is running. It may still be
+# building.
+launcher_running() {
+    local pid
+    for pid in $(pgrep -f 'gabs-launch[.]sh' || true); do
+        [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$PROJECT_DIR" ]] && return 0
     done
     return 1
 }

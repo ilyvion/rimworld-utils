@@ -5,6 +5,7 @@
   <Project Path="LaboratoryVersionAnalyzer/LaboratoryVersionAnalyzer.csproj" />
   <Project Path="LanguageDataGenerator.Tests/LanguageDataGenerator.Tests.csproj" />
   <Project Path="LanguageDataGenerator/LanguageDataGenerator.csproj" />
+  <Project Path="SmokeTest/SmokeTest.csproj" />
   <Project Path="TaggedUnions.Tests/TaggedUnions.Tests.csproj" />
   <Project Path="TaggedUnions/TaggedUnions.csproj" />
   <Project Path="TestKit.Tests/TestKit.Tests.csproj" />

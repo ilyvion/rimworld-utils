@@ -28,6 +28,8 @@ set -euo pipefail
 
 SCRIPT="${BASH_SOURCE[0]}"
 PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
+# shellcheck source=launch_lib.sh
+source "$PROJECT_DIR/scripts/launch_lib.sh"
 
 FILTER=""
 PLAN=""
@@ -67,15 +69,6 @@ GAME_PATTERN="[-]savedatafolder=$SAVE_DIR"
 
 game_running() {
     flatpak-spawn --host pgrep -f -- "$GAME_PATTERN" >/dev/null 2>&1
-}
-
-# A gabs-launch.sh started in this project, by GABS or by this script, that may still be building.
-launcher_running() {
-    local pid
-    for pid in $(pgrep -f 'gabs-launch[.]sh' || true); do
-        [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$PROJECT_DIR" ]] && return 0
-    done
-    return 1
 }
 
 # Ends the game; gabs-launch.sh then restores ModsConfig.xml and writes game-exited.

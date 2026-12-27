@@ -22,8 +22,9 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | `scripts/build.sh` | `test_about_files.sh` and `test_assembly_cleanup.sh` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
-| `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
+| `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
+| `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, and for `SmokeTest/` also a `scripts/smoke.sh` run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` |
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
