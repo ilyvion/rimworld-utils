@@ -26,19 +26,9 @@
 # Configuration is loaded from .vscode/build_config.sh, the same file
 # build.sh reads. Recognized variables (all optional):
 # - RIMWORLD_VERSION: Version of RimWorld to launch (default: 1.7)
-# - STEAM_COMMON: The Flatpak Steam install's steamapps/common folder
-#   (default: standard Flatpak Steam location)
-# - GAMES_DIR: Folder holding copies of older RimWorld versions, one per version, as
-#   <GAMES_DIR>/<version>/RimWorld (default: rimworld-utils/Games)
-# - RIMWORLD_EXECUTABLE: Path to the RimWorld executable (default:
-#   GAMES_DIR/<version>/RimWorld/RimWorldLinux for 1.6 and earlier, RimWorld/RimWorld under
-#   STEAM_COMMON for 1.7 and later)
+# - STEAM_COMMON, GAMES_DIR, RIMWORLD_EXECUTABLE: Where the game is; see launch_lib.sh
 # - GABS_LAUNCH_ARGS: Array of extra RimWorld command-line arguments
 # - MOD_NAME / TARGET: Where build.sh installs the mod (only needed for DevTools test runs)
-#
-# Every version runs inside the Steam Linux Runtime Steam itself launches it in: 1.7 and later in
-# Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout) on top. RimWorld 1.7
-# and later have no -logfile option, so their output is written to Player.log instead.
 #
 # DevTools test runs show no window: 1.7 and later use -NoWindow, 1.6 and earlier run on a hidden
 # display made by gamescope (with a visible window if gamescope isn't installed).
@@ -93,33 +83,15 @@
 set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
-CONFIG_FILE="$PROJECT_DIR/.vscode/build_config.sh"
-
-ALLOWED_VARS=(MOD_NAME TARGET RIMWORLD_VERSION STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE GABS_LAUNCH_ARGS)
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
 
 MOD_NAME=""
 TARGET=""
 RIMWORLD_VERSION=""
-STEAM_COMMON=""
-GAMES_DIR=""
-RIMWORLD_EXECUTABLE=""
 GABS_LAUNCH_ARGS=()
 
-if [[ -f "$CONFIG_FILE" ]]; then
-    VARS=$(
-        (
-            set +u
-            # shellcheck source=/dev/null
-            source "$CONFIG_FILE" || exit 1
-            for var in "${ALLOWED_VARS[@]}"; do
-                if [[ -v "$var" ]]; then
-                    declare -p "$var"
-                fi
-            done
-        )
-    )
-    eval "$VARS"
-fi
+VARS="$(build_config_vars MOD_NAME TARGET RIMWORLD_VERSION STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE GABS_LAUNCH_ARGS)"
+eval "$VARS"
 
 FORWARDED_ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -133,21 +105,6 @@ while [[ $# -gt 0 ]]; do
 done
 
 RIMWORLD_VERSION="${RIMWORLD_VERSION:-1.7}"
-STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
-GAMES_DIR="${GAMES_DIR:-$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")/Games}"
-if [[ "$RIMWORLD_VERSION" == 1.[0-6] ]]; then
-    HAS_LOGFILE=true
-    RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$GAMES_DIR/$RIMWORLD_VERSION/RimWorld/RimWorldLinux}"
-    # Steam Linux Runtime 2.0 (soldier) with the 1.0 (scout) libraries layered on top.
-    RUNTIME_ENTRY_POINT="$STEAM_COMMON/SteamLinuxRuntime_soldier/_v2-entry-point"
-    RUNTIME_LAYER=("$STEAM_COMMON/SteamLinuxRuntime/scout-on-soldier-entry-point-v2" --)
-else
-    HAS_LOGFILE=false
-    RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$STEAM_COMMON/RimWorld/RimWorld}"
-    RUNTIME_ENTRY_POINT="$STEAM_COMMON/SteamLinuxRuntime_4/_v2-entry-point"
-    RUNTIME_LAYER=()
-fi
-GAME_DIR="$(dirname "$RIMWORLD_EXECUTABLE")"
 
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$RIMWORLD_VERSION"
 mkdir -p "$SAVE_DIR"
@@ -172,6 +129,12 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# wait_for_test_runner.sh prints launch-build.log when a launch fails.
+if ! find_game "$RIMWORLD_VERSION" 2>"$SAVE_DIR/launch-build.log"; then
+    cat "$SAVE_DIR/launch-build.log" >&2
+    exit 1
+fi
+
 TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
 # build.sh locks this descriptor when it starts installing. A lock lasts until every copy of its
 # descriptor is closed, so it stays held here until release_install_lock's process exits.
@@ -189,7 +152,7 @@ RUNNING_TESTS=false
 CONFIG_NAME=UnitTestConfig
 HAS_PID=false
 HIDDEN_STATUS=""
-EXTRA_ENV=()
+LAUNCH_ENV=()
 for arg in "${FORWARDED_ARGS[@]}"; do
     case "$arg" in
         --test|-t) RUNNING_TESTS=true; CONFIG_NAME=UnitTestConfig ;;
@@ -210,7 +173,7 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     # no frames and so runs no OnGUI.
     if [[ "$HAS_LOGFILE" == false ]]; then
         FORWARDED_ARGS+=(-NoWindow)
-        EXTRA_ENV+=(--env=WAYLITH_BACKEND=x11)
+        LAUNCH_ENV+=(WAYLITH_BACKEND=x11)
     else
         HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
     fi
@@ -288,25 +251,19 @@ stop_game() {
 }
 trap stop_game TERM INT
 
-if [[ "$HAS_LOGFILE" == true ]]; then
-    CAPTURED_LOG=""
-    LOG_ARGS=(-logfile "$SAVE_DIR/Player.log")
-else
-    CAPTURED_LOG="$SAVE_DIR/Player.log"
-    # -NoFileLog (1.7+) keeps the game from writing its own Player.log into the main game directory.
-    LOG_ARGS=(-NoFileLog)
-fi
+CAPTURED_LOG=""
+[[ "$HAS_LOGFILE" == true ]] || CAPTURED_LOG="$SAVE_DIR/Player.log"
 
 # Launched by run_tests.sh rather than GABS, there is no GABP server to forward, and RimBridgeServer
 # (if enabled) runs standalone.
-GABP_ENV=()
 if [[ -n "${GABP_SERVER_PORT:-}" ]]; then
-    GABP_ENV=(
-        --env=GABP_SERVER_PORT="$GABP_SERVER_PORT"
-        --env=GABP_TOKEN="${GABP_TOKEN:?GABP_TOKEN not set while GABP_SERVER_PORT is}"
-        --env=GABS_GAME_ID="${GABS_GAME_ID:-rimworld}"
+    LAUNCH_ENV+=(
+        GABP_SERVER_PORT="$GABP_SERVER_PORT"
+        GABP_TOKEN="${GABP_TOKEN:?GABP_TOKEN not set while GABP_SERVER_PORT is}"
+        GABS_GAME_ID="${GABS_GAME_ID:-rimworld}"
     )
 fi
+set_game_command "${GABS_LAUNCH_ARGS[@]}" "${FORWARDED_ARGS[@]}"
 
 # Whether the game still needs its mod's installed files to stay as they are.
 game_is_starting() {
@@ -377,25 +334,7 @@ flatpak-spawn --host bash -c '
     fi
     flatpak run --parent-pid="$steam_pid" --parent-share-pids "$@" 2>&1 \
         | sed -u "s/\x1b\[[0-9;]*[A-Za-z]//g" > "$log"
-' bash "$CAPTURED_LOG" "$HIDDEN_STATUS" \
-  --filesystem="$PROJECT_DIR" \
-  --filesystem="$GAME_DIR" \
-  --env=HARMONY_LOG_FILE="$SAVE_DIR/Harmony.log" \
-  "${GABP_ENV[@]}" \
-  --env=PRESSURE_VESSEL_FILESYSTEMS_RW="$PROJECT_DIR:$GAME_DIR" \
-  --env=SteamAppId=294100 \
-  --env=SteamGameId=294100 \
-  "${EXTRA_ENV[@]}" \
-  --command="$RUNTIME_ENTRY_POINT" \
-  com.valvesoftware.Steam \
-  --verb=waitforexitandrun \
-  -- \
-  "${RUNTIME_LAYER[@]}" \
-  "$RIMWORLD_EXECUTABLE" \
-  "${LOG_ARGS[@]}" \
-  -savedatafolder="$SAVE_DIR" \
-  "${GABS_LAUNCH_ARGS[@]}" \
-      "${FORWARDED_ARGS[@]}" {INSTALL_LOCK_FD}>&- &
+' bash "$CAPTURED_LOG" "$HIDDEN_STATUS" "${GAME_COMMAND[@]}" {INSTALL_LOCK_FD}>&- &
 GAME_PID=$!
 release_install_lock &
 exec {INSTALL_LOCK_FD}>&-

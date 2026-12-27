@@ -12,6 +12,12 @@ mkdir "$base/bin"
 export PATH="$base/bin:$PATH" HOME="$base/home" FAKE_BASE="$base"
 unset OBJ_DIR REBUILD REFS_DIR GABP_SERVER_PORT TEST_RAND_SEED
 
+# The Steam install gabs-launch.sh finds the game in.
+game=$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RimWorld
+mkdir -p "$game"
+echo "1.7.1 rev1" >"$game/Version.txt"
+touch "$game/RimWorld"
+
 # Fails for a mod with a broken file. Leaves a process running, like the real one's build servers.
 cat >"$base/bin/dotnet" <<'FAKE'
 #!/usr/bin/env bash

@@ -5,8 +5,8 @@
 # Usage: scripts/test_tools.sh [dotnet|scripts|lint|testkit]...
 #
 #   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects
-#   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs PyYAML, and the steamdown
-#            checkout that steam_markup.sh describes
+#   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs dotnet, PyYAML,
+#            and the steamdown checkout that steam_markup.sh describes
 #   lint     shellcheck (warnings and errors), ruff and actionlint, over tracked and new files, and
 #            check_agent_docs.py
 #   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes
@@ -43,7 +43,7 @@ done
 selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 
 needed=()
-{ selected dotnet || selected testkit; } && needed+=(dotnet)
+{ selected dotnet || selected scripts || selected testkit; } && needed+=(dotnet)
 selected scripts && needed+=(node python3 rg ssh-keygen)
 selected lint && needed+=(python3 uvx)
 missing=()

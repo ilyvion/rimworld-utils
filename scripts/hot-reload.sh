@@ -21,10 +21,7 @@
 # variables:
 # - MOD_NAME: Name of the mod (required)
 # - CONFIGURATION: Must be Debug (the default), since hot reload needs an unoptimized build
-# - STEAM_COMMON: The Flatpak Steam install's steamapps/common folder
-#   (optional, default: standard Flatpak Steam location)
-# - RIMWORLD_EXECUTABLE: Path to the RimWorld executable (optional, default: RimWorld/RimWorld
-#   under STEAM_COMMON)
+# - STEAM_COMMON, GAMES_DIR, RIMWORLD_EXECUTABLE: Where the game is (optional); see launch_lib.sh
 #
 # Usage: hot-reload.sh [<version>] [<dotnet watch options>] [-- <RimWorld arguments>]
 # The version defaults to 1.7. Intermediate output goes to obj/watch/<version> in each project.
@@ -36,41 +33,24 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 CONFIG_FILE="$PROJECT_DIR/.vscode/build_config.sh"
 OBJ_DIR=obj/watch
 
-ALLOWED_VARS=(MOD_NAME CONFIGURATION STEAM_COMMON RIMWORLD_EXECUTABLE)
+source "$(dirname "$SCRIPT_PATH")/launch_lib.sh"
 
 MOD_NAME=""
 CONFIGURATION=""
-STEAM_COMMON=""
-RIMWORLD_EXECUTABLE=""
 
-if [[ -f "$CONFIG_FILE" ]]; then
-    VARS=$(
-        (
-            set +u
-            # shellcheck source=/dev/null
-            source "$CONFIG_FILE" || exit 1
-            for var in "${ALLOWED_VARS[@]}"; do
-                if [[ -v "$var" ]]; then
-                    declare -p "$var"
-                fi
-            done
-        )
-    )
-    eval "$VARS"
-fi
+VARS="$(build_config_vars MOD_NAME CONFIGURATION STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE)"
+eval "$VARS"
 
 : "${MOD_NAME:?MOD_NAME is not set in $CONFIG_FILE}"
 if [[ "${CONFIGURATION:-Debug}" != Debug ]]; then
     echo "CONFIGURATION is $CONFIGURATION in $CONFIG_FILE; hot reload needs a Debug build" >&2
     exit 1
 fi
-STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
-RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$STEAM_COMMON/RimWorld/RimWorld}"
 # Where the Steam Flatpak's /tmp is visible on the host.
 FLATPAK_TMP="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/.flatpak/com.valvesoftware.Steam/tmp"
 
 check_version() {
-    if [[ "$1" == 1.[0-6] ]]; then
+    if runs_on_mono "$1"; then
         echo "RimWorld $1 runs on Mono, not CoreCLR; only 1.7 and later support hot reload" >&2
         exit 1
     fi
@@ -84,6 +64,7 @@ watch() {
         shift
     fi
     check_version "$version"
+    find_game "$version"
 
     if [[ ! -d "$FLATPAK_TMP" ]]; then
         echo "$FLATPAK_TMP does not exist; start Steam first" >&2
@@ -108,29 +89,15 @@ watch() {
         "$@"
 }
 
-# Prints the host PID of the game process launched with SAVE_DIR. Its -savedatafolder argument is
-# unique per project; the Flatpak and container processes wrapping it carry the same argument, so
-# the process name tells the game itself apart.
-find_game_pid() {
-    local pid
-    for pid in $(pgrep -f -- "-savedatafolder=$SAVE_DIR"); do
-        if [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == RimWorld ]]; then
-            echo "$pid"
-            return 0
-        fi
-    done
-    return 1
-}
-
 # Installs the mod and starts the game with the hot reload agent `dotnet watch` asked for.
 launch() {
     local version="$1"
     shift
     check_version "$version"
+    find_game "$version"
 
     SAVE_DIR="$PROJECT_DIR/.savedatafolder/$version"
-    local game_dir hook_dir pipe
-    game_dir="$(dirname "$RIMWORLD_EXECUTABLE")"
+    local hook_dir pipe
     hook_dir="$SAVE_DIR/HotReload"
 
     if find_game_pid > /dev/null; then
@@ -138,11 +105,7 @@ launch() {
         exit 1
     fi
 
-    local steam_pid
-    steam_pid=$(pgrep -o -x steam) || {
-        echo 'Steam is not running' >&2
-        exit 1
-    }
+    find_steam
 
     : "${DOTNET_STARTUP_HOOKS:?DOTNET_STARTUP_HOOKS is not set; run this script without --launch}"
     : "${DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME:?DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME is not set}"
@@ -181,35 +144,18 @@ launch() {
     # Makes the agent log its own steps, prefixed with this, to Player.log.
     : "${game_env[HOTRELOAD_DELTA_CLIENT_LOG_MESSAGES]:=[HotReloadAgent]}"
 
-    local env_args=()
+    LAUNCH_ENV=()
     for var in "${!game_env[@]}"; do
-        env_args+=(--env="$var=${game_env[$var]}")
+        LAUNCH_ENV+=("$var=${game_env[$var]}")
     done
+    set_game_command "$@"
 
     # `dotnet watch` stops the game this way to restart it; exiting with 0 keeps it from reporting
     # that as an error.
     trap 'pkill -f -- "-savedatafolder=$SAVE_DIR" || true; exit 0' INT TERM HUP
 
     echo "Starting RimWorld $version; its output goes to $SAVE_DIR/Player.log"
-    # Joins Steam's sandbox (--parent-pid) the way Steam's own launches do, and writes the game's
-    # output, minus terminal color codes, to Player.log, since 1.7 has no -logfile option.
-    flatpak run --parent-pid="$steam_pid" --parent-share-pids \
-        --filesystem="$PROJECT_DIR" \
-        --filesystem="$game_dir" \
-        --env=HARMONY_LOG_FILE="$SAVE_DIR/Harmony.log" \
-        --env=PRESSURE_VESSEL_FILESYSTEMS_RW="$PROJECT_DIR:$game_dir" \
-        --env=SteamAppId=294100 \
-        --env=SteamGameId=294100 \
-        "${env_args[@]}" \
-        --command="$STEAM_COMMON/SteamLinuxRuntime_4/_v2-entry-point" \
-        com.valvesoftware.Steam \
-        --verb=waitforexitandrun \
-        -- \
-        "$RIMWORLD_EXECUTABLE" \
-        -NoFileLog \
-        -savedatafolder="$SAVE_DIR" \
-        "$@" 2>&1 \
-        | sed -u 's/\x1b\[[0-9;]*[A-Za-z]//g' > "$SAVE_DIR/Player.log" &
+    (exec_game) 2>&1 | strip_colors > "$SAVE_DIR/Player.log" &
     wait $!
 }
 

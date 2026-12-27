@@ -11,21 +11,21 @@ First find out what the new version is, from its files in the game root and its 
 ## Build
 
 - `Common.props`:
-    - the `TargetFramework` choice, whose fallback for an unlisted version is `net481`
-    - a `When` with its `v<X>_<Y>` and `_OR_GREATER` constants, the ones for every earlier version included; `CopyLocalLockFileAssemblies` on .NET; and `RimWorldFallbackVersion`, which holds a single version
+    - the `TargetFramework` choice, which gives 1.7 and every later version `net10.0`
+    - a `When` with its `v<X>_<Y>` and `_OR_GREATER` constants, the ones for every earlier version included; `CopyLocalLockFileAssemblies` on .NET; and `RimWorldFallbackVersion`, which holds a single version. Without this `When`, `CheckRimWorldVersion` fails the build
     - the `Lib.Harmony` and `Krafs.Rimworld.Ref` references, whose fallback also adds `PolySharp`
     - the `UseTestKit` condition, once DevTools supports the version
     - the default `RimWorldVersion`
-- `Common.targets`: the conditions of `ExcludeLaboratoryPolyfills` and `IsExternalInit.cs`, which name 1.6 and 1.7.
 - `scripts/build.sh`: `EXTRA_RW_<X>_<Y>_FILES` in its list of allowed variables.
 - `.claude/skills/add-unit-tests/UnitTests.csproj.template`, and the `<Mod>.UnitTests` projects made from it: the package groups for 1.7 and for every other version.
 
 ## Running the game
 
 - The Steam install holds only the newest version. Once it is `<new>`, `<previous>` has to come from `Games/<previous>/RimWorld`: add it to `VERSIONS` in `scripts/setup_games.py`, with a link in `Game Assemblies/`, and check that the script handles its executable's name. The user runs the script.
-- `scripts/gabs-launch.sh`, `debug-launch.sh` and `hot-reload.sh` take every version that `1.[0-6]` doesn't match from the Steam install, so `<previous>` needs its path in `Games/` there.
-- The default version in those three scripts and in `build.sh`, `run_tests.sh` and `wait_for_test_runner.sh`.
-- `tasks.json` and `launch.json`: a build task, the launch configurations and the version inputs.
+- `scripts/launch_lib.sh` finds the game for all launch scripts and `launch.json`: a version comes from the Steam install when its `Version.txt` names it, else from `Games/`. Every version after 1.6 gets 1.7's executable name, Steam Linux Runtime and log arguments there: check that they hold for `<new>`.
+- The default version in `scripts/gabs-launch.sh`, `debug-launch.sh` and `hot-reload.sh`, and in `build.sh`, `run_tests.sh` and `wait_for_test_runner.sh`.
+- `tasks.json` and `launch.json`: a build task, the tasks and launch configurations that name `<previous>`, and the version inputs.
+- `scripts/build-tests/test_rimworld_versions.sh` and `scripts/launch-tests/test_launch_commands.py`, which use the version after the newest one as an unknown or not installed version.
 
 ## Tests
 

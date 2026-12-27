@@ -19,10 +19,7 @@
 #
 # Configuration is loaded from .vscode/build_config.sh, the same file build.sh reads. Recognized
 # variables (all optional):
-# - STEAM_COMMON: The Flatpak Steam install's steamapps/common folder
-#   (default: standard Flatpak Steam location)
-# - RIMWORLD_EXECUTABLE: Path to the RimWorld executable (default: RimWorld/RimWorld under
-#   STEAM_COMMON)
+# - STEAM_COMMON, GAMES_DIR, RIMWORLD_EXECUTABLE: Where the game is; see launch_lib.sh
 #
 # The first argument is the RimWorld version (default: 1.7); any further arguments are passed to
 # RimWorld.
@@ -31,68 +28,31 @@ set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
-CONFIG_FILE="$PROJECT_DIR/.vscode/build_config.sh"
+source "$UTILS_DIR/scripts/launch_lib.sh"
 
-ALLOWED_VARS=(STEAM_COMMON RIMWORLD_EXECUTABLE)
-
-STEAM_COMMON=""
-RIMWORLD_EXECUTABLE=""
-
-if [[ -f "$CONFIG_FILE" ]]; then
-    VARS=$(
-        (
-            set +u
-            # shellcheck source=/dev/null
-            source "$CONFIG_FILE" || exit 1
-            for var in "${ALLOWED_VARS[@]}"; do
-                if [[ -v "$var" ]]; then
-                    declare -p "$var"
-                fi
-            done
-        )
-    )
-    eval "$VARS"
-fi
+VARS="$(build_config_vars STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE)"
+eval "$VARS"
 
 RIMWORLD_VERSION="${1:-1.7}"
 [[ $# -gt 0 ]] && shift
-if [[ "$RIMWORLD_VERSION" == 1.[0-6] ]]; then
+if runs_on_mono "$RIMWORLD_VERSION"; then
     echo "RimWorld $RIMWORLD_VERSION runs on Mono, not CoreCLR; only 1.7 and later are supported" >&2
     exit 1
 fi
 
-STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
-RIMWORLD_EXECUTABLE="${RIMWORLD_EXECUTABLE:-$STEAM_COMMON/RimWorld/RimWorld}"
-GAME_DIR="$(dirname "$RIMWORLD_EXECUTABLE")"
+find_game "$RIMWORLD_VERSION"
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$RIMWORLD_VERSION"
 HOOK_DIR="$SAVE_DIR/WaitForDebugger"
 HOST_TMP="${TMPDIR:-/tmp}"
 # Where the Steam Flatpak's /tmp is visible on the host.
 FLATPAK_TMP="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/.flatpak/com.valvesoftware.Steam/tmp"
 
-# Prints the host PID of the game process launched with this project's save folder. Its
-# -savedatafolder argument is unique per project; the Flatpak and container processes wrapping it
-# carry the same argument, so the process name tells the game itself apart.
-find_game_pid() {
-    local pid
-    for pid in $(pgrep -f -- "-savedatafolder=$SAVE_DIR"); do
-        if [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == RimWorld ]]; then
-            echo "$pid"
-            return 0
-        fi
-    done
-    return 1
-}
-
 if find_game_pid > /dev/null; then
     echo "RimWorld is already running with $SAVE_DIR; close it first" >&2
     exit 1
 fi
 
-steam_pid=$(pgrep -o -x steam) || {
-    echo 'Steam is not running' >&2
-    exit 1
-}
+find_steam
 
 mkdir -p "$SAVE_DIR"
 dotnet build "$UTILS_DIR/WaitForDebugger/WaitForDebugger.csproj" \
@@ -110,26 +70,13 @@ trap remove_links EXIT
 trap stop_game INT TERM HUP
 
 echo "Starting RimWorld $RIMWORLD_VERSION"
-# Joins Steam's sandbox (--parent-pid) the way Steam's own launches do, and writes the game's
-# output, minus terminal color codes, to Player.log, since 1.7 has no -logfile option.
-flatpak run --parent-pid="$steam_pid" --parent-share-pids \
-    --filesystem="$PROJECT_DIR" \
-    --filesystem="$GAME_DIR" \
-    --env=HARMONY_LOG_FILE="$SAVE_DIR/Harmony.log" \
-    --env=PRESSURE_VESSEL_FILESYSTEMS_RW="$PROJECT_DIR:$GAME_DIR" \
-    --env=SteamAppId=294100 \
-    --env=SteamGameId=294100 \
-    --env=DOTNET_STARTUP_HOOKS="$HOOK_DIR/WaitForDebugger.dll" \
-    --env=WAIT_FOR_DEBUGGER_TIMEOUT="${WAIT_FOR_DEBUGGER_TIMEOUT:-60}" \
-    --command="$STEAM_COMMON/SteamLinuxRuntime_4/_v2-entry-point" \
-    com.valvesoftware.Steam \
-    --verb=waitforexitandrun \
-    -- \
-    "$RIMWORLD_EXECUTABLE" \
-    -NoFileLog \
-    -savedatafolder="$SAVE_DIR" \
-    "$@" 2>&1 \
-    | tee >(sed -u 's/\x1b\[[0-9;]*[A-Za-z]//g' > "$SAVE_DIR/Player.log") &
+# The game's output goes to Player.log, minus terminal color codes, as well as to the terminal.
+LAUNCH_ENV=(
+    DOTNET_STARTUP_HOOKS="$HOOK_DIR/WaitForDebugger.dll"
+    WAIT_FOR_DEBUGGER_TIMEOUT="${WAIT_FOR_DEBUGGER_TIMEOUT:-60}"
+)
+set_game_command "$@"
+(exec_game) 2>&1 | tee >(strip_colors > "$SAVE_DIR/Player.log") &
 LAUNCH_PID=$!
 
 # Fails the script if the game (or its launch) has exited.

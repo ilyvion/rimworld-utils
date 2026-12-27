@@ -21,8 +21,9 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all five |
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
-| `scripts/build.sh` | The test scripts in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
-| `scripts/gabs-launch.sh` | `scripts/launch-tests/test_install_lock.sh`, and a filtered test run of one mod from its root |
+| `scripts/build.sh` | `test_about_files.sh` and `test_assembly_cleanup.sh` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
+| `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
+| `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` |
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
@@ -34,7 +35,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
-| `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py` |
+| `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py`, and for `launch.json` also `scripts/launch-tests/test_launch_commands.py` |
 | Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
 | A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
 | The "Build Mod", "Check Formatting" and "List Skipped About Files" steps, `ABOUT_FILES` or the artifact's paths in `.github/workflows/build_mod.yml`, or `ABOUT_FILES` in `scripts/build.sh` | `scripts/build-workflow-tests/test_build_mod.py` |
@@ -42,6 +43,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh` |
+| The RimWorld version choices in `Common.props` | `scripts/build-tests/test_rimworld_versions.sh`, and the next row |
 | `Common.props`, `Common.targets` and other files that mods compile or import | `scripts/check_testkit.sh` imports them, but uses only some of their options, so build one mod that uses the changed part, from that mod's root |
 
 ## Effect on the mods

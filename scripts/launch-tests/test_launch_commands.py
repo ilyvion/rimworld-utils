@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Tests which game the launch scripts and launch.json start, and how.
+
+Runs them on a throwaway mod with a fake Steam install, Games folder, flatpak and dotnet.
+
+Usage: scripts/launch-tests/test_launch_commands.py
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from functools import partial
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS / "vscode-tests"))
+from test_vscode_configs import LAUNCH  # noqa: E402
+
+FAKES = {
+    # Records its arguments, and ends like a game that quits right away.
+    "flatpak": '#!/usr/bin/env bash\nprintf "%s\\n" "$@" >"$FLATPAK_ARGS"\necho -e "\\e[31mgame output\\e[0m"\nexit 7\n',
+    "flatpak-spawn": '#!/usr/bin/env bash\nshift\nexec "$@"\n',
+    "dotnet": "#!/usr/bin/env bash\n",
+    "pgrep": '#!/usr/bin/env bash\n[[ "$*" == *"-x steam" ]] || exit 1\n[[ -z "${NO_STEAM:-}" ]] && echo 4321\n',
+}
+HOT_RELOAD_ENV = {
+    "DOTNET_STARTUP_HOOKS": __file__,
+    "DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME": "pipe",
+}
+
+
+class LaunchCommands(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.common = (
+            self.base
+            / "home/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"
+        )
+        self.games = self.base / "Games"
+        self.mod = self.base / "Mod"
+        self.args_file = self.base / "flatpak-args"
+        for name, text in FAKES.items():
+            self.write(self.base / "bin" / name, text)
+        self.write(self.mod / "About/About.xml", "<packageId>test.mod</packageId>\n")
+        (self.mod / "scripts").symlink_to(SCRIPTS)
+        self.configure()
+        for version in ("1.6", "1.7", "1.8"):
+            (self.mod / version / "Assemblies").mkdir(parents=True)
+        self.install(self.games / "1.6/RimWorld", "1.6.4871 rev598", "RimWorldLinux")
+        self.install(self.common / "RimWorld", "1.7.5041 rev1065", "RimWorld")
+
+    def write(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+
+    def configure(self, *lines):
+        config = ["MOD_NAME=Mod", f"GAMES_DIR='{self.games}'", *lines]
+        self.write(self.mod / ".vscode/build_config.sh", "\n".join(config) + "\n")
+
+    def install(self, folder, version, executable):
+        self.write(folder / "Version.txt", f"\ufeff{version}\r\n")
+        self.write(folder / executable, "")
+
+    def run_command(self, *command, **env):
+        """Runs a command in the mod's folder. Returns its result and what it passed to flatpak."""
+        self.args_file.unlink(missing_ok=True)
+        unset = ("OBJ_DIR", "GABP_SERVER_PORT", "TEST_RAND_SEED", "STEAM_COMMON", "GAMES_DIR")
+        result = subprocess.run(
+            command,
+            cwd=self.mod,
+            env={
+                **{key: value for key, value in os.environ.items() if key not in unset},
+                "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
+                "HOME": str(self.base / "home"),
+                "FLATPAK_ARGS": str(self.args_file),
+                **env,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        args = self.args_file.read_text().splitlines() if self.args_file.exists() else []
+        return result, args
+
+    def gabs(self, version, **env):
+        return self.run_command(
+            "scripts/gabs-launch.sh", "--rimworld-version", version, "-extra", **env
+        )
+
+    def debug(self, version, **env):
+        return self.run_command("scripts/debug-launch.sh", version, "-extra", **env)
+
+    def hot_reload(self, version, **env):
+        return self.run_command(
+            "scripts/hot-reload.sh", "--launch", version, "-extra", **HOT_RELOAD_ENV, **env
+        )
+
+    def vscode(self, name, version="", **env):
+        [config] = [c for c in LAUNCH["configurations"] if c["name"] == name]
+        command = [
+            arg.replace("${workspaceFolder}", str(self.mod)).replace(
+                "${input:rimWorldVersion}", version
+            )
+            for arg in (config["program"], *config["args"])
+        ]
+        return self.run_command(*command, **env)
+
+    def vscode_17(self, version="1.7", **env):
+        return self.vscode("Rimworld Mod Project 1.7", version, **env)
+
+    def assert_starts(self, args, executable, runtime):
+        command = args[args.index("--") + 1 :]
+        if command[0].endswith("scout-on-soldier-entry-point-v2"):
+            self.assertEqual(command[1], "--")
+            command = command[2:]
+        self.assertEqual(command[0], str(executable))
+        self.assertIn(f"--command={self.common}/{runtime}/_v2-entry-point", args)
+        self.assertIn(f"--filesystem={executable.parent}", args)
+
+    def test_the_steam_install_is_started_for_the_version_it_holds(self):
+        for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                _, args = launch("1.7")
+                self.assert_starts(
+                    args, self.common / "RimWorld/RimWorld", "SteamLinuxRuntime_4"
+                )
+
+    def test_a_version_steam_has_moved_past_is_started_from_games(self):
+        self.install(self.common / "RimWorld", "1.8.1 rev1", "RimWorld")
+        self.install(self.games / "1.7/RimWorld", "1.7.5041 rev1065", "RimWorld")
+        for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                _, args = launch("1.7")
+                self.assert_starts(
+                    args, self.games / "1.7/RimWorld/RimWorld", "SteamLinuxRuntime_4"
+                )
+        for launch in (self.gabs, self.debug, self.hot_reload):
+            with self.subTest(launch=launch.__name__, version="1.8"):
+                _, args = launch("1.8")
+                self.assert_starts(
+                    args, self.common / "RimWorld/RimWorld", "SteamLinuxRuntime_4"
+                )
+
+    def test_a_version_that_is_not_installed_starts_nothing(self):
+        self.install(self.common / "RimWorld", "1.8.1 rev1", "RimWorld")
+        for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                result, args = launch("1.7")
+                self.assertEqual(args, [])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("RimWorld 1.7 is not installed", result.stderr)
+                self.assertIn("1.8.1 rev1", result.stderr)
+
+    def test_run_tests_can_report_a_version_that_is_not_installed(self):
+        self.install(self.common / "RimWorld", "1.8.1 rev1", "RimWorld")
+        self.gabs("1.7")
+        save_dir = self.mod / ".savedatafolder/1.7"
+        self.assertEqual((save_dir / "launch-failed").read_text(), "1\n")
+        self.assertFalse((save_dir / "launch-pending").exists())
+        self.assertIn("not installed", (save_dir / "launch-build.log").read_text())
+
+    def test_mono_versions_are_started_from_games_and_write_their_own_log(self):
+        save_dir = self.mod / ".savedatafolder/1.6"
+        for name, launch in {
+            "gabs": self.gabs,
+            "Pre-1.7": partial(self.vscode, "Rimworld Mod Project Pre-1.7"),
+            "Rimworld": partial(self.vscode, "Rimworld"),
+        }.items():
+            with self.subTest(launch=name):
+                _, args = launch("1.6")
+                self.assert_starts(
+                    args,
+                    self.games / "1.6/RimWorld/RimWorldLinux",
+                    "SteamLinuxRuntime_soldier",
+                )
+                self.assertIn(
+                    f"{self.common}/SteamLinuxRuntime/scout-on-soldier-entry-point-v2", args
+                )
+                log_file = args[args.index("-logfile") + 1]
+                self.assertEqual(log_file, f"{save_dir}/Player.log")
+                self.assertNotIn("-NoFileLog", args)
+
+    def test_mono_versions_cannot_be_debugged_or_hot_reloaded(self):
+        for launch in (self.debug, self.hot_reload):
+            with self.subTest(launch=launch.__name__):
+                result, args = launch("1.6")
+                self.assertEqual(args, [])
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Mono", result.stderr)
+
+    def test_every_launch_gets_the_mods_folders_and_the_game_output_in_player_log(self):
+        save_dir = self.mod / ".savedatafolder/1.7"
+        for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                (save_dir / "Player.log").unlink(missing_ok=True)
+                _, args = launch("1.7")
+                for expected in (
+                    "--parent-pid=4321",
+                    "--parent-share-pids",
+                    f"--filesystem={self.mod}",
+                    f"--env=HARMONY_LOG_FILE={save_dir}/Harmony.log",
+                    f"--env=PRESSURE_VESSEL_FILESYSTEMS_RW={self.mod}:{self.common}/RimWorld",
+                    "--env=SteamAppId=294100",
+                    "--env=SteamGameId=294100",
+                    "-NoFileLog",
+                    f"-savedatafolder={save_dir}",
+                ):
+                    self.assertIn(expected, args)
+                self.assertNotIn("-logfile", args)
+                self.assertEqual((save_dir / "Player.log").read_text(), "game output\n")
+
+    def test_what_a_launcher_adds_reaches_the_game(self):
+        save_dir = self.mod / ".savedatafolder/1.7"
+        for launch in (self.gabs, self.debug, self.hot_reload):
+            with self.subTest(launch=launch.__name__):
+                self.assertEqual(launch("1.7")[1][-1], "-extra")
+        _, args = self.debug("1.7")
+        hook = save_dir / "WaitForDebugger/WaitForDebugger.dll"
+        self.assertIn(f"--env=DOTNET_STARTUP_HOOKS={hook}", args)
+        _, args = self.hot_reload("1.7")
+        hook = save_dir / "HotReload" / Path(__file__).name
+        self.assertIn(f"--env=DOTNET_STARTUP_HOOKS={hook}", args)
+        _, args = self.gabs("1.7", GABP_SERVER_PORT="1234", GABP_TOKEN="token")
+        self.assertIn("--env=GABP_SERVER_PORT=1234", args)
+
+    def test_only_the_rimworld_config_uses_the_games_own_saves(self):
+        _, args = self.vscode("Rimworld", "1.6")
+        self.assertFalse([arg for arg in args if arg.startswith("-savedatafolder")])
+        _, args = self.vscode("Rimworld Mod Project Pre-1.7", "1.6")
+        self.assertIn(f"-savedatafolder={self.mod}/.savedatafolder/1.6", args)
+        self.assertIn("-popupwindow", args)
+
+    def test_a_configured_executable_is_used_as_it_is(self):
+        executable = self.base / "Elsewhere/RimWorld"
+        self.write(executable, "")
+        self.configure(f"RIMWORLD_EXECUTABLE='{executable}'")
+        for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                _, args = launch("1.7")
+                self.assert_starts(args, executable, "SteamLinuxRuntime_4")
+
+    def test_vs_code_gets_the_games_exit_code_and_output(self):
+        result, _ = self.vscode_17()
+        self.assertEqual(result.returncode, 7)
+        self.assertIn("game output", result.stdout)
+
+    def test_without_steam_nothing_starts(self):
+        for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                result, args = launch("1.7", NO_STEAM="1")
+                self.assertEqual(args, [])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Steam is not running", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

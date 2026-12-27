@@ -20,7 +20,7 @@
     <Target
         Name="ExcludeLaboratoryPolyfills"
         AfterTargets="ResolveAssemblyReferences"
-        Condition="'$(UseLaboratory)'=='true' And '$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7' And !$(MSBuildProjectName.EndsWith('.UnitTests'))"
+        Condition="'$(UseLaboratory)'=='true' And $([MSBuild]::VersionLessThan('$(RimWorldVersion)', '1.6')) And !$(MSBuildProjectName.EndsWith('.UnitTests'))"
     >
         <ItemGroup>
             <ReferenceCopyLocalPaths
@@ -30,7 +30,7 @@
         </ItemGroup>
     </Target>
     <!-- Before 1.7, where PolySharp provides the polyfills; PolySharp doesn't generate a type the project declares itself -->
-    <ItemGroup Condition="'$(RimWorldVersion)' != '1.7'">
+    <ItemGroup Condition="$([MSBuild]::VersionLessThan('$(RimWorldVersion)', '1.7'))">
         <Compile Include="$(MSBuildThisFileDirectory)IsExternalInit.cs" Link="IsExternalInit.cs" />
     </ItemGroup>
     <!-- After the project file, so LanguageDataFile items it adds are included -->

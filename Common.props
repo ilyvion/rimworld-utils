@@ -27,7 +27,7 @@
         <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     </PropertyGroup>
     <Choose>
-        <When Condition="'$(RimWorldVersion)' == '1.7'">
+        <When Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(RimWorldVersion)', '1.7'))">
             <PropertyGroup>
                 <TargetFramework>net10.0</TargetFramework>
             </PropertyGroup>
@@ -108,7 +108,20 @@
                 </PackageReference>
             </ItemGroup>
         </When>
+        <Otherwise>
+            <PropertyGroup>
+                <UnknownRimWorldVersion>true</UnknownRimWorldVersion>
+            </PropertyGroup>
+        </Otherwise>
     </Choose>
+    <!-- Runs before restore, which would otherwise fail first on the version's missing packages -->
+    <Target Name="CheckRimWorldVersion" BeforeTargets="CollectPackageReferences;BeforeBuild">
+        <Error
+            Condition="'$(UnknownRimWorldVersion)' == 'true'"
+            Code="RWVERSION"
+            Text="rimworld-utils' Common.props has no settings for RimWorld $(RimWorldVersion)"
+        />
+    </Target>
     <Choose>
         <When Condition="'$(RimWorldVersion)' == '1.7'">
             <ItemGroup>
