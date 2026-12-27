@@ -26,12 +26,14 @@ internal abstract class SceneFixture<TScene>
     [SetUp]
     public void SetUpScene()
     {
+        Scene = null!;
         TestScene.DisposeLeftoverScenes();
         Scene = CreateScene();
     }
 
+    // DevTools runs this even when SetUpScene threw, which leaves no scene.
     [TearDown]
-    public void TearDownScene() => Scene.Dispose();
+    public void TearDownScene() => Scene?.Dispose();
 }
 
 /// <summary>A <see cref="SceneFixture{TScene}"/> with a plain <see cref="TestScene"/> on the current map.</summary>

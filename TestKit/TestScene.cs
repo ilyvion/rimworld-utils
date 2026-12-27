@@ -10,8 +10,10 @@ namespace ilyvion.TestKit;
 /// world and map, so <see cref="Dispose"/> puts back everything the scene changed: it runs
 /// <see cref="CleanUp"/>, ends and removes new quests, destroys tracked things and then every
 /// other new thing on <see cref="Map"/>, removes new letters, clears the selection, undoes every
-/// <see cref="Set{T}"/>/<see cref="OnDispose"/> newest first, and closes new windows.
-/// A step that throws is logged, which fails the test, and the rest still run.
+/// <see cref="Set{T}"/>/<see cref="OnDispose"/> newest first, and closes new windows. New zones,
+/// areas and designations on <see cref="Map"/> that are still there then are removed and fail the
+/// test. So are new maps and world objects, by a test's outermost scene, which also discards new
+/// world pawns. A step that throws is logged, which fails the test, and the rest still run.
 /// </summary>
 /// <remarks>
 /// The scene pauses the game; advance time with the <c>TickUntil</c> and <see cref="TickFor"/>
@@ -41,6 +43,13 @@ internal class TestScene : IDisposable
     private readonly HashSet<Letter> lettersBefore;
     private readonly HashSet<Quest> questsBefore;
     private readonly HashSet<Window> windowsBefore;
+    private readonly HashSet<Zone> zonesBefore;
+    private readonly HashSet<Area> areasBefore;
+    private readonly HashSet<Designation> designationsBefore;
+
+    // Null in a scene inside another: what it adds to the world can outlive it, up to the end of
+    // the outermost scene.
+    private readonly WorldSnapshot? worldBefore;
     private readonly List<Thing> tracked = [];
     private readonly StateRestorer restorer = new();
     private Dictionary<IntVec3, bool>? homeBefore;
@@ -82,6 +91,10 @@ internal class TestScene : IDisposable
         lettersBefore = [.. Find.LetterStack.LettersListForReading];
         questsBefore = [.. Find.QuestManager.QuestsListForReading];
         windowsBefore = [.. Find.WindowStack.Windows];
+        zonesBefore = [.. map.zoneManager.AllZones];
+        areasBefore = [.. map.areaManager.AllAreas];
+        designationsBefore = [.. map.designationManager.AllDesignations];
+        worldBefore = open.Count == 0 ? new WorldSnapshot() : null;
 
         // Only the test advances time, so the game's own ticking can't land between its ticks.
         Set(
@@ -97,6 +110,12 @@ internal class TestScene : IDisposable
     /// <see cref="Dispose"/>, before anything is destroyed.
     /// </summary>
     protected virtual void CleanUp() { }
+
+    /// <summary>
+    /// Whether <paramref name="map"/>, made during the scene, stays after it along with its world
+    /// object, because something else removes them.
+    /// </summary>
+    protected virtual bool OutlivesScene(Map map) => false;
 
     #region Shared state
 
@@ -505,6 +524,14 @@ internal class TestScene : IDisposable
         }
         restorer.Dispose();
         RunCleanupStep(CloseNewWindows);
+
+        var leftovers = RemoveLeftovers();
+        // Destroying a pawn makes it a dead world pawn, and so does removing the map it's on.
+        RunCleanupStep(DiscardNewWorldPawns);
+        if (leftovers.Count > 0)
+        {
+            Test.Fail($"The scene left behind: {string.Join(", ", leftovers)}");
+        }
     }
 
     // The logged error fails the test.
@@ -625,6 +652,102 @@ internal class TestScene : IDisposable
                 _ = Find.WindowStack.TryRemove(window, doCloseSound: false);
             }
         }
+    }
+
+    /// <summary>
+    /// Removes the new zones, areas and designations on <see cref="Map"/> and, in the outermost
+    /// scene, new maps and world objects. Returns a description of each.
+    /// </summary>
+    internal List<string> RemoveLeftovers()
+    {
+        List<string> removed = [];
+        void Remove<T>(IEnumerable<T> leftovers, Func<T, string> describe, Action<T> remove)
+        {
+            foreach (var leftover in leftovers.ToList())
+            {
+                removed.Add(describe(leftover));
+                RunCleanupStep(() => remove(leftover));
+            }
+        }
+
+        Remove(
+            Map.zoneManager.AllZones.Where(zone => !zonesBefore.Contains(zone)),
+            zone => $"zone '{zone.label}'",
+            zone => zone.Delete()
+        );
+        Remove(
+            Map.areaManager.AllAreas.Where(area => area.Mutable && !areasBefore.Contains(area)),
+            area => $"area '{area.Label}'",
+            area => area.Delete()
+        );
+        Remove(
+            Map.designationManager.AllDesignations.Where(designation =>
+                !designationsBefore.Contains(designation)
+            ),
+            designation => $"designation {designation}",
+            Map.designationManager.RemoveDesignation
+        );
+        if (worldBefore is { } before)
+        {
+            // Maps go first: a world object that still has its map removes it, notifying the player.
+            Remove(
+                Find.Maps.Where(map => !before.Maps.Contains(map) && !OutlivesScene(map)),
+                map => $"map {map}",
+                RemoveMap
+            );
+            Remove(
+                Find.WorldObjects.AllWorldObjects.Where(worldObject =>
+                    !before.WorldObjects.Contains(worldObject)
+                    && !(worldObject is MapParent { Map: { } map } && OutlivesScene(map))
+                ),
+                worldObject => $"world object '{worldObject.Label}' ({worldObject.def.defName})",
+                worldObject => worldObject.Destroy()
+            );
+        }
+        return removed;
+    }
+
+    private static void RemoveMap(Map map)
+    {
+        if (map.IsPocketMap)
+        {
+            PocketMapUtility.DestroyPocketMap(map);
+        }
+        else
+        {
+            Current.Game.DeinitAndRemoveMap(map, notifyPlayer: false);
+        }
+    }
+
+    // A pawn the game uses for something, like a faction's leader or an animal a settlement sells,
+    // stays: its user would be left with a discarded pawn.
+    private void DiscardNewWorldPawns()
+    {
+        if (worldBefore is not { } before)
+        {
+            return;
+        }
+        foreach (var pawn in Find.WorldPawns.AllPawnsAliveOrDead.ToList())
+        {
+            if (
+                !before.WorldPawns.Contains(pawn)
+                && !thingsBefore.Contains(pawn)
+                && Find.WorldPawns.GetSituation(pawn)
+                    is WorldPawnSituation.Free
+                        or WorldPawnSituation.Dead
+            )
+            {
+                Find.WorldPawns.RemoveAndDiscardPawnViaGC(pawn);
+            }
+        }
+    }
+
+    private sealed class WorldSnapshot
+    {
+        internal HashSet<Map> Maps { get; } = [.. Find.Maps];
+        internal HashSet<WorldObject> WorldObjects { get; } =
+        [.. Find.WorldObjects.AllWorldObjects];
+        internal HashSet<Pawn> WorldPawns { get; } = [.. Find.WorldPawns.AllPawnsAliveOrDead];
     }
 
     #endregion
