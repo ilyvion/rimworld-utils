@@ -50,6 +50,6 @@ Scaling stops for humanlikes zoomed out past `ZoomRootSize > 18f`, where `Parall
 
 This covers plants with a `maxMeshCount` of 1. For others, `Print` spreads several meshes over the cell, without the clamp.
 
-**Why:** plants are printed into the static mesh of their map section (`Plant.Print` → `Printer_Plane.PrintPlane`), and stay as they are until the section is regenerated, which is too slow to do every frame. Wind sway is computed on the GPU from a global value, so it can't target one plant either.
+**Why:** plants are printed into the static mesh of their map section (`Plant.Print` → `Printer_Plane.PrintPlane`), and stay as they are until the section is regenerated, which is too slow to do every frame. Wind sway is computed on the GPU from a value that `WindManager.WindManagerTick` sets on the plants' materials, which plants share, so it can't target one plant either.
 
 A tree with `Graphic_Random` can show a different leaf variant while you draw it: `Print` picks it with `Rand` seeded from `Position.GetHashCode()`, and `MatSingleFor` by `OverrideGraphicIndex` or `thingIDNumber`.

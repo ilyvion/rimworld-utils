@@ -47,16 +47,19 @@
 <!-- hint cs,search: \bCurrentViewRect\b -->
 <!-- checked: 1.6, 1.7 -->
 
-**Symptom:** a second Unity `Camera` that looks at the map, as for a split screen, shows black wherever the main camera isn't looking.
+**Symptom:** a second Unity `Camera` that looks at the map, as for a split screen, shows black wherever the main camera isn't looking. On 1.7, one that draws to the screen doesn't show the map at all.
 
 **Do:**
 
 1. In a postfix on the getter of `CameraDriver.CurrentViewRect` (`ref CellRect __result`), extend the rect to include the second camera's (`Encapsulate`), but only while a flag is set.
 2. Set the flag in prefixes on `MapDrawer.DrawMapMesh` and `DynamicDrawManager.DrawDynamicThings`, and clear it after them.
 3. Compute the second rect like `CurrentViewRect` does, with the second camera's position and `orthographicSize` and the aspect ratio of its viewport (for half the width: `UI.screenWidth * 0.5f / UI.screenHeight`).
+4. On 1.7, set the second camera's `targetTexture` to a `RenderTexture` with that aspect ratio, and draw the texture in OnGUI. The main camera always fills the whole screen, whatever its `rect` is, so the texture covers a part of its view.
 
-Each camera's viewport clips what is outside its part of the screen.
+Before 1.7, each camera's viewport clips what is outside its part of the screen.
 
-Two different maps are much harder: `Map.MapUpdate()` draws only `Find.CurrentMap`, and the draw calls name no camera, so they show in both viewports. That needs `Graphics.DrawMesh` with a camera, or render textures.
+Two different maps are much harder: `Map.MapUpdate()` draws only `Find.CurrentMap`, and the draw calls name no camera, so they show in both views. That needs `Graphics.DrawMesh` with a camera, or render textures. On 1.7, `Graphics.DrawMesh` ignores its `camera` argument, which leaves render textures.
 
-**Why:** both passes leave out what is outside the main camera's view: `MapDrawer.DrawMapMesh` through its `ViewRect`, and `DynamicDrawManager.DrawDynamicThings` through `ComputeCulledThings`, both from `Find.CameraDriver.CurrentViewRect.ExpandedBy(1)`. What is drawn uses `Graphics.DrawMesh` without a camera, so every active camera shows it. The flag is needed because 24 places read `CurrentViewRect`, several of them for gameplay, such as `UnnaturalCorpse` and its tracker, `AnomalyUtility.TryGetNearbyUnseenCell`, `Pawn_CallTracker`, `GenView` and `UndercaveMapComponent`.
+**Why:** both passes leave out what is outside the main camera's view: `MapDrawer.DrawMapMesh` through its `ViewRect`, and `DynamicDrawManager.DrawDynamicThings` through `ComputeCulledThings`, both from `Find.CameraDriver.CurrentViewRect.ExpandedBy(1)`. What is drawn uses `Graphics.DrawMesh` without a camera. In Unity, every active camera shows that. The engine of 1.7 draws the map to the screen only for `CameraDriver.MyCamera` (`MapRenderFeature` in `RimWorld.dll`), and to a texture for each enabled camera that has a `targetTexture` (`CameraCaptureFeature`). The flag is needed because 24 places read `CurrentViewRect`, several of them for gameplay, such as `UnnaturalCorpse` and its tracker, `AnomalyUtility.TryGetNearbyUnseenCell`, `Pawn_CallTracker`, `GenView` and `UndercaveMapComponent`.
+
+**Unverified:** step 4 follows from the decompiled engine, but wasn't tried in the game.

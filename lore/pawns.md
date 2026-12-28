@@ -76,7 +76,7 @@ Most world pawns are mothballed: every 15000 ticks, their age and records are up
 <!-- hint cs: \bnew NameSingle\b -->
 <!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `InvalidCastException: Specified cast is not valid` from `PawnRelationWorker_Parent.ResolveMyName`, sometimes, when another pawn is generated.
+**Symptom:** an `InvalidCastException` from `PawnRelationWorker_Parent.ResolveMyName`, sometimes, when another pawn is generated: `Specified cast is not valid`, or on 1.7 `Unable to cast object of type 'Verse.NameSingle' to type 'Verse.NameTriple'`.
 
 **Do:** use `new NameTriple(first, nick, last)`, with the name to show in `nick`.
 

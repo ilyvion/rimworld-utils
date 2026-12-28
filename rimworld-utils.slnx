@@ -2,6 +2,7 @@
   <Project Path="AssetPackBaker.GameCheck/AssetPackBaker.GameCheck.csproj" />
   <Project Path="AssetPackBaker.Tests/AssetPackBaker.Tests.csproj" />
   <Project Path="AssetPackBaker/AssetPackBaker.csproj" />
+  <Project Path="GameRuntime/GameRuntime.csproj" />
   <Project Path="HarmonyCheck.Tests/HarmonyCheck.Tests.csproj" />
   <Project Path="HarmonyCheck/HarmonyCheck.csproj" />
   <Project Path="LaboratoryVersionAnalyzer.Tests/LaboratoryVersionAnalyzer.Tests.csproj" />

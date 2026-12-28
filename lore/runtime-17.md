@@ -76,5 +76,6 @@ NotSupportedException: The method's body cannot be replaced. Only IL methods def
 - `UnpatchAll`: `harmony.md`, "Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods".
 - Patches on generic methods: `harmony.md`, "Before 1.7, don't patch a generic method or a method of a generic class if `T` is a reference type".
 - Lambdas that use a missing type: `harmony.md`, "Before 1.7, one lambda that uses a missing type breaks the other lambdas of its class".
+- A second camera, and `Graphics.DrawMesh` with a camera: `misc.md`, "To show the map through a second camera, widen `CurrentViewRect`, only while the map is drawn".
 - Injected fields: `injected-fields.md`.
 - Asset packs and asset bundles: `assets.md`.
