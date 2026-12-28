@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Checks that a mod works in the RimWorld versions its in-game tests don't run on. For each version it
 # builds and installs the mod and the user's own mods it depends on, starts the game with only the mod, the mods it depends on, Core and the
-# expansions, waits for the main menu, makes a small map, runs it for 2000 ticks and quits. The run
-# fails if the game logs an error on the way. It finds the project from its own path, so it must be
-# called through the project's scripts symlink (scripts/smoke.sh).
+# expansions, waits for the main menu, opens the mod's settings windows, makes a small map, runs it for
+# 2000 ticks, opens the mod's main tabs and quits. The run fails if the game logs an error on the way.
+# It finds the project from its own path, so it must be called through the project's scripts symlink
+# (scripts/smoke.sh).
+#
+# Each window is only drawn for some frames, with no clicks. A main tab that a player can't open, since
+# its button is hidden and has no hotkey, or is disabled, is skipped, which the output says.
 #
 # Usage: scripts/smoke.sh [--timeout SECONDS] [VERSION...]
 #

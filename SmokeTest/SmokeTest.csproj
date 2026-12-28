@@ -9,11 +9,20 @@
         <ImplicitUsings>disable</ImplicitUsings>
         <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
         <DebugType>none</DebugType>
+        <DefineConstants>$(DefineConstants);v$(RimWorldVersion.Replace('.', '_'))</DefineConstants>
         <DefaultItemExcludes>$(DefaultItemExcludes);obj/**</DefaultItemExcludes>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Krafs.Rimworld.Ref" Version="$(RimWorldVersion).*">
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
+    </ItemGroup>
+    <!-- 1.3's settings window has no other way to be opened for a given mod. -->
+    <ItemGroup Condition="'$(RimWorldVersion)'=='1.3'">
+        <PackageReference Include="Krafs.Publicizer" Version="2.2.1">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_ModSettings.selMod" />
     </ItemGroup>
 </Project>

@@ -2,6 +2,7 @@
     <!-- Tests the parts of SmokeTest/ that use no game types. -->
     <ItemGroup>
         <Compile Include="..\SmokeTest\DroppedDefs.cs" Link="SmokeTest\DroppedDefs.cs" />
+        <Compile Include="..\SmokeTest\WindowTour.cs" Link="SmokeTest\WindowTour.cs" />
     </ItemGroup>
     <ItemGroup>
         <Using Include="Xunit" />

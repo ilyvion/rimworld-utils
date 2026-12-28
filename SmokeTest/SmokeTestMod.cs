@@ -10,8 +10,9 @@ using Verse;
 namespace SmokeTest;
 
 /// <summary>
-/// Takes the game to the main menu, then through a quick test map, and quits. Everything it finds
-/// goes to SmokeTest.log in the save data folder, which scripts/smoke.sh reads.
+/// Takes the game to the main menu, then through a quick test map, and quits. On the way it opens the
+/// tested mod's settings windows and main tabs. Everything it finds goes to SmokeTest.log in the save
+/// data folder, which scripts/smoke.sh reads.
 /// </summary>
 public sealed class SmokeTestMod : Mod
 {
@@ -141,7 +142,12 @@ internal sealed class SmokeTestRunner : MonoBehaviour
     private const int Ticks = 2000;
     private const int TicksPerFrame = 20;
 
+    // For what a window loads or works out over its first frames.
+    private const int FramesPerWindow = 30;
+
     private Action step = () => { };
+    private WindowTour<Window>? tour;
+    private ModContentPack? testedMod;
     private int frames;
     private int ticks;
     private bool leftMenu;
@@ -150,13 +156,31 @@ internal sealed class SmokeTestRunner : MonoBehaviour
 
     public void Update()
     {
+        if (tour == null)
+        {
+            Run(step);
+        }
+    }
+
+    // Windows are opened here because what they do on opening, such as measuring text, can need Unity's
+    // GUI functions, which only work inside OnGUI. A repaint is an event that draws the windows.
+    public void OnGUI()
+    {
+        if (tour != null && Event.current.type == EventType.Repaint)
+        {
+            Run(() => tour = tour.NextFrame() ? tour : null);
+        }
+    }
+
+    private void Run(Action action)
+    {
         if (LongEventHandler.AnyEventNowOrWaiting || !PlayDataLoader.Loaded)
         {
             return;
         }
         try
         {
-            step();
+            action();
         }
         catch (Exception e)
         {
@@ -165,6 +189,18 @@ internal sealed class SmokeTestRunner : MonoBehaviour
         }
     }
 
+    // The next step runs after the last of these windows is closed.
+    private void ShowWindows(IEnumerable<KeyValuePair<string, Action>> stops) =>
+        tour = new(
+            stops,
+            FramesPerWindow,
+            // The game itself adds and removes immediate windows as they are drawn.
+            () => Find.WindowStack.Windows.Where(window => window is not ImmediateWindow),
+            window => Find.WindowStack.TryRemove(window, doCloseSound: false),
+            ErrorLog.Write,
+            text => ErrorLog.Error(text)
+        );
+
     private void WaitForMenu()
     {
         if (!GenScene.InEntryScene || ++frames < MenuFrames)
@@ -172,7 +208,7 @@ internal sealed class SmokeTestRunner : MonoBehaviour
             return;
         }
         ErrorLog.Write("Reached the main menu");
-        var testedMod = FindTestedMod();
+        testedMod = FindTestedMod();
         if (testedMod == null)
         {
             ErrorLog.Error("The mod isn't running: the game turned it off or didn't find it");
@@ -180,6 +216,12 @@ internal sealed class SmokeTestRunner : MonoBehaviour
             return;
         }
         ReportDroppedDefs(testedMod);
+        ShowWindows(SettingsWindows(testedMod));
+        step = MakeMap;
+    }
+
+    private void MakeMap()
+    {
         step = WaitForMap;
         // Without a game, this scene makes the one that -quicktest gives.
         SceneManager.LoadScene(GenScene.PlaySceneName);
@@ -214,7 +256,63 @@ internal sealed class SmokeTestRunner : MonoBehaviour
         if (ticks >= Ticks)
         {
             ErrorLog.Write($"Ran {ticks} ticks");
-            Quit();
+            ShowWindows(MainTabs(testedMod!));
+            step = Quit;
+        }
+    }
+
+    private static IEnumerable<KeyValuePair<string, Action>> SettingsWindows(ModContentPack mod)
+    {
+        foreach (var handle in LoadedModManager.ModHandles.Where(handle => handle.Content == mod))
+        {
+            var name = $"the settings of {handle.GetType()}";
+            if (Check(name, () => !handle.SettingsCategory().NullOrEmpty()) == true)
+            {
+                yield return new(name, () => Find.WindowStack.Add(SettingsWindow(handle)));
+            }
+        }
+    }
+
+    private static Dialog_ModSettings SettingsWindow(Mod mod) =>
+#if v1_3
+        new() { selMod = mod };
+#else
+        new(mod);
+#endif
+
+    private static IEnumerable<KeyValuePair<string, Action>> MainTabs(ModContentPack mod)
+    {
+        var defs = DefDatabase<MainButtonDef>.AllDefsListForReading;
+        foreach (var def in defs.Where(def => def.modContentPack == mod).OrderBy(def => def.order))
+        {
+            var name = $"the main tab {def.defName}";
+            // A hidden button's hotkey still works in the game.
+            var canOpen = Check(
+                name,
+                () => !def.Worker.Disabled && (def.Worker.Visible || def.hotKey != null)
+            );
+            if (canOpen == true)
+            {
+                yield return new(name, def.Worker.InterfaceTryActivate);
+            }
+            else if (canOpen == false)
+            {
+                ErrorLog.Write($"Skipped {name}: its button is hidden or disabled");
+            }
+        }
+    }
+
+    // Whether a player can open the window; null, with the exception reported, if the mod's code fails.
+    private static bool? Check(string name, Func<bool> canOpen)
+    {
+        try
+        {
+            return canOpen();
+        }
+        catch (Exception e)
+        {
+            ErrorLog.Error($"Checking for {name} failed: {e}");
+            return null;
         }
     }
 
@@ -260,6 +358,7 @@ internal sealed class SmokeTestRunner : MonoBehaviour
     private void Quit()
     {
         step = () => { };
+        tour = null;
         ErrorLog.Finish();
         Root.Shutdown();
     }
