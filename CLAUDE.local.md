@@ -18,6 +18,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | Changed | Check |
 | --- | --- |
 | `AssetPackBaker/`, `HarmonyCheck/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `dotnet test <Name>.Tests`; for `EquatableArray.cs` and `IsExternalInit.cs` in `LanguageDataGenerator/` and `IncrementalCaching.cs` in its tests, also `dotnet test TaggedUnions.Tests`, which compiles them too |
+| `AssetPackBaker/`, `AssetPackBaker.GameCheck/`, or an update of the installed game | `scripts/check_asset_pack_baker.sh`, which compares AssetPackBaker's packs with the installed game's, and `dotnet test AssetPackBaker.Tests` |
+| `scripts/check_asset_pack_baker.sh` | `scripts/asset-pack-baker-tests/test_check_asset_pack_baker.py`, and run it |
 | `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all seven |
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_note.sh`, `scripts/bump_check_lib.sh`, `.claude/skills/bump-check-rimbridge/rimbridge.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |

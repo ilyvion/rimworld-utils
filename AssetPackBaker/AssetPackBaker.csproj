@@ -20,6 +20,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="AssetPackBaker.GameCheck" />
         <InternalsVisibleTo Include="AssetPackBaker.Tests" />
     </ItemGroup>
 </Project>

@@ -9,14 +9,12 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
-    </ItemGroup>
-
-    <ItemGroup>
+        <Using Include="AssetPackBaker.GameCheck" />
         <Using Include="Xunit" />
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\AssetPackBaker.GameCheck\AssetPackBaker.GameCheck.csproj" />
         <ProjectReference Include="..\AssetPackBaker\AssetPackBaker.csproj" />
     </ItemGroup>
 </Project>

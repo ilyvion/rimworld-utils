@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="AssetPackBaker.GameCheck/AssetPackBaker.GameCheck.csproj" />
   <Project Path="AssetPackBaker.Tests/AssetPackBaker.Tests.csproj" />
   <Project Path="AssetPackBaker/AssetPackBaker.csproj" />
   <Project Path="HarmonyCheck.Tests/HarmonyCheck.Tests.csproj" />
