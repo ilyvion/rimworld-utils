@@ -26,7 +26,7 @@ This project is driven through **GABS** (a local MCP server) bridging to **RimBr
    Only one game that agents started can run at a time, whichever mod it is for. If the game stops right after `games_start`, look at `.savedatafolder/<version>/launch-build.log`: if it says that another game is running, run `scripts/wait_for_game.sh`, which waits up to 4 minutes (`--wait SECONDS`) for that game to exit, then call `games_start` again. If it gives up (exit code 7), tell the user which mod's game is running; don't stop it.
 2. The GABP connection sometimes drops once, early in startup, right after `games_start` reports success (`games_call_tool` fails with "GABP client connection closed"). This is expected — just call `games_connect` again once; no need to restart the game or treat it as a failure.
 
-`games_connect` is for this skill only: don't use it outside a session this skill drives. If it's unavailable (a `deny` rule in the user's settings removes it), check `games_status` again after a few seconds instead, since GABS keeps connecting in the background after `games_start`; if the bridge still isn't connected, tell the user.
+   `games_connect` is for this skill only: don't use it outside a session this skill drives. If it's unavailable (a `deny` rule in the user's settings removes it), check `games_status` again after a few seconds instead, since GABS keeps connecting in the background after `games_start`; if the bridge still isn't connected, tell the user.
 3. Confirm the tool surface came through with `games_tool_names` (brief=true) — expect on the order of 100+ `rimbridge/*`/`rimworld/*` tools once connected.
 
 ## Waiting for the game to be ready

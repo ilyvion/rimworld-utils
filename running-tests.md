@@ -1,0 +1,77 @@
+# Running a mod's tests
+
+Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has the rules for which tests to run and when. Run the scripts from the mod's root.
+
+## In-game tests (`run_tests.sh`)
+
+```
+scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
+scripts/run_tests.sh --stop [<version>]
+```
+
+- `--filter`: a DevTools filter expression; full grammar in `devtools/launching.md`, "Filter expressions".
+- `--plan`: runs `TestPlans/<name>.xml`. It can't be combined with `--filter`, since a plan job's tests are chosen by the `--where` in its `commandLineArgs`.
+- `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
+- `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
+
+It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Stack frames are in `.savedatafolder/<version>/Test.log`.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | The tests ran and passed |
+| 1 | At least one test failed |
+| 2 | The game exited without finishing the run (crash, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
+| 3 | The build failed, or the game never started (e.g. Steam isn't running); it prints the errors |
+| 4 | Usage error, or the mod has no `<ModName>.Tests` project |
+| 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |
+| 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
+| 7 | Another mod's game was still running after `--wait`; it is named, and nothing was started |
+| 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
+
+### RimTest Redux
+
+- RimTest Redux has to be enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run.
+- `--filter`, `--plan` and `--seed` are DevTools only.
+- The game is stopped after the run unless `--keep-running` is passed. Pass it when the reply asks the user to check something in that game.
+
+## When another mod's game is running
+
+The scripts allow one game at a time on the whole computer, across sessions: a test run, a smoke run and a live session each count as one. Games the user started don't count.
+
+- `run_tests.sh` and `smoke.sh` wait up to `--wait` seconds (default 240) for another mod's game to exit, then give up with exit code 7. Do other work first and run them again later, or, with nothing else to do, run them with a longer `--wait` and `run_in_background: true`: a release check in a live game can take an hour.
+- A live session doesn't wait: its launch fails, and `launch-build.log` names the mod whose game is running. `scripts/wait_for_game.sh [--wait SECONDS]` returns once that game has exited.
+- Builds of different mods can run at the same time. A build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
+
+## What gets installed
+
+- A build also installs the sibling mods that the mod depends on, and a launch those in its `ModsConfig.xml` or test plan, for the same version. It builds only those whose source changed since they were installed. `Warning: Could not install <folder>` means that a listed mod doesn't build, and that the run used an old copy of it or none.
+- Building one version keeps the mod's other installed versions if they match the current source, and deletes them otherwise.
+
+## The save data folder
+
+`.savedatafolder/<version>/` in the project root holds a launched game's config, saves and logs. It is a throwaway directory: only `Config/ModsConfig.xml` and `Config/Prefs.xml` in it are kept, so don't store anything else there that is needed later.
+
+`scripts/setup_savedata.sh [<version>...]` creates a default `Prefs.xml` for each supported version without one; without that file, 1.3 and 1.4 start in full screen.
+
+## Smoke runs on 1.3 to 1.5
+
+In-game tests don't run on versions before 1.6. `scripts/smoke.sh [--timeout SECONDS] [--wait SECONDS] [<version>...]` checks there that the mod loads: it builds and installs the mod, starts the game hidden with only the mod, its dependencies and the official content, goes to the main menu, opens the mod's settings windows, makes a small map, runs 2000 ticks, opens the mod's main tabs, and fails if the game logged an error. Without a version, it runs every supported version before 1.6; it also accepts 1.6.
+
+- A version takes about 1.5 minutes: use `timeout: 600000`.
+- Exit codes: 0 passed, 1 the game logged errors, 2 the game exited early, 3 the build failed, the game never started, or the game or a dependency isn't installed, 4 usage error, 6 a game for this project is already running, 7 another mod's game was still running after `--wait`, 124 timed out.
+- Logs are in `.savedatafolder/smoke/<version>/`; `SmokeTest.log` has every error with its stack trace.
+- On 1.3 the game logs errors about newer `About.xml` fields of every installed mod. Only errors about the mod's own `About.xml` count; `IgnoreIfNoMatchingField="True"` on the field prevents them.
+- A def in the mod's files whose class doesn't exist in the version fails the run, although the game leaves it out without logging anything. The check doesn't see what XML patches add, remove or change.
+
+## Unit tests without the game
+
+```
+OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full name>] [<version>...]
+```
+
+- It runs every supported version by default: 1.7 on .NET, earlier ones on Mono in a container, which needs podman or docker. CI does the same.
+- Run them on every version: versions before 1.7 have code paths of their own that in-game runs on 1.7 don't cover.
+- A failure to load `Assembly-CSharp`, `UnityEngine` or `UnityStubs` means the code under test uses a game type (`Mathf` included).
+- `.claude/skills/add-unit-tests/SKILL.md` lists what behaves differently in xunit and on Mono.

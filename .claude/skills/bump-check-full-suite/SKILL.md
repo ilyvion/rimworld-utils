@@ -15,19 +15,19 @@ Results are tied to a fingerprint of the mod's files (documentation excluded), s
 ## 1. Prepare
 
 1. `full_suite.sh plan` prints the framework, the versions, each run's command, and results recorded so far. Runs already `passed` on the current code needn't be repeated. If it says the mod has no test project and supports no version before 1.6, stop: `bump_version.sh` doesn't require the marker then.
-2. RimTest Redux projects: check that RimTest Redux is enabled in each version's `.savedatafolder/<version>/Config/ModsConfig.xml` (CLAUDE.md, "Running the test suite").
+2. RimTest Redux projects: check that RimTest Redux is enabled in each version's `.savedatafolder/<version>/Config/ModsConfig.xml` (`running-tests.md`, "RimTest Redux").
 
 ## 2. Run every run, one at a time
 
 For each run `plan` lists, in order:
 
-1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. It runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (CLAUDE.md, "Running the test suite"); on top of that:
+1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. It runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (`running-tests.md`, "Exit codes"); on top of that:
    - **124** (timed out): the run may still be going. `full_suite.sh wait <version> <run>` waits for the same run again and records it. For a plan expected to take over 10 minutes, pass a larger `--timeout` and use `run_in_background: true`, then end the turn until the completion notification arrives.
    - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version. The launch installs the user's own mods by itself, so it is one from the Workshop. Fix that only if it is a missing install, not code, then rerun.
    - **6** (a game for this project is already running): ask the user before stopping it with `scripts/run_tests.sh --stop <version>`.
    - **7** (another mod's game was still running after 4 minutes; nothing was started or recorded): start the same run again with `--wait 3600` and `run_in_background: true`, then end the turn until the completion notification arrives. Don't stop the other game.
-2. `full_suite.sh run all unit`, listed first if the mod has a `<ModName>.UnitTests` project, runs the tests that need no game, on every supported version, with `scripts/run_unit_tests.sh` (CLAUDE.md, "Unit tests without the game"). Use the same `timeout: 600000`. The exit codes above don't apply to it: it exits with 0 if they passed and 1 if a build or test failed. It can't be waited for; if it times out, run it again.
-3. `full_suite.sh run <version> smoke`, listed for each supported version before 1.6, checks with `scripts/smoke.sh` that the mod loads and a map runs without errors (CLAUDE.md, "Smoke runs on 1.3 to 1.5"). Use the same `timeout: 600000`. The exit codes are those of `smoke.sh`: a run that times out (124) has ended and is recorded as failed, so it can't be waited for.
+2. `full_suite.sh run all unit`, listed first if the mod has a `<ModName>.UnitTests` project, runs the tests that need no game, on every supported version, with `scripts/run_unit_tests.sh` (`running-tests.md`, "Unit tests without the game"). Use the same `timeout: 600000`. The exit codes above don't apply to it: it exits with 0 if they passed and 1 if a build or test failed. It can't be waited for; if it times out, run it again.
+3. `full_suite.sh run <version> smoke`, listed for each supported version before 1.6, checks with `scripts/smoke.sh` that the mod loads and a map runs without errors (`running-tests.md`, "Smoke runs on 1.3 to 1.5"). Use the same `timeout: 600000`. The exit codes are those of `smoke.sh`: a run that times out (124) has ended and is recorded as failed, so it can't be waited for.
 4. Each launch replaces the logs in `.savedatafolder/<version>/` (`.savedatafolder/smoke/<version>/` for a smoke run), so when a run that starts the game ends, the script copies them (`Test.log` or `SmokeTest.log`, `Player.log`, a plan's `Player-child<N>.log`, the build and launcher logs) to `.savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/`, and prints that folder as `Logs of this run:`. It keeps the newest 5 copies of each run. Read a failure's stack frames in the copy.
 5. A failed run: read the failure, and continue with the remaining runs so the user gets the whole picture.
 

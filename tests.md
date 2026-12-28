@@ -1,13 +1,19 @@
 # Writing tests for a mod
 
-This file covers where a test goes, the test project, and making logic testable. To execute the suite, use `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite").
+This file covers where a test goes, the test project, and making logic testable. To run tests, see CLAUDE.md, "Running the test suite", and [running-tests.md](running-tests.md) for its details.
 
 ## Which project and framework
 
-- **`<ModName>.UnitTests`** (xunit, runs without the game), if the mod has one: tests of code that uses no RimWorld or Unity type at run time (CLAUDE.md, "Unit tests without the game").
-- **`<ModName>.Tests`** (runs in-process, in-game): every other test. Its project references say which framework it uses:
-    - `DevTools.csproj`: **DevTools** (SmashPhil). Attributes, assertions, scenes and results are described in `devtools/`; CLAUDE.md, "DevTools reference", says which file to read.
-    - `RimTestRedux.csproj`: **RimTest Redux**. See "RimTest Redux" below.
+A mod can have both projects:
+
+- **`<ModName>.UnitTests`** (xunit, runs without the game): tests of code that uses no RimWorld or Unity type at run time. Put a test here if it can run here: it runs in seconds, on every supported version, and in CI (`running-tests.md`, "Unit tests without the game"). If the mod has no such project, the user can add one with `/add-unit-tests`.
+- **`<ModName>.Tests`** (runs in-process, in-game): every other test. If the mod has no such project (`scripts/run_tests.sh` says `No test project …`), ask the user to type `/add-devtools-tests`. Its project references say which framework it uses:
+    - `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`): **DevTools** (SmashPhil). See "DevTools" below.
+    - `RimTestRedux.csproj` (`[TestSuite]`): **RimTest Redux**. See "RimTest Redux" below. To convert the project to DevTools, ask the user to type `/rimtest-to-devtools`.
+
+## Mod settings
+
+Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`.
 
 ## The in-game test project
 
@@ -30,8 +36,25 @@ Prefer test names and bodies that state the behavior being guarded (e.g. `Failed
 
 ## DevTools
 
-- **Filter first.** Always run tests filtered (`scripts/run_tests.sh --filter`, see CLAUDE.md) while writing or fixing them, to save time. Don't run the full unfiltered suite as part of a task; it runs once per release (CLAUDE.md, "Running the test suite").
 - **Tests that need another mod** are gated on that mod and run through a test plan that loads it. How to set one up is in [devtools/test-plans.md](devtools/test-plans.md).
+- **Shared scene and cleanup code** lives in `TestKit/` (see [devtools/scene-harness.md](devtools/scene-harness.md)); extend it rather than writing another copy in a mod.
+
+### DevTools reference (`devtools/`)
+
+Before writing or changing DevTools tests or test projects, read the files below that match the work, not the whole directory. Paths in parentheses inside them are relative to the DevTools repo, `/home/alex/Documents/Projects/RimWorld/Third-Party/DevTools`.
+
+| File | Read when |
+| --- | --- |
+| `devtools/writing-tests.md` | Writing any test: fixtures, attributes, test lifecycle, coroutine tests, creating maps/pawns/things, whitelisting expected log output |
+| `devtools/assertions.md` | `Expect` methods and their gaps, `Test.Fail`/`Skip`, helper types (`WaitTicks`, `ScopedMethodHook`, `MockGameTicks`, …) |
+| `devtools/scene-harness.md` | `TestType.Playing` tests with a live colony: TestKit's `TestScene`/`SceneFixture`, cleanup, ticking, settings |
+| `devtools/test-plans.md` | Tests that need another mod loaded: `TestPlans/*.xml`, `run_tests.sh --plan` |
+| `devtools/gotchas.md` | A test fails, hangs or isn't discovered for no obvious reason |
+| `devtools/results.md` | Reading `Test.log` beyond what `run_tests.sh` prints: format, exit codes, reports, TCP stream |
+| `devtools/launching.md` | DevTools command-line arguments, the in-game Test Explorer, filter expression grammar |
+| `devtools/project-setup.md` | Creating or changing a `.Tests` csproj, DevTools `ProjectReference`, `UseTestKit`, integration test projects |
+| `devtools/overview.md` | DevTools' subsystems and build, how it discovers fixtures, fetching it, source map of the DevTools repo |
+| `devtools/rimtest-translation.md` | Converting RimTest Redux tests (the `rimtest-to-devtools` skill) |
 
 ## RimTest Redux
 

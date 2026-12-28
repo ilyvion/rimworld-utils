@@ -34,7 +34,8 @@ First find out what the new version is, from its files in the game root and its 
 
 ## Documentation
 
-- `CLAUDE.md`: "RimWorld game installation" (versions, paths, decompiler aliases) which version in-game tests run on, and "Live game checks" (versions).
+- `CLAUDE.md`: "RimWorld game installation" (versions, paths, decompiler aliases), "Running the test suite" (which version in-game tests run on), and "Live game checks" (versions).
+- `running-tests.md`: the default version, and which versions run where.
 - The decompiler MCP: register `Assembly-CSharp.dll` as `rw<X><Y>`, and point `<previous>`'s alias at its new path.
 - The DevTools versions named in this skill and in the `add-devtools-tests` and `rimtest-to-devtools` skills, once DevTools supports the version.
 - `versions/<new>.md` next to this file: what the version changed, in the form of the files there. Compare the game's assemblies with `compare_contexts`, and add to the file what the first ports turn up.

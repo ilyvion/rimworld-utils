@@ -20,7 +20,7 @@ The versions the mod already supports stay supported: everything specific to the
 
 - **The shared tooling knows the target**: `Common.props` has a `When` for it. If not, tell the user, and offer to add it first by following [new-game-version.md](new-game-version.md). That is a change to `rimworld-utils`, shared by every mod, not part of the mod's port.
 - **The mod uses the shared tooling** (its `Directory.Build.props` imports `Common.props`). If not, ask the user whether to convert it first with the `convert-rimworld-shared` skill.
-- **Its tests don't use RimTest Redux** (CLAUDE.md, "Which test framework a project uses"). If they do, ask the user to type `/rimtest-to-devtools` first, so that this port only has to handle DevTools. If the mod supports no DevTools version yet, that conversion comes after the port instead.
+- **Its tests don't use RimTest Redux** (`tests.md`, "Which project and framework"). If they do, ask the user to type `/rimtest-to-devtools` first, so that this port only has to handle DevTools. If the mod supports no DevTools version yet, that conversion comes after the port instead.
 - **Versions in between**: if the target is more than one version from the source (1.5 to 1.7), ask the user whether to add the versions in between too.
 
 Read `versions/<version>.md`, next to this file, for each version after the source up to and including the target. They hold what that game version changed, and steps that apply only to it. A version without a file has no known specifics: rely on the compiler, the decompiler and `lore/` (`rg -n '<version>' lore/` in `rimworld-utils`). When the target is older than the source, read the files of the versions after the target instead: what they list as new is what the target lacks.
@@ -95,11 +95,11 @@ Use the `decompiler-mcp` skill. `Assembly-CSharp` is registered for each version
 
 1. `OBJ_DIR=obj/agent scripts/build_all.sh --format` (every version in `<supportedVersions>`, now including the target). Every version: 0 errors and 0 warnings, apart from the 1.7 warnings step 3 leaves alone.
 2. If the mod has a `<Mod>.UnitTests` project: `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`, which covers every supported version.
-3. If the mod has DevTools tests, run them in the game. These runs replace CLAUDE.md's "Run in-game tests on 1.7 only" for this skill:
+3. If the mod has DevTools tests, run them in the game. For this skill, these runs replace CLAUDE.md's rule to run in-game tests on 1.7 only:
     - **On the target**, if it's a DevTools version: the whole suite once, unfiltered (`scripts/run_tests.sh <target>`). The port changes what every test runs on, so all of them cover it. Use `--filter` for the runs while fixing failures.
     - **On each other DevTools version the mod supports**: only the fixtures that cover shared code you changed, or that you added or changed tests in (`scripts/run_tests.sh --filter 'class == FooTests || class == BarTests' <version>`). A test inside an `#if` for the target doesn't exist there, and a filter that matches no test exits with code 2. Skip the run if nothing that compiles for that version changed.
     - Every test must pass. Fix a failure the port causes; report one that the source version has too.
-4. If the mod supports versions before 1.6: `scripts/smoke.sh` for the target if it is one of them, and for each other one whose code or files changed (CLAUDE.md, "Smoke runs on 1.3 to 1.5"). It checks that the mod loads and a map runs without errors.
+4. If the mod supports versions before 1.6: `scripts/smoke.sh` for the target if it is one of them, and for each other one whose code or files changed (`running-tests.md`, "Smoke runs on 1.3 to 1.5"). It checks that the mod loads and a map runs without errors.
 5. Summarize for the user:
     - project-file changes, and each version-specific code branch and why
     - tests added, and the result of each test and smoke run, per version

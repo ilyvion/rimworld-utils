@@ -100,6 +100,6 @@ Mono 6.12 is close to Unity's fork but not the same, so a pass on 1.3-1.6 doesn'
 
 ## 6. Finish
 
-- Describe the project in the mod's `CLAUDE.local.md` only where it differs from CLAUDE.md's "Unit tests without the game".
+- Describe the project in the mod's `CLAUDE.local.md` only where it differs from `running-tests.md`, "Unit tests without the game".
 - No changelog entry, unless the work fixed a bug that players can meet.
 - Report: how many tests moved and how many stay, changes to the mod's own code, bugs found, and the largest groups that stay in the game with what keeps them there.

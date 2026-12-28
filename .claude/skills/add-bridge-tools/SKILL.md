@@ -38,7 +38,7 @@ Follow `bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry witho
 
 ## 5. Check the tools in game
 
-This skill's task includes a live game run; CLAUDE.md's "don't launch a live game session unless asked" doesn't apply to it.
+This skill's task includes a live game run; CLAUDE.md's rule to launch a live game only when asked to doesn't apply to it.
 
 1. Invoke the `run` skill with the Skill tool, then launch as it says (`brrainz.rimbridgeserver` enabled in the instance's `ModsConfig.xml`).
 2. `games_tool_names` with the mod prefix lists each new tool; `games_tool_detail` shows the expected parameters.
