@@ -51,6 +51,12 @@
         <DebugType>portable</DebugType>
         <DebugSymbols>true</DebugSymbols>
     </PropertyGroup>
+    <PropertyGroup
+        Condition="$([MSBuild]::VersionLessThan('$(RimWorldVersion)', '1.7')) And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.UnitTests')))"
+    >
+        <!-- Harmony has nullable annotations only on 1.7, so a '!' that 1.7 needs looks unnecessary before it -->
+        <NoWarn>$(NoWarn);IDE0370</NoWarn>
+    </PropertyGroup>
     <PropertyGroup Condition="'$(Configuration)' == 'Release'">
         <Optimize>true</Optimize>
         <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
@@ -73,7 +79,7 @@
                 <DefineConstants>$(DefineConstants);v1_6;v1_6_OR_GREATER;v1_5_OR_GREATER;v1_4_OR_GREATER;v1_3_OR_GREATER</DefineConstants>
             </PropertyGroup>
             <ItemGroup>
-                <PackageReference Include="Lib.Harmony" Version="2.4.2">
+                <PackageReference Include="Lib.Harmony" Version="[2.4.2]">
                     <ExcludeAssets>runtime</ExcludeAssets>
                 </PackageReference>
             </ItemGroup>
@@ -125,21 +131,14 @@
     <Choose>
         <When Condition="'$(RimWorldVersion)' == '1.7'">
             <ItemGroup>
-                <!-- Newest 3.0.x, prereleases included -->
-                <PackageReference Include="Lib.Harmony" Version="3.0.*-*">
-                    <ExcludeAssets>runtime</ExcludeAssets>
-                </PackageReference>
-                <!-- Newest 1.7.x, prereleases included -->
-                <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.*-*">
+                <!-- Players run the Harmony mod's version. API that is newer than that compiles, but fails in the game. -->
+                <PackageReference Include="Lib.Harmony" Version="[3.0.0-rc.13]">
                     <ExcludeAssets>runtime</ExcludeAssets>
                 </PackageReference>
             </ItemGroup>
         </When>
         <Otherwise>
             <ItemGroup>
-                <PackageReference Include="Krafs.Rimworld.Ref" Version="$(RimWorldVersion).*">
-                    <ExcludeAssets>runtime</ExcludeAssets>
-                </PackageReference>
                 <PackageReference Include="PolySharp" Version="1.14.1">
                     <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
                     <PrivateAssets>all</PrivateAssets>
@@ -148,6 +147,9 @@
         </Otherwise>
     </Choose>
     <ItemGroup>
+        <PackageReference Include="Krafs.Rimworld.Ref" Version="$(RimWorldVersion).*">
+            <ExcludeAssets>runtime</ExcludeAssets>
+        </PackageReference>
         <PackageReference Include="Krafs.Publicizer" Version="2.2.1">
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
             <PrivateAssets>all</PrivateAssets>

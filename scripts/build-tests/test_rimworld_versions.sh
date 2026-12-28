@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests that Common.props refuses a RimWorld version it has no settings for, and accepts the others.
+# Tests that Common.props refuses a RimWorld version it has no settings for, and accepts the others
+# with the right framework, package versions and suppressed warnings.
 # Restores nothing: every check ends before NuGet is asked for a package.
 #
 # Usage: scripts/build-tests/test_rimworld_versions.sh
@@ -49,6 +50,37 @@ for version in 1.3 1.4 1.5 1.6 1.7; do
     target Mod.csproj CheckRimWorldVersion "$version"
     check "$version is accepted"
 done
+
+# Prints the version that a project for RimWorld version $1 asks for of package $2.
+package_version() {
+    dotnet msbuild -nologo -getItem:PackageReference "-property:RimWorldVersion=$1" |
+        jq -r --arg name "$2" '.Items.PackageReference[] | select(.Identity == $name) | .Version'
+}
+
+for version in 1.3 1.4 1.5 1.6 1.7; do
+    output=$(package_version "$version" Lib.Harmony 2>&1) &&
+        [[ "$output" =~ ^\[[0-9][0-9A-Za-z.-]*\]$ ]]
+    check "$version uses one exact Harmony version"
+    output=$(package_version "$version" Krafs.Rimworld.Ref 2>&1) && [[ "$output" == "$version.*" ]]
+    check "$version uses the newest stable reference assemblies"
+done
+
+# Prints the warnings that project $1 turns off for RimWorld version $2.
+suppressed_warnings() {
+    dotnet msbuild "$1" -nologo -getProperty:NoWarn "-property:RimWorldVersion=$2"
+}
+
+for name in Mod.Tests Mod.UnitTests; do
+    project="$base/Source/$name/$name.csproj"
+    mkdir "$base/Source/$name"
+    cp Mod.csproj "$project"
+    output=$(suppressed_warnings "$project" 1.6 2>&1) && [[ "$output" == *IDE0370* ]]
+    check "$name may have a '!' on 1.6 that only 1.7 needs"
+    output=$(suppressed_warnings "$project" 1.7 2>&1) && [[ "$output" != *IDE0370* ]]
+    check "$name can't have an unnecessary '!' on 1.7"
+done
+output=$(suppressed_warnings Mod.csproj 1.6 2>&1) && [[ "$output" != *IDE0370* ]]
+check "a mod's own code can't have an unnecessary '!' on 1.6"
 
 framework 1.6 && [[ "$output" == net481 ]]
 check "1.6 is built for .NET Framework"
