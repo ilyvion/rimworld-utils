@@ -40,6 +40,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
+| `.claude/skills/move-to-mods/move_entries.py`, or `~/.claude/scripts/report/` | `test_move_entries.py` next to it, which is skipped without `~/.claude/scripts/report/` |
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |

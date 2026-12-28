@@ -169,7 +169,10 @@ check sometimes node "steam_markup.sh, steam_changelog_check.sh" "https://nodejs
 check sometimes "the steamdown checkout" "steam_markup.sh, steam_changelog_check.sh" \
     "clone https://github.com/ilyvion/steamdown to $steamdown" \
     git -C "$steamdown" rev-parse --verify -q origin/main
-check sometimes "gh (GitHub CLI)" "the setup-github-repo skill, work on GitHub issues" "$package" has gh
+check sometimes "the report scripts in ~/.claude" "list_tasks.py, the move-to-mods skill, other skills that write reports" \
+    "clone https://github.com/ilyvion/dot-claude to $HOME/.claude" \
+    test -f "$HOME/.claude/scripts/report/report.py"
+check sometimes "gh (GitHub CLI)""the setup-github-repo skill, work on GitHub issues" "$package" has gh
 check sometimes "magick (ImageMagick)" "cropping screenshots in live game checks" "$package" has magick
 check sometimes ssh-keygen "test_tools.sh scripts" "$package" has ssh-keygen
 check sometimes "PyYAML for python3" "test_tools.sh scripts" "$package" python3 -c "import yaml"

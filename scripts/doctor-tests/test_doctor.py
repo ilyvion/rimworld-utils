@@ -45,6 +45,7 @@ class DoctorTests(unittest.TestCase):
         self.write(
             self.projects / "ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", ""
         )
+        self.write(self.base / ".claude/scripts/report/report.py", "")
 
         self.write(self.common / "RimWorld/RimWorld", "")
         self.write(self.common / "RimWorld/Version.txt", "\ufeff1.7.5041 rev1065\r\n")
@@ -205,6 +206,10 @@ class DoctorTests(unittest.TestCase):
             ["the ilyvion.Laboratory checkout", "the steamdown checkout"],
             HARMONY_MOD_DIR=str(self.base),
         )
+
+    def test_report_scripts(self):
+        shutil.rmtree(self.base / ".claude")
+        self.assert_missing(sometimes=["the report scripts in ~/.claude"])
 
     def test_python_packages(self):
         self.assert_missing(sometimes=["PyYAML for python3"], NO_MODULE="yaml")

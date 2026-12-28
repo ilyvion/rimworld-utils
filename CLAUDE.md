@@ -31,6 +31,7 @@ Agents can't start these skills and don't see them in their skill list. When a t
 | `/bridge-tools-opportunities` | Reports which GABS tools of its own a mod would benefit from |
 | `/convert-langdata` | Moves a mod onto `UseLanguageData` |
 | `/laboratory-opportunities` | Reports newer Laboratory features a mod could use |
+| `/move-to-mods` | Moves a report's entries about other mods to those mods' reports |
 | `/add-multiplayer-support` | Makes a mod compatible with the Multiplayer mod |
 | `/update-rimworld-version` | Adds support for another RimWorld version |
 | `/fix-17-warnings` | Fixes the warnings of a mod's 1.7 build |
