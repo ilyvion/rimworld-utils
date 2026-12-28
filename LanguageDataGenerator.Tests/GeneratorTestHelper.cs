@@ -53,6 +53,12 @@ internal static class GeneratorTestHelper
             public static class Translator
             {
                 public static TaggedString Translate(this string key) => new TaggedString(key);
+                public static bool CanTranslate(this string key) => true;
+            }
+
+            public static class TooltipHandler
+            {
+                public static void TipRegionByKey(int rect, string key) { }
             }
 
             public static class TranslatorFormattedStringExtensions
@@ -132,6 +138,30 @@ internal static class GeneratorTestHelper
                 )
             )
             .OutputReasons;
+    }
+
+    /// <summary>
+    /// Runs the generator with <paramref name="consumer"/> as the project's code, then the analyzer
+    /// on the result; returns the analyzer's diagnostics in source order.
+    /// </summary>
+    public static async Task<ImmutableArray<Diagnostic>> Analyze(
+        string languageFile,
+        string consumer,
+        string path = "/mod/Languages/English/Keyed/Test.xml"
+    )
+    {
+        var run = Run([(path, languageFile)], consumer: consumer);
+        Assert.Empty(run.CompileDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        var options = new AnalyzerOptions(
+            [new InMemoryAdditionalText(path, languageFile)],
+            new OptionsProvider([])
+        );
+        var diagnostics = await run
+            .Compilation.WithAnalyzers([new RawKeyAnalyzer()], options)
+            .GetAnalyzerDiagnosticsAsync()
+            .ConfigureAwait(true);
+        return [.. diagnostics.OrderBy(d => d.Location.SourceSpan.Start)];
     }
 
     private static CSharpCompilation CreateCompilation(string consumer)

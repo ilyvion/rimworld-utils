@@ -84,7 +84,10 @@ The group becomes one method that takes the enums, then the keys' placeholder pa
 | LD0011 | No key was found in any language file, so `LanguageData` is empty: check `LanguageDataDir` and the project's `LanguageDataFile` items |
 | LD0012 | A key group lists a name after `except` that isn't a member of the hole's enum, in the game version being built |
 | LD0013 | A `params:` comment has no key after it |
+| LD0014 | A string literal in the code equals a key; use the key's `LanguageData` member, or its `LanguageData.Keys` const where an API takes a key |
+
+LD0014 covers the keys of every language file the project reads, wherever the literal stands (a `Translate` call, a const, an attribute). A key without a dot is reported only where it is passed as a key to `Translate` and the game's other translation methods, or to `TipRegionByKey`, since unrelated text can equal it. A literal that is one piece of a longer string (`$"Prefix.{value}"`, `"Prefix." + value`) isn't reported.
 
 ## Tests
 
-`LanguageDataGenerator.Tests` holds the generator's unit tests: `dotnet test LanguageDataGenerator.Tests`. Colony Manager Redux's `Source/ColonyManagerRedux.Tests/Core/LanguageDataTests.cs` checks a generated class against the game's loaded translations.
+`LanguageDataGenerator.Tests` holds the unit tests of the generator and of the analyzer behind LD0014: `dotnet test LanguageDataGenerator.Tests`. Colony Manager Redux's `Source/ColonyManagerRedux.Tests/Core/LanguageDataTests.cs` checks a generated class against the game's loaded translations.

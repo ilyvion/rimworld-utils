@@ -122,4 +122,13 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    public static readonly DiagnosticDescriptor RawKey = new(
+        id: "LD0014",
+        title: "Translation key written as a string",
+        messageFormat: "'{0}' is a translation key; use its LanguageData member, or its LanguageData.Keys constant where an API takes a key, so that renaming the key is a compile error",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }
