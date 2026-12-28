@@ -86,6 +86,7 @@
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
 # before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
 # else game-exited.
+# test-launch.json next to it holds what test_history.py needs to know about the launch.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -152,6 +153,20 @@ if [[ -z "${GAME_LOCK_FD:-}" ]]; then
     }
 fi
 
+TEST_PLAN=""
+for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
+    case "${FORWARDED_ARGS[i]}" in
+        --test-plan|-p) TEST_PLAN="${FORWARDED_ARGS[i + 1]:-}" ;;
+    esac
+done
+
+# Before the build, so that the test history names the code that was built. Git may leave a process
+# running (fsmonitor).
+if [[ -z "${SMOKE_SAVE_DIR:-}" ]]; then
+    without_game_lock "$PROJECT_DIR/scripts/test_history.py" launch "$SAVE_DIR" "$TEST_PLAN" \
+        || echo "Warning: this run's results won't be added to the test history" >&2
+fi
+
 TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
 # build.sh locks this descriptor when it starts installing. A lock lasts until every copy of its
 # descriptor is closed, so it stays held here until release_install_lock's process exits.
@@ -160,13 +175,6 @@ if [[ "$(basename "$(dirname "$TARGET")")" == Mods ]]; then
     mkdir -p "$(dirname "$TARGET")"
     exec {INSTALL_LOCK_FD}>>"$(dirname "$TARGET")/.install-lock"
 fi
-
-TEST_PLAN=""
-for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
-    case "${FORWARDED_ARGS[i]}" in
-        --test-plan|-p) TEST_PLAN="${FORWARDED_ARGS[i + 1]:-}" ;;
-    esac
-done
 
 without_game_lock env OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" TEST_PLAN="$TEST_PLAN" \
     "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \

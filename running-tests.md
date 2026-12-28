@@ -7,11 +7,13 @@ Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has 
 ```
 scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
 scripts/run_tests.sh --stop [<version>]
+scripts/run_tests.sh --slowest [<version>]
 ```
 
 - `--filter`: a DevTools filter expression; full grammar in `devtools/launching.md`, "Filter expressions".
 - `--plan`: runs `TestPlans/<name>.xml`. It can't be combined with `--filter`, since a plan job's tests are chosen by the `--where` in its `commandLineArgs`.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
+- `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 
 It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Stack frames are in `.savedatafolder/<version>/Test.log`.
@@ -30,10 +32,18 @@ It prints the passed and failed counts (and skipped, canceled or not run ones, i
 | 7 | Another mod's game was still running after `--wait`; it is named, and nothing was started |
 | 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
 
+### Test history
+
+Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
+
+- Search it with `rg '"test": "<name>"' .savedatafolder/test-history.jsonl` to see whether a test failed before, and with which seeds.
+- A run that timed out is added once `scripts/wait_for_test_runner.sh` has seen it end. After a crash, the tests of the fixtures that finished are added.
+- A fixture that fails outside its tests, such as in `[OneTimeSetUp]`, isn't recorded as a failure.
+
 ### RimTest Redux
 
 - RimTest Redux has to be enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run.
-- `--filter`, `--plan` and `--seed` are DevTools only.
+- `--filter`, `--plan`, `--seed` and the test history are DevTools only.
 - The game is stopped after the run unless `--keep-running` is passed. Pass it when the reply asks the user to check something in that game.
 
 ## When another mod's game is running

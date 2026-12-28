@@ -32,7 +32,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/launch-tests/test_game_lock.py`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
-| `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` |
+| `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` and `scripts/test-history-tests/test_test_history.py` |
+| `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |

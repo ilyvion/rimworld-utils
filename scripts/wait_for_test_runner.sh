@@ -10,7 +10,8 @@
 #   --plan     Wait for a DevTools test plan (the `testPlan` launch input) instead of a test run.
 #   --timeout  Give up after SECONDS (default 590, under the Bash tool's 600-second foreground limit).
 #
-# The framework (DevTools or RimTest Redux) is detected from the test project's references.
+# The framework (DevTools or RimTest Redux) is detected from the test project's references. The results
+# of a DevTools run are added to .savedatafolder/test-history.jsonl (test_history.py).
 #
 # Exit codes:
 #   0    the tests ran and passed
@@ -39,7 +40,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -167,6 +168,12 @@ if [[ -e "$EXITED" ]] && ! is_current "$DIR/Player.log"; then
         echo "Check the launcher's output, and that Steam is running."
     fi
     exit 3
+fi
+
+# Also when the game crashed: Test.log then has the fixtures that finished.
+if [[ "$FRAMEWORK" == DevTools ]] && log_is_current; then
+    "$PROJECT_DIR/scripts/test_history.py" record "$DIR" \
+        || echo "Warning: this run's results weren't added to the test history"
 fi
 
 if ! log_is_current || ! grep -qE "$END_PATTERN" "$LOG" 2>/dev/null; then
