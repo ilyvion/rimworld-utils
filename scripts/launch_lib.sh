@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # How a mod project's game is started: which install a RimWorld version comes from, and the flatpak
-# command that runs it. Sourced by gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh,
-# run_tests.sh and smoke.sh.
+# command that runs it, and the lock that keeps agents' games from running at the same time. Sourced by
+# gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh, run_tests.sh, smoke.sh and
+# wait_for_game.sh.
 #
 # Every version runs inside Steam's Flatpak sandbox and the Steam Linux Runtime Steam itself launches
 # it in: 1.7 and later in Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout)
@@ -27,6 +28,50 @@ build_config_vars() (
     done
 )
 
+set_steam_common() {
+    STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
+}
+
+# How long run_tests.sh, smoke.sh and wait_for_game.sh wait for another mod's game by default. With it,
+# a run that waited usually still ends within the 10 minutes that an agent's foreground command has.
+# shellcheck disable=SC2034 # used by the scripts that source this file
+GAME_LOCK_WAIT=240
+
+# Takes the lock that one game at a time holds, whichever mod it is for, waiting up to $1 seconds for
+# it. $2 says what it is for, such as "RimWorld 1.7, a test run". Returns 7, after a message that names
+# the mod whose game is running, if it didn't get the lock.
+#
+# Only gabs-launch.sh, run_tests.sh and smoke.sh take it, so games the user starts in another way neither
+# wait nor count. The lock lasts until every copy of the descriptor GAME_LOCK_FD is closed: gabs-launch.sh
+# keeps it until the game has exited. Programs that can outlive the game, such as dotnet's build
+# servers, must not inherit it (without_game_lock). Reads PROJECT_DIR and STEAM_COMMON.
+take_game_lock() {
+    local wait=$1 file holder
+    set_steam_common
+    file="$STEAM_COMMON/RimWorld/Mods/.game-lock"
+    mkdir -p "$(dirname "$file")"
+    exec {GAME_LOCK_FD}>>"$file"
+    if ! flock --nonblock "$GAME_LOCK_FD"; then
+        holder="$(cat "$file")"
+        if ((wait > 0)); then
+            echo "Waiting up to $wait s for another game to exit: $holder"
+        fi
+        if ((wait == 0)) || ! flock --timeout "$wait" "$GAME_LOCK_FD"; then
+            echo "Nothing was started, because another game is running: $(cat "$file")"
+            exec {GAME_LOCK_FD}>&-
+            GAME_LOCK_FD=""
+            return 7
+        fi
+    fi
+    echo "$(basename "$PROJECT_DIR") on $2 ($PROJECT_DIR)" >"$file"
+}
+
+# Runs a command that doesn't inherit the game lock.
+without_game_lock() (
+    exec {GAME_LOCK_FD}>&-
+    "$@"
+)
+
 # Whether a version runs on Mono rather than CoreCLR.
 runs_on_mono() {
     [[ "$1" == 1.[0-6] ]]
@@ -42,7 +87,7 @@ runs_on_mono() {
 # Sets GAME_DIR, RUNTIME_ENTRY_POINT, RUNTIME_LAYER and HAS_LOGFILE.
 find_game() {
     local version=$1 executable_name=RimWorld steam_version=""
-    STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
+    set_steam_common
     GAMES_DIR="${GAMES_DIR:-$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")/Games}"
     HAS_LOGFILE=false
     RUNTIME_ENTRY_POINT="$STEAM_COMMON/SteamLinuxRuntime_4/_v2-entry-point"

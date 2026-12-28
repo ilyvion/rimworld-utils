@@ -80,6 +80,9 @@
 # From that build's install step until the game has loaded (for a test plan, until the plan has
 # finished), the script holds the lock Mods/.install-lock, which other mods' builds wait for before
 # installing: they delete every mod's test assemblies.
+# While another game started by this script is running, for any mod, it starts nothing and exits with 7
+# (take_game_lock in launch_lib.sh). run_tests.sh and smoke.sh wait for that game themselves, and pass
+# the open file descriptor of the lock they took as GAME_LOCK_FD.
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
 # before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
 # else game-exited.
@@ -140,6 +143,15 @@ if ! find_game "$RIMWORLD_VERSION" 2>"$SAVE_DIR/launch-build.log"; then
     exit 1
 fi
 
+# Held until this script and the flatpak-spawn that runs the game have exited.
+if [[ -z "${GAME_LOCK_FD:-}" ]]; then
+    take_game_lock 0 "RimWorld $RIMWORLD_VERSION, a live session" >"$SAVE_DIR/launch-build.log" || {
+        status=$?
+        cat "$SAVE_DIR/launch-build.log" >&2
+        exit "$status"
+    }
+fi
+
 TARGET="${TARGET:-$STEAM_COMMON/RimWorld/Mods/$MOD_NAME}"
 # build.sh locks this descriptor when it starts installing. A lock lasts until every copy of its
 # descriptor is closed, so it stays held here until release_install_lock's process exits.
@@ -156,7 +168,7 @@ for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
     esac
 done
 
-OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" TEST_PLAN="$TEST_PLAN" \
+without_game_lock env OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" TEST_PLAN="$TEST_PLAN" \
     "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
     | tee "$SAVE_DIR/launch-build.log"
 

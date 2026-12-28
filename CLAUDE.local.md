@@ -25,9 +25,10 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/release_preflight.sh`, `discord_release_notes.sh`, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
 | `steam_workshop_update.py`, `steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
 | `scripts/build.sh`, `scripts/own_mods.py` | `test_about_files.sh`, `test_assembly_cleanup.sh` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
-| `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
+| `scripts/run_tests.sh`, `scripts/wait_for_game.sh` | `scripts/launch-tests/test_game_lock.py`, and for `run_tests.sh` also a filtered test run of one mod from its root |
+| `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/launch-tests/test_game_lock.py`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
-| `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
+| `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` |
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |

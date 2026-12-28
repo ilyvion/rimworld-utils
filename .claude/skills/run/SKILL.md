@@ -22,6 +22,8 @@ This project is driven through **GABS** (a local MCP server) bridging to **RimBr
    - `stopped` → call `games_start`.
    - `running-disconnected` → call `games_connect` (don't restart the game).
    - `running` with tools available → already good to go.
+
+   Only one game that agents started can run at a time, whichever mod it is for. If the game stops right after `games_start`, look at `.savedatafolder/<version>/launch-build.log`: if it says that another game is running, run `scripts/wait_for_game.sh`, which waits up to 4 minutes (`--wait SECONDS`) for that game to exit, then call `games_start` again. If it gives up (exit code 7), tell the user which mod's game is running; don't stop it.
 2. The GABP connection sometimes drops once, early in startup, right after `games_start` reports success (`games_call_tool` fails with "GABP client connection closed"). This is expected — just call `games_connect` again once; no need to restart the game or treat it as a failure.
 
 `games_connect` is for this skill only: don't use it outside a session this skill drives. If it's unavailable (a `deny` rule in the user's settings removes it), check `games_status` again after a few seconds instead, since GABS keeps connecting in the background after `games_start`; if the bridge still isn't connected, tell the user.
@@ -55,6 +57,8 @@ Leave out `outputDirectory` when calling `rimworld/take_screenshot`: the file th
 - **A rebuild+restart cycle to verify a one-line fix is expensive** (`games_stop` → `games_start` → `games_connect` → `rimworld/load_game` → `wait_for_game_loaded`, then re-driving the UI back to the same test state, since in-memory task list edits aren't persisted unless you explicitly save). Before restarting, consider whether it is truly necessary; if a restart is unavoidable, keep the pre-fix repro steps minimal so replaying them post-fix is cheap.
 
 ## Stopping
+
+Stop the game as soon as the session no longer needs it: other mods' test runs and live sessions wait until it has exited.
 
 **Do not call `games_stop`/`games_kill` while RimWorld is still loading** (defs/mods still initializing) — it handles a stop signal badly mid-load and can hang or crash instead of exiting cleanly. Wait until the game has reached the main menu or a loaded game first (see "Waiting for the game to be ready" above).
 

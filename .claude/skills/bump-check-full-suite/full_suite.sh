@@ -13,7 +13,8 @@
 #                                 Do a smoke run with scripts/smoke.sh and record its result.
 #   run <version> <run> [--timeout SECONDS]
 #                                 Run it with scripts/run_tests.sh and record its result. <run> is
-#                                 `suite` or `plan:<Name>`.
+#                                 `suite` or `plan:<Name>`. Other options of the two scripts, such as
+#                                 --wait, are passed on too.
 #   wait <version> <run> [--timeout SECONDS]
 #                                 Wait again for a run that timed out, with
 #                                 scripts/wait_for_test_runner.sh, and record its result.

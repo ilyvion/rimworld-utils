@@ -166,7 +166,7 @@ Before writing or changing DevTools tests or test projects, read the files below
 Run the tests with one foreground Bash call (`timeout: 600000`), which builds the version, launches the game, waits for the run and prints the result:
 
 ```
-scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout SECONDS] [<version>]
+scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [<version>]
 ```
 
 - `--filter` is a DevTools filter expression: `class == FooTests || method == Bar`. Join conditions with `|`/`||` or `&`/`&&`, never `or`/`and`; full grammar in `devtools/launching.md`, "Filter expressions". `--plan` runs `TestPlans/<name>.xml`; it can't be combined with `--filter` (exit code 4), since a plan job's tests are chosen by the `--where` in its `commandLineArgs`. `--seed` repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`). `<version>` defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
@@ -181,14 +181,18 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
   | 4 | Usage error |
   | 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |
   | 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
+  | 7 | Another mod's game was still running after `--wait`; it is named, and nothing was started |
   | 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
 
 - A RimTest Redux project needs RimTest Redux enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run. `--filter` and `--plan` are DevTools only. Its game is stopped after the run unless `--keep-running` is passed (pass it when the reply asks the user to check something in that game).
 - For a live game session (screenshots, UI, debug actions), see "Live game checks" below.
 - Run in-game tests on 1.7 only (1.6 if the mod doesn't support 1.7); other versions only need to build, plus a smoke run for code specific to versions before 1.6 ("Smoke runs on 1.3 to 1.5" below). The `update-rimworld-version` and `fix-17-warnings` skills say otherwise for themselves.
 - **A task runs only the tests for what it changed, filtered (`--filter`), never the full unfiltered suite.** The full suite (every tested version, every test plan, the unit tests, and a smoke run on each supported version before 1.6) runs once per release, through the `bump-check-full-suite` skill, which `bump_version.sh` requires and only the user can start, by typing `/bump-check-full-suite`. This CLAUDE.md overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s: a project's CLAUDE.md can override a skill's default requirements, and this one does. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts, `update-rimworld-version` on the version it adds) still does one.
-- **Run only one RimWorld instance at a time**, subagents included, whichever mod or version it is for: a test run, a smoke run and a live session each count as one. Wait for one to end before starting the next.
-- Sessions can test different mods at the same time: a build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
+- **Run only one RimWorld instance at a time**, subagents included, whichever mod or version it is for: a test run, a smoke run and a live session each count as one. The scripts enforce it for the whole computer, across sessions; games the user started don't count.
+    - `run_tests.sh` and `smoke.sh` wait up to `--wait` seconds (default 240) for another mod's game to exit, then give up with exit code 7. Do other work first and run them again later, or, with nothing else to do, run them with a longer `--wait` and `run_in_background: true`: a release check in a live game can take an hour. Never stop another mod's game.
+    - A live session doesn't wait: its launch fails, and `launch-build.log` names the mod whose game is running. `scripts/wait_for_game.sh [--wait SECONDS]` returns once that game has exited.
+    - Stop a live session as soon as it is no longer needed, since every other mod's runs wait for it.
+- Builds of different mods can run at the same time: a build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
 - **Your mod's dependencies and listed mods are installed for you.** A build also installs the sibling mods that the mod depends on, and a launch those in its `ModsConfig.xml` or test plan, for the same version. It builds only those whose source changed since they were installed. `Warning: Could not install <folder>` in the output means that a listed mod doesn't build, and that the run used an old copy of it or none.
 - Building one version keeps the mod's other installed versions if they match the current source, and deletes them otherwise.
 - **Never delete, truncate or move `Player.log` or `Test.log`.** The launch replaces both, and `run_tests.sh` ignores the previous run's logs.
@@ -197,10 +201,10 @@ scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout
 
 ### Smoke runs on 1.3 to 1.5
 
-In-game tests don't run on versions before 1.6. `scripts/smoke.sh [--timeout SECONDS] [<version>...]` checks there that the mod loads: it builds and installs the mod, starts the game hidden with only the mod, its dependencies and the official content, goes to the main menu, opens the mod's settings windows, makes a small map, runs 2000 ticks, opens the mod's main tabs, and fails if the game logged an error. Without a version, it runs every supported version before 1.6; it also accepts 1.6.
+In-game tests don't run on versions before 1.6. `scripts/smoke.sh [--timeout SECONDS] [--wait SECONDS] [<version>...]` checks there that the mod loads: it builds and installs the mod, starts the game hidden with only the mod, its dependencies and the official content, goes to the main menu, opens the mod's settings windows, makes a small map, runs 2000 ticks, opens the mod's main tabs, and fails if the game logged an error. Without a version, it runs every supported version before 1.6; it also accepts 1.6.
 
 - Run it for each affected version after a change with code or files specific to versions before 1.6 (`#if`, a version load folder). A version takes about 1.5 minutes: use `timeout: 600000`.
-- Exit codes: 0 passed, 1 the game logged errors, 2 the game exited early, 3 the build failed or the game or a dependency isn't installed, 4 usage error, 6 a game for this project is already running, 124 timed out.
+- Exit codes: 0 passed, 1 the game logged errors, 2 the game exited early, 3 the build failed or the game or a dependency isn't installed, 4 usage error, 6 a game for this project is already running, 7 another mod's game was still running after `--wait`, 124 timed out.
 - Logs are in `.savedatafolder/smoke/<version>/`; `SmokeTest.log` has every error with its stack trace.
 - On 1.3 the game logs errors about newer `About.xml` fields of every installed mod. Only errors about the mod's own `About.xml` count; `IgnoreIfNoMatchingField="True"` on the field prevents them.
 - A def in the mod's files whose class doesn't exist in the version fails the run, although the game leaves it out without logging anything. The check doesn't see what XML patches add, remove or change.

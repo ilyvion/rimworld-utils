@@ -3,7 +3,8 @@
 # background (without GABS) and waits with wait_for_test_runner.sh. It finds the project from its own
 # path, so it must be called through the project's scripts symlink (scripts/run_tests.sh).
 #
-# Usage: scripts/run_tests.sh [--filter EXPR] [--plan NAME] [--seed N] [--timeout SECONDS] [--keep-running] [VERSION]
+# Usage: scripts/run_tests.sh [--filter EXPR] [--plan NAME] [--seed N] [--timeout SECONDS]
+#                             [--wait SECONDS] [--keep-running] [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #
 #   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
@@ -13,12 +14,16 @@
 #                   random one, to repeat a failure that depends on random rolls.
 #   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Not with
 #                   --filter: each job's tests are chosen by the --where in its commandLineArgs.
-#   --timeout       Passed to wait_for_test_runner.sh (default 590).
+#   --timeout       Passed to wait_for_test_runner.sh. Default 590, less the time spent waiting for
+#                   another mod's game (at least 300), so that the call stays under 10 minutes.
+#   --wait SECONDS  How long to wait while another mod's game is running (default 240; 0: not at all).
+#                   Doesn't count towards --timeout.
 #   --keep-running  RimTest Redux only: leave the game running at the main menu after the run.
 #   --stop          Stop this project's game for VERSION, as games_stop would, and exit.
 #
 # Exit codes are wait_for_test_runner.sh's, plus:
 #   6  a game or launch for this project is already running (GABS-launched or not); nothing started
+#   7  another mod's game was still running after --wait; nothing started
 #
 # A DevTools game quits by itself at the end of the run, and this script returns once it has. On exit
 # code 5 this script stops the game; on 124 it leaves it running. RimTest Redux games are stopped after the run unless --keep-running.
@@ -36,6 +41,7 @@ FILTER=""
 PLAN=""
 SEED=""
 TIMEOUT=""
+WAIT="$GAME_LOCK_WAIT"
 KEEP_RUNNING=false
 STOP=false
 VERSION=""
@@ -44,10 +50,11 @@ while [[ $# -gt 0 ]]; do
         --filter) FILTER="${2:?--filter needs a value}"; shift 2 ;;
         --plan) PLAN="${2:?--plan needs a value}"; shift 2 ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
+        --wait) WAIT="${2:?--wait needs a value}"; shift 2 ;;
         --keep-running) KEEP_RUNNING=true; shift ;;
         --stop) STOP=true; shift ;;
         --seed) SEED="${2:?--seed needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,25p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$SCRIPT"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -117,6 +124,10 @@ if [[ -n "$SEED" && ! "$SEED" =~ ^[0-9]+$ ]]; then
     echo "--seed needs a non-negative whole number" >&2
     exit 4
 fi
+if ! [[ "$WAIT" =~ ^(0|[1-9][0-9]*)$ ]]; then
+    echo "--wait needs a number of seconds" >&2
+    exit 4
+fi
 # DevTools applies a plan run's --where to the plan's jobs, never to the tests the jobs' child games run.
 if [[ -n "$FILTER" && -n "$PLAN" ]]; then
     echo "--filter can't be combined with --plan: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/$PLAN.xml" >&2
@@ -126,6 +137,15 @@ fi
 if game_running || launcher_running; then
     echo "A game or launch for this project is already running (started by GABS or run_tests.sh). Stop it with games_stop or $STOP_COMMAND first."
     exit 6
+fi
+
+VARS="$(build_config_vars STEAM_COMMON)"
+eval "$VARS"
+wait_start=$SECONDS
+take_game_lock "$WAIT" "RimWorld $VERSION, a test run" || exit
+waited=$((SECONDS - wait_start))
+if [[ -z "$TIMEOUT" ]] && ((waited > 0)); then
+    TIMEOUT=$((waited < 290 ? 590 - waited : 300))
 fi
 
 LAUNCH_ARGS=(--rimworld-version "$VERSION")
@@ -150,6 +170,7 @@ touch "$SAVE_DIR/launch-pending"
 (
     cd "$PROJECT_DIR"
     [[ -n "$SEED" ]] && export TEST_RAND_SEED="$SEED"
+    export GAME_LOCK_FD
     exec setsid bash -c '
         save_dir=$1
         shift
@@ -161,6 +182,8 @@ touch "$SAVE_DIR/launch-pending"
         fi
     ' bash "$SAVE_DIR" "$PROJECT_DIR/scripts/gabs-launch.sh" "${LAUNCH_ARGS[@]}"
 ) </dev/null >"$SAVE_DIR/run_tests.log" 2>&1 &
+# The launcher has its own copy.
+exec {GAME_LOCK_FD}>&-
 
 set +e
 RUN_TESTS_STOP="$STOP_COMMAND" "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${WAIT_ARGS[@]}"

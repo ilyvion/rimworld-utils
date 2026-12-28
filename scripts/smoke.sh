@@ -9,12 +9,14 @@
 # Each window is only drawn for some frames, with no clicks. A main tab that a player can't open, since
 # its button is hidden and has no hotkey, or is disabled, is skipped, which the output says.
 #
-# Usage: scripts/smoke.sh [--timeout SECONDS] [VERSION...]
+# Usage: scripts/smoke.sh [--timeout SECONDS] [--wait SECONDS] [VERSION...]
 #
 #   VERSION     1.3 to 1.6; default: the versions before 1.6 in About/About.xml's <supportedVersions>.
 #               For 1.7 and later, use DevTools (run_tests.sh).
 #   --timeout   How long each version's game may run (default 240). The build, which waits while
 #               another mod is being installed or started, doesn't count.
+#   --wait      How long to wait, before the first version, while another mod's game is running
+#               (default 240; 0: not at all). Other mods' games then wait until the last version is done.
 #
 # An error counts whatever caused it, since a def error doesn't say which mod it is from. The exception
 # is what the game logs about the About.xml of installed mods, active or not: 1.3 logs an error for
@@ -32,7 +34,8 @@
 # Exit codes, the first of these that any version had:
 #   4    usage error
 #   6    a game or launch for this project is already running; nothing started
-#   3    a build failed, the game or a mod the tested mod depends on isn't installed, or the game never
+#   7    another mod's game was still running after --wait; nothing started
+#   3   a build failed, the game or a mod the tested mod depends on isn't installed, or the game never
 #        started (e.g. Steam isn't running)
 #   2    the game exited before the end of the run
 #   124  timed out; the game was stopped
@@ -49,6 +52,7 @@ UTILS_DIR="$(dirname "$(dirname "$(readlink -f "$SCRIPT")")")"
 source "$UTILS_DIR/scripts/launch_lib.sh"
 
 TIMEOUT=240
+WAIT="$GAME_LOCK_WAIT"
 VERSIONS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -56,6 +60,14 @@ while [[ $# -gt 0 ]]; do
             TIMEOUT="${2:-}"
             if ! [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
                 echo "--timeout needs a number of seconds" >&2
+                exit 4
+            fi
+            shift 2
+            ;;
+        --wait)
+            WAIT="${2:-}"
+            if ! [[ "$WAIT" =~ ^(0|[1-9][0-9]*)$ ]]; then
+                echo "--wait needs a number of seconds" >&2
                 exit 4
             fi
             shift 2
@@ -110,6 +122,7 @@ if game_running "$PROJECT_DIR/.savedatafolder/" || launcher_running; then
     echo "A game or launch for this project is already running. Stop it with games_stop or scripts/run_tests.sh --stop <version> first." >&2
     exit 6
 fi
+take_game_lock "$WAIT" "RimWorld ${VERSIONS[*]}, a smoke run" || exit
 
 LAUNCHER_PID=""
 HELPER_MOD=""
@@ -146,7 +159,7 @@ prepare() {
     mkdir -p "$SAVE_DIR/Config"
     # Not every mod's .savedatafolder has a .gitignore.
     echo '*' >"$PROJECT_DIR/.savedatafolder/smoke/.gitignore"
-    if ! OBJ_DIR="${OBJ_DIR:-obj/agent}" scripts/build.sh --dependencies "$version" \
+    if ! without_game_lock env OBJ_DIR="${OBJ_DIR:-obj/agent}" scripts/build.sh --dependencies "$version" \
         >"$SAVE_DIR/dependencies-build.log" 2>&1; then
         tail -n 40 "$SAVE_DIR/dependencies-build.log" >&2
         return 1
@@ -171,7 +184,7 @@ EOF
     HELPER_MOD="$mods_dir/$MOD_NAME.SmokeTest"
     rm -rf -- "$HELPER_MOD"
     mkdir -p "$HELPER_MOD/About" "$HELPER_MOD/Assemblies"
-    if ! dotnet build "$UTILS_DIR/SmokeTest/SmokeTest.csproj" --configuration Release --nologo \
+    if ! without_game_lock dotnet build "$UTILS_DIR/SmokeTest/SmokeTest.csproj" --configuration Release --nologo \
         --verbosity quiet --property "RimWorldVersion=$version" \
         --property "BaseIntermediateOutputPath=obj/$version/" \
         --output "$HELPER_MOD/Assemblies" >"$SAVE_DIR/helper-build.log" 2>&1; then
@@ -244,7 +257,7 @@ run_version() {
 
     TIMED_OUT=false
     deadline=$((SECONDS + TIMEOUT))
-    SMOKE_SAVE_DIR="$SAVE_DIR" GABP_SERVER_PORT="" "$PROJECT_DIR/scripts/gabs-launch.sh" \
+    SMOKE_SAVE_DIR="$SAVE_DIR" GABP_SERVER_PORT="" GAME_LOCK_FD="$GAME_LOCK_FD" "$PROJECT_DIR/scripts/gabs-launch.sh" \
         --rimworld-version "$version" "-smoketestmod=$PACKAGE_ID" \
         </dev/null >"$SAVE_DIR/launcher.log" 2>&1 &
     LAUNCHER_PID=$!
