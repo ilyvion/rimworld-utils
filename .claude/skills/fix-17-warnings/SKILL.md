@@ -27,7 +27,7 @@ Ask the user (AskUserQuestion) whenever something is unclear. Do not commit unle
 
 ## 1. Nullability warnings (CS86xx)
 
-Fix these in shared code, not behind `#if`. Don't silence them with `!`, `#pragma` or `NoWarn`.
+Fix these in shared code, not behind `#if`. Don't silence them with `#pragma` or `NoWarn`. In mod code, use `!` only where it's trivially provable that the value can't be null; test code may use it freely (`CLAUDE.md`, "No null-forgiving `!` in mod code", which also covers `AccessTools` lookups).
 
 - **Override or implementation doesn't match the annotated signature (CS8765, CS8767):** change the signature to match the framework's, e.g. `Equals(object? obj)` or `IComparer<TKey>? comparer`. Making a parameter nullable is also valid on net481.
 - **A generic type is used as a `Dictionary` key (CS8714):** add `where TKey : notnull`.

@@ -37,6 +37,15 @@ Agents can't start these skills and don't see them in their skill list. When a t
 
 Use a `Publicize` item in the `.csproj` (Krafs.Publicizer), never reflection, to reach a private/internal member of RimWorld or another mod. Syntax and examples: `lore/build.md`.
 
+## No null-forgiving `!` in mod code
+
+In mod code, use the null-forgiving operator (`!`) only where it's trivially provable that the value can't be null. Otherwise handle null: send it down the code's existing failure path, or throw with `?? throw`. Test code may use `!` freely.
+
+For `AccessTools` lookups, whose results are nullable on 1.7:
+
+- A method of the mod itself: get it from a delegate, which is never null: `((Func<Bill, bool>)OurMethod).Method`.
+- A member of the game or another mod: declare the field as `MethodInfo?`/`FieldInfo?` and report a null like any other patch target that wasn't found. Check for null before `instruction.Calls(...)`/`LoadsField(...)`, which throw on it.
+
 ## No destructive Harmony prefixes
 
 Avoid a Harmony prefix that always returns `false`, replacing a vanilla (or other mod's) method body with its own: it silently disables the original's side effects and every other mod's transpilers on that method. Returning `false` only in specific, narrow circumstances is fine. To change part of what a method does, change only the call sites that need it with a `Transpiler`, leaving the rest of the original intact. Recipe: `lore/harmony.md`, "Change specific call sites with a transpiler".
