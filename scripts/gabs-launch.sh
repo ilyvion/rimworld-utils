@@ -252,8 +252,9 @@ if [[ -n "${SMOKE_SAVE_DIR:-}" ]]; then
 fi
 
 # An unfocused or hidden game stops updating, so its tests never start, unless it runs in the
-# background. Under GABS, RimBridgeServer turns that on; without GABS (run_tests.sh), the instance's
-# Prefs.xml is switched on for the launch and switched back once the game exits.
+# background. DevTools turns that on for its test runs, and RimBridgeServer does under GABS. RimTest
+# Redux doesn't, so without GABS (run_tests.sh), the instance's Prefs.xml is switched on for the
+# launch and switched back once the game exits.
 PREFS="$SAVE_DIR/Config/Prefs.xml"
 RESTORE_PREFS_RUN_IN_BACKGROUND=false
 if [[ -z "${GABP_SERVER_PORT:-}" && -f "$PREFS" ]] \
