@@ -7,7 +7,8 @@
 #   context [--full]   Print what to check. "Mode: recheck" if .rimbridge_run_partial records an
 #                      unfinished check for this release: that record, and what changed since it.
 #                      Otherwise, or with --full, "Mode: full": the CHANGELOG Unreleased section and
-#                      what changed since the last release tag.
+#                      what changed since the last release tag. Both print the notes that
+#                      bump_check_note.sh keeps; a recheck leaves out those that are checked.
 #   finish             Write .rimbridge_run from the report read on stdin: everything passed.
 #                      Removes .rimbridge_run_partial.
 #   partial            Write .rimbridge_run_partial from the report read on stdin: some things
@@ -104,6 +105,9 @@ print_recheck_context() {
     echo "== $PARTIAL =="
     sed '1,/^$/d' "$PARTIAL"
     echo
+    echo "== Notes for this check that aren't marked as checked =="
+    bump_check_print_notes --open
+    echo
     if git cat-file -e "$tree^{tree}" 2>/dev/null; then
         base="$tree"
     elif git cat-file -e "$commit^{commit}" 2>/dev/null; then
@@ -144,6 +148,9 @@ print_full_context() {
     echo "== CHANGELOG.md, Unreleased =="
     "$UTILS_DIR/scripts/unreleased_changelog.sh" CHANGELOG.md
     echo
+    echo "== Notes for this check =="
+    bump_check_print_notes
+    echo
     echo "== Commits ($range) =="
     git log --no-merges --format='%h %s' "$range"
     echo
@@ -174,7 +181,7 @@ case "${1:-}" in
         rm -f "$MARKER"
         ;;
     *)
-        sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
         [[ "${1:-}" == -h || "${1:-}" == --help ]] && exit 0
         exit 4
         ;;

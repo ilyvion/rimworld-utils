@@ -224,6 +224,7 @@ Launch and drive a live game with the `run` skill, only when asked to ("Writing 
 
 - **Versions:** check on 1.7 (1.6 if the mod doesn't support 1.7), and also on 1.6 when the change has code or files specific to it (`#if v1_6`, a version load folder). RimBridgeServer supports only 1.6 and 1.7, so older versions can't be checked this way.
 - [bridge-tools.md](bridge-tools.md): a mod's own GABS tools (RimBridgeServer companion DLLs), for checking a feature in a live game with one call instead of many manual ones. To add them, ask the user to type `/add-bridge-tools` (agents can't start that skill).
+- **Notes for the release check:** `/bump-check-rimbridge` finds what to check in the changelog, commits and diff. If it should look at something that these don't show or that the tests can't tell, leave a note with `scripts/bump_check_note.sh add`; `--help` lists the other commands.
 - **`debug-assistance` MCP server:** served by the user's DebugAssistance mod (`../DebugAssistance`) from inside a running game: captured errors, method call probes, hot patches, decompiling. It is up only while a game runs with that mod enabled and its 'Enable MCP server for AI agents' setting on (off by default), so a failed connection is normal: don't report or troubleshoot it. If a task needs its tools, ask the user to start such a game.
 
 ## Hot reload

@@ -390,6 +390,10 @@ trap - EXIT
 
 # --- Clear the release checks for the next release ---
 rm -f "${!BUMP_CHECK_MARKERS[@]}" "$BUMP_CHECK_PARTIAL_RIMBRIDGE" .savedatafolder/bump-check-full-suite.state
+# The check for the regular release after a pre-release covers the pre-release's changes again.
+if [[ "$prerelease" != "true" ]]; then
+    bump_check_clear_checked_notes
+fi
 
 echo "Version bump complete, committed, and tagged."
 echo "Review the commit and tag; push when ready:"

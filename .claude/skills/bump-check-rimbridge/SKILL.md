@@ -32,7 +32,8 @@ The user has the entries in `RR.md` fixed and starts this skill again. It then c
    - Defs, XML patches, textures, sounds, translations: loaded without errors, and showing as intended where the player meets them.
    - Integrations with other mods: whenever that mod is installed (find it with the `find-rimworld-mod` skill), enabled or not; section 2 covers enabling it.
 3. Leave out what the test suite covers (find the test with `rg` in `Source/*Tests`): list such items as covered by tests. Pure refactors, performance changes with no visible effect, and test-only changes need no check.
-4. One item is always on the list: the game reaches the main menu and loads a colony with no errors or warnings from this mod in the log.
+4. Each note under "Notes for this check" is an item of its own, also if item 3 would leave it out: agents wrote these with `scripts/bump_check_note.sh` for what the changelog, commits and diff don't show, such as what a test can't tell. Never list one as covered by tests. A note marked `checked` was seen working in an earlier round; in a full check, check it again. If a note no longer applies, since what it is about was removed, say so in the report, and delete it with `scripts/bump_check_note.sh remove <ID>`.
+5. One item is always on the list: the game reaches the main menu and loads a colony with no errors or warnings from this mod in the log.
 
 ## 1b. Work out what to check (recheck)
 
@@ -41,8 +42,9 @@ The user has the entries in `RR.md` fixed and starts this skill again. It then c
 1. **Each entry in `RR.md` marked `✅`** (fixed): the steps that showed the problem, on every version it was seen on, and what the fix's diff affects around it (the other states, rows or inputs the changed code handles). An entry marked `❌` was declined by the user: don't check it, and report it as accepted. An unmarked entry still counts as a problem, unless the diff shows a fix for it; then check it like a `✅` one.
 2. **Each item the report lists as blocked**, if what blocked it may be gone.
 3. **Changes that no `RR.md` entry explains**, such as a feature added since: whatever section 1, items 2 and 3, would put on the list for them. They have never been checked.
+4. **Each note that `context` lists**, as in section 1, item 4: it was added since, or wasn't seen working. For one that the report lists as a problem or as blocked, items 1 and 2 say whether to check it.
 
-Everything else the report lists as OK or covered by tests stays so; don't check it again. If nothing is marked and nothing changed, tell the user that there is nothing to recheck, and stop. If `RR.md` is missing, use the problems in the report.
+Everything else the report lists as OK or covered by tests stays so; don't check it again. If nothing is marked, nothing changed and no note is new, tell the user that there is nothing to recheck, and stop. If `RR.md` is missing, use the problems in the report.
 
 The launch for these items also shows whether the game starts without errors or warnings from this mod in the log; loading a colony is needed only if an item is.
 
@@ -75,6 +77,8 @@ The launch for these items also shows whether the game starts without errors or 
 Every item is one of: **OK** (seen working), **problem** (seen not working or badly placed, or errors in the log), **covered by tests** (name the test), or **blocked** (with what blocks it).
 
 An item is **blocked** only when something you can't change prevents the check: a mod that isn't installed, 1.6 or 1.7 with no instance set up, or a state that neither the bridge's tools, debug actions nor a companion tool (section 2, item 9) can produce, after trying. Needing another launch, a disabled mod, more setup or more time doesn't block an item, and neither does it being minor. Go through the checklist file before finishing: if any item is neither done nor blocked, go back to section 2.
+
+**Notes:** name the note's ID in its report line (`- OK: note 3: …`). When a note is OK, or the user says that they checked it themselves and it works, run `scripts/bump_check_note.sh checked <ID>`. Leave the others unmarked, also when the user has the marker written anyway: they stay for the next release. A note that says that only the user can check it is blocked by that, unless it can be checked after all.
 
 The report always covers the whole release: after a recheck, take over the lines of the recorded report for what you didn't check again, and replace those for what you did.
 

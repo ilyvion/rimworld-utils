@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared by bump_version.sh, bump_reminder.sh and the bump-check-* skills' helper scripts. Source it
-# from a mod's repository root; it defines functions only.
+# Shared by bump_version.sh, bump_reminder.sh, bump_check_note.sh and the bump-check-* skills' helper
+# scripts. Source it from a mod's repository root; it defines functions only.
 #
 # A release gate is satisfied by a marker file in the mod's root (BUMP_CHECK_MARKERS). The skills
 # write a marker with a `fingerprint:` line; a hand-made marker (`touch .full_suite`) has none and
@@ -120,6 +120,59 @@ bump_check_test_framework() {
 # The path of the file with the reminders for the next release, which exists only while there are any.
 bump_check_reminder_file() {
     git rev-parse --git-path bump-version-reminder
+}
+
+# The folder with the notes for the next in-game release check (bump_check_note.sh), which exists only
+# once there was one. Each note is a file <ID>.md: header lines, an empty line, and the text.
+bump_check_notes_dir() {
+    echo "$(git rev-parse --git-common-dir)/bump-check-instructions"
+}
+
+# The files of the notes, one per line, in the order they were added.
+bump_check_note_files() {
+    local dir
+    dir="$(bump_check_notes_dir)"
+    [[ -d "$dir" ]] || return 0
+    find "$dir" -maxdepth 1 -name '*.md' | sort -V
+}
+
+bump_check_note_is_checked() {
+    [[ "$(head -n 1 "$1")" == "checked: yes" ]]
+}
+
+# Prints the notes; with --open, only those that aren't checked.
+bump_check_print_notes() {
+    local file state files found=false
+    files="$(bump_check_note_files)"
+    while IFS= read -r file; do
+        [[ -n "$file" ]] || continue
+        state=""
+        if bump_check_note_is_checked "$file"; then
+            [[ "${1:-}" == --open ]] && continue
+            state=", checked"
+        fi
+        found=true
+        echo "Note $(basename "$file" .md) ($(sed -n 's/^date: //p; /^$/q' "$file"), at commit $(sed -n 's/^commit: //p; /^$/q' "$file")$state):"
+        sed '1,/^$/d; s/^/  /' "$file"
+    done <<<"$files"
+    [[ "$found" == true ]] || echo "(none)"
+}
+
+# Deletes the notes that are checked, and says how many are left.
+bump_check_clear_checked_notes() {
+    local file files left=0
+    files="$(bump_check_note_files)"
+    while IFS= read -r file; do
+        [[ -n "$file" ]] || continue
+        if bump_check_note_is_checked "$file"; then
+            rm -f "$file"
+        else
+            left=$((left + 1))
+        fi
+    done <<<"$files"
+    if [[ "$left" -gt 0 ]]; then
+        echo "$left note(s) for the in-game release check weren't marked as checked, and stay for the next release (scripts/bump_check_note.sh list)."
+    fi
 }
 
 # The newest regular release's tag (v1.2.3), empty before the first one. With --with-prereleases, it
