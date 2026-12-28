@@ -46,9 +46,22 @@ Check which DLLs a new NuGet package adds to the mod's `Assemblies` folder. If a
 
 Tested on .NET 10 outside the game, with the game's loading code read in the decompiler.
 
+## On 1.7, Harmony can't patch methods of an assembly made with `DefineDynamicAssembly`
+<!-- hint cs: \bDefineDynamicAssembly\b -->
+
+The game's runtime only replaces the bodies of methods defined in the metadata of a loaded assembly. Patching any other fails with:
+
+```
+NotSupportedException: The method's body cannot be replaced. Only IL methods defined in metadata can be, not runtime stubs.
+```
+
+Build the assembly with `PersistedAssemblyBuilder`, save it to a stream, load the bytes with `Assembly.Load`, and patch the methods of the loaded assembly.
+
+*Why it's tricky:* the same patch works on 1.6, and on .NET 10 outside the game.
+
 ## Other 1.7 runtime differences are in the files for their area
 
-- A patch that some callers ignore because they inlined the method: `harmony.md`, "A patch has no effect on callers compiled before it was applied, if they inlined the method".
+- A patch that some callers ignore because they inlined the method: `harmony.md`, "Before 1.7, a patch has no effect on callers compiled before it was applied, if they inlined the method".
 - `UnpatchAll`: `harmony.md`, "Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods".
 - A mod compiled against another version of a DLL: `harmony.md`, "Harmony version mismatch between your build and the runtime kills every def in the mod".
 - Lambdas that use a missing type: `harmony.md`, "One lambda that uses a missing type breaks the other lambdas of its class on Mono".

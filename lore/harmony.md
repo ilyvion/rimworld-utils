@@ -239,15 +239,19 @@ Symptom: every frame, "Exception filling window for X: System.InvalidCastExcepti
 
 *Why it's tricky:* it compiles, the patch binds successfully via `PatchAll`, and closing the generic over one concrete type looks safe because the type is fully resolved at IL time. The crash only appears when *some other* part of the game uses a different T, with a stack trace pointing at vanilla code rather than your patch. The exception message names the window that was drawing (e.g. `Dialog_ManageApparelPolicies`), not the variant you patched. The Harmony docs do not warn about this.
 
-## A patch has no effect on callers compiled before it was applied, if they inlined the method
+## Before 1.7, a patch has no effect on callers compiled before it was applied, if they inlined the method
 
-The JIT copies small non-virtual methods into their callers. Harmony replaces the method, not those copies, so a caller that was compiled earlier keeps running the original. This happens on Mono (1.6 and earlier) as well as on CoreCLR (1.7).
+The JIT copies small non-virtual methods into their callers. On Mono (1.6 and earlier), Harmony replaces the method, not those copies, so a caller that was compiled earlier keeps running the original. On 1.7, the game's modified .NET runtime makes such callers use the patch. Standard .NET, which runs the unit tests for 1.7, doesn't, once a caller is optimized.
 
-- Apply the patch before any caller runs for the first time: a method is compiled on its first call, and everything it inlines is fixed then.
+- Apply the patch before any caller runs for the first time: Mono compiles a method on its first call, and everything it inlines is fixed then.
+- For a patch that has to be applied later, call `harmony.Patch(method)` without any patches before the callers first run. That keeps the method from being inlined.
+- To repair a caller that was already compiled, call `harmony.Patch(caller)` without any patches, after patching the method. Before that, it has no effect. A method that inlined the caller has to be patched itself.
 - In a test that patches a method and calls it, apply the patch in setup code, not in the test method, which is already compiled when it applies the patch.
 - Otherwise patch a larger or virtual method that calls the small one.
 
 *Why it's tricky:* the patch binds without an error, and works for every caller compiled later, so the outcome depends on what ran first. Laboratory's injected field accessors failed this way on Mono 6.12 in one test, and only when no other test had applied the patches before it.
+
+Laboratory's `InlinedCallersTests` check this: in the game on 1.6 and 1.7, and outside it for every version.
 
 ## Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods
 <!-- hint cs: \bUnpatchAll\( -->
