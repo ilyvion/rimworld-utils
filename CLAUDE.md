@@ -15,6 +15,8 @@ Both live next to this repo under `RimWorld/` and are the user's own; read their
 
 `scripts/` in a mod's root is a symlink to `rimworld-utils/scripts`. Run the scripts from the mod's root as `scripts/<name>.sh`, never through their resolved path: they find the mod from the path they're called by.
 
+When a script fails because a program, game copy or checkout is missing, `scripts/doctor.sh` lists everything that is missing on this computer, what needs it and how to get it. Tell the user what to install.
+
 ## Skills only the user can start
 
 Agents can't start these skills and don't see them in their skill list. When a task calls for one, ask the user to type its name.
