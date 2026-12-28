@@ -37,8 +37,8 @@ public class PackBakerTests
             [
                 "Sounds/Hit.ogg",
                 "Sounds/Sub/Ding.wav",
-                "Textures/Things/A.png.dds",
-                "Textures/UI/Icon.png.dds",
+                "Textures/Things/A.png.dds.split",
+                "Textures/UI/Icon.png.dds.split",
                 "Textures/UI/Tiny.png.dds",
                 "bake.manifest",
                 "textures.info",
@@ -47,7 +47,7 @@ public class PackBakerTests
         );
         Assert.Equal(0, pack.Entries["Sounds/Hit.ogg"].Method);
         Assert.Equal(93, pack.Entries["Sounds/Sub/Ding.wav"].Method);
-        Assert.Equal(93, pack.Entries["Textures/UI/Icon.png.dds"].Method);
+        Assert.Equal(93, pack.Entries["Textures/UI/Icon.png.dds.split"].Method);
         Assert.Equal(
             new byte[] { 5, 6, 7, 8, 5, 6, 7, 8 },
             pack.Entries["Sounds/Sub/Ding.wav"].Content
@@ -62,20 +62,25 @@ public class PackBakerTests
 
         var manifest = pack.Manifest;
         Assert.Equal(6, manifest.Count);
-        Assert.Equal(manifest["Textures/Things/A.png.dds"], manifest["Textures/Things/B.png.dds"]);
         Assert.Equal(
-            Convert.ToHexString(SHA256.HashData(pack.Entries["Textures/UI/Icon.png.dds"].Content)),
-            manifest["Textures/UI/Icon.png.dds"]
+            manifest["Textures/Things/A.png.dds.split"],
+            manifest["Textures/Things/B.png.dds.split"]
+        );
+        Assert.Equal(
+            Convert.ToHexString(
+                SHA256.HashData(pack.Entries["Textures/UI/Icon.png.dds.split"].Content)
+            ),
+            manifest["Textures/UI/Icon.png.dds.split"]
         );
 
         Assert.Equal(
             new Dictionary<string, string>
             {
-                ["Textures/Things/A.png.dds"] =
+                ["Textures/Things/A.png.dds.split"] =
                     $"32 32 6 26 1 {3 | (3 << 8) | (3 << 16) | (2 << 24)}",
-                ["Textures/Things/B.png.dds"] =
+                ["Textures/Things/B.png.dds.split"] =
                     $"32 32 6 26 1 {3 | (3 << 8) | (3 << 16) | (2 << 24)}",
-                ["Textures/UI/Icon.png.dds"] = "64 64 7 25 0 0",
+                ["Textures/UI/Icon.png.dds.split"] = "64 64 7 25 0 0",
                 ["Textures/UI/Tiny.png.dds"] = "8 8 4 4 1 0",
             },
             pack.TextureInfo
@@ -115,6 +120,20 @@ public class PackBakerTests
     }
 
     [Fact]
+    public void BakeLeavesNoPackWhenThereIsNothingToBake()
+    {
+        using TempDirectory folder = new();
+        _ = folder.File("Textures/Readme.txt", [1]);
+        var pack = folder.File("Assets.zip", [1]);
+
+        var result = PackBaker.Bake(folder.Path);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, result.Entries);
+        Assert.False(File.Exists(pack));
+    }
+
+    [Fact]
     public void TextureSourcesSkipPsdShadowedBySibling()
     {
         using TempDirectory folder = new();
@@ -129,6 +148,42 @@ public class PackBakerTests
     }
 
     [Fact]
+    public void BakeKeepsTexturesMarkedUncompressedInDefsRaw()
+    {
+        using TempDirectory folder = new();
+        var color = Images.Png(32, 32, (x, y) => ((byte)(x * 8), (byte)(y * 8), 7, 255));
+        _ = folder.File("Textures/Things/Marked.png", color);
+        _ = folder.File("Textures/Things/NotMarked.png", color);
+        _ = folder.File("Textures/Things/Unmentioned.png", color);
+        _ = folder.File(
+            "Defs/Things.xml",
+            """
+            <Defs>
+                <ThingDef>
+                    <graphicData><texPath>Things/Marked</texPath><uncompressed>true</uncompressed></graphicData>
+                </ThingDef>
+                <ThingDef>
+                    <graphicData><texPath>Things/NotMarked</texPath><uncompressed>false</uncompressed></graphicData>
+                </ThingDef>
+            </Defs>
+            """
+        );
+
+        Assert.True(PackBaker.Bake(folder.Path).Succeeded);
+
+        PackReader pack = new(Path.Combine(folder.Path, "Assets.zip"));
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["Textures/Things/Marked.png.dds"] = "32 32 6 4 1 0",
+                ["Textures/Things/NotMarked.png.dds.split"] = "32 32 6 25 1 0",
+                ["Textures/Things/Unmentioned.png.dds.split"] = "32 32 6 25 1 0",
+            },
+            pack.TextureInfo
+        );
+    }
+
+    [Fact]
     public void BakeAppliesBorderMipMapsFromDefs()
     {
         using TempDirectory folder = new();
@@ -140,16 +195,22 @@ public class PackBakerTests
                     <graphicData><texPath>Things\Wall</texPath><borderMipMaps>true</borderMipMaps></graphicData>
                 </ThingDef>
                 <ThingDef>
-                    <graphicData><texPath>Things/Other</texPath><borderMipMaps>false</borderMipMaps></graphicData>
+                    <graphicData><texPath>Things/Other</texPath><borderMipMaps>false</borderMipMaps><uncompressed>true</uncompressed></graphicData>
                 </ThingDef>
             </Defs>
             """
         );
 
-        var border = BorderMipMaps.For(folder.Path);
+        var flags = DefTextureFlags.For(folder.Path);
 
-        Assert.True(border.Wants(Path.Combine(folder.Path, "Textures", "Things", "Wall.png")));
-        Assert.False(border.Wants(Path.Combine(folder.Path, "Textures", "Things", "Other.png")));
-        Assert.False(border.Wants(Path.Combine(folder.Path, "Textures", "Things", "Wall2.png")));
+        Assert.True(
+            flags.WantsBorderMipMaps(Path.Combine(folder.Path, "Textures", "Things", "Wall.png"))
+        );
+        Assert.False(
+            flags.WantsBorderMipMaps(Path.Combine(folder.Path, "Textures", "Things", "Other.png"))
+        );
+        Assert.False(
+            flags.WantsBorderMipMaps(Path.Combine(folder.Path, "Textures", "Things", "Wall2.png"))
+        );
     }
 }

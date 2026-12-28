@@ -1,4 +1,4 @@
-// Decompiled from RimWorld 1.7's Waylith.dll (Waylith.Rendering.Bc4BlockEncoder) and modified;
+// Decompiled from RimWorld 1.7's Waylith.dll (Waylith.Graphics.Textures.BlockCompression.Bc4BlockEncoder) and modified;
 // derived from Basis Universal and bc7enc_rdo. See NOTICE.md in this folder.
 
 using System;

@@ -95,6 +95,17 @@ internal static class Images
         return png.ToArray();
     }
 
+    /// <summary>A PNG with an extra chunk after its header chunk.</summary>
+    public static byte[] WithChunk(byte[] png, ReadOnlySpan<byte> type, byte[] data)
+    {
+        const int HeaderEnd = 33; // signature and IHDR
+        using MemoryStream stream = new();
+        stream.Write(png.AsSpan(0, HeaderEnd));
+        WriteChunk(stream, type, data);
+        stream.Write(png.AsSpan(HeaderEnd));
+        return stream.ToArray();
+    }
+
     private static void WriteChunk(Stream png, ReadOnlySpan<byte> type, byte[] data)
     {
         Span<byte> field = stackalloc byte[4];

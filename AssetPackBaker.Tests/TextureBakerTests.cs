@@ -186,6 +186,22 @@ public class TextureBakerTests
     }
 
     [Fact]
+    public void DecodeIgnoresInvalidPngChunks()
+    {
+        var png = Images.WithChunk(
+            Images.Png(2, 1, (x, _) => ((byte)x, 2, 3, 255)),
+            // An upper-case first letter marks the chunk as one a decoder must understand.
+            "ABCD"u8,
+            [1, 2, 3]
+        );
+
+        var (width, height, pixels) = TextureBaker.Decode(png);
+
+        Assert.Equal((2, 1), (width, height));
+        Assert.Equal(new byte[] { 0, 2, 3, 255, 1, 2, 3, 255 }, pixels);
+    }
+
+    [Fact]
     public void BakeEncodesBc7CloseToSource()
     {
         using TempDirectory dir = new();

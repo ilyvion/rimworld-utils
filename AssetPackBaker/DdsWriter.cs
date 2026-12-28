@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using AssetPackBaker.Waylith;
 
 namespace AssetPackBaker;
 
@@ -67,6 +68,51 @@ internal static class DdsWriter
             offset += level.Length;
         }
         return data;
+    }
+
+    /// <summary>
+    /// Rearranges a block-compressed DDS file so that Zstandard compresses it better: the header
+    /// is followed by the blocks of all levels, taken apart into streams of similar fields. The
+    /// game puts the blocks together again when it reads the entry.
+    /// </summary>
+    public static byte[] Split(ReadOnlySpan<byte> dds, TextureFormat format)
+    {
+        var blocks = dds[HeaderLength..];
+        var split = new byte[
+            HeaderLength
+                + (format == TextureFormat.Bc7 ? Bc7StreamSplit.SplitLength(blocks) : blocks.Length)
+        ];
+        if (format == TextureFormat.Bc7)
+        {
+            Bc7StreamSplit.Split(blocks, split.AsSpan(HeaderLength));
+        }
+        else if (format == TextureFormat.Bc4)
+        {
+            SplitBc4(blocks, split.AsSpan(HeaderLength));
+        }
+        else
+        {
+            throw new ArgumentOutOfRangeException(nameof(format));
+        }
+        dds[..HeaderLength].CopyTo(split);
+        return split;
+    }
+
+    /// <summary>Puts the endpoints of all blocks before the selectors of all blocks.</summary>
+    private static void SplitBc4(ReadOnlySpan<byte> blocks, Span<byte> split)
+    {
+        const int BlockLength = 8;
+        const int EndpointsLength = 2;
+        const int SelectorsLength = BlockLength - EndpointsLength;
+        var count = blocks.Length / BlockLength;
+        var endpoints = split[..(count * EndpointsLength)];
+        var selectors = split[(count * EndpointsLength)..];
+        for (var i = 0; i < count; i++)
+        {
+            var block = blocks.Slice(i * BlockLength, BlockLength);
+            block[..EndpointsLength].CopyTo(endpoints[(i * EndpointsLength)..]);
+            block[EndpointsLength..].CopyTo(selectors[(i * SelectorsLength)..]);
+        }
     }
 
     public static int LevelLength(int width, int height, TextureFormat format) =>

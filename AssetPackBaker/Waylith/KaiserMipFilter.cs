@@ -1,4 +1,4 @@
-// Decompiled from RimWorld 1.7's Waylith.dll (Waylith.Rendering.KaiserMipFilter) and modified.
+// Decompiled from RimWorld 1.7's Waylith.dll (Waylith.Graphics.Textures.Mips.KaiserMipFilter) and modified.
 // See NOTICE.md in this folder.
 
 using System;

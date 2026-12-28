@@ -1,4 +1,4 @@
-// Decompiled from RimWorld 1.7's Waylith.dll (Waylith.Rendering.SrgbBytes) and modified.
+// Decompiled from RimWorld 1.7's Waylith.dll (Waylith.Graphics.Textures.SrgbBytes) and modified.
 // See NOTICE.md in this folder.
 
 using System;

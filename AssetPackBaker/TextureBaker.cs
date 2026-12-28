@@ -16,8 +16,9 @@ internal readonly record struct BakedTexture(
 
 /// <summary>
 /// Turns a source image into the DDS entry RimWorld expects in a mod asset pack: a full mip
-/// chain, kept as raw RGBA32 when at most <see cref="RawMaxSize"/> on both sides or named
-/// <c>*_Uncompressed</c>, BC4 when opaque and carrying a single channel, otherwise BC7.
+/// chain, kept as raw RGBA32 when at most <see cref="RawMaxSize"/> on both sides, named
+/// <c>*_Uncompressed</c> or marked <c>&lt;uncompressed&gt;</c> in a def, BC4 when opaque and
+/// carrying a single channel, otherwise BC7.
 /// </summary>
 internal static class TextureBaker
 {
@@ -29,7 +30,7 @@ internal static class TextureBaker
     private const byte ChannelOne = 2;
     private const byte ChannelRed = 3;
 
-    public static BakedTexture Bake(string path, bool borderMipMaps)
+    public static BakedTexture Bake(string path, bool borderMipMaps, bool uncompressed = false)
     {
         var bytes = File.ReadAllBytes(path);
         if (!ExtensionMatchesContent(path, bytes))
@@ -45,7 +46,8 @@ internal static class TextureBaker
         var swizzle = 0;
         TextureFormat format;
         if (
-            (width <= RawMaxSize && height <= RawMaxSize)
+            uncompressed
+            || (width <= RawMaxSize && height <= RawMaxSize)
             || Path.GetFileNameWithoutExtension(path)
                 .EndsWith("_Uncompressed", StringComparison.OrdinalIgnoreCase)
         )
@@ -74,9 +76,22 @@ internal static class TextureBaker
 
     /// <summary>
     /// Decodes an image to RGBA32. Sources with 16 bits per channel are narrowed to 8 bits with
-    /// rounding, as the game does.
+    /// rounding, as the game does. Like the game, retries a PNG that can't be decoded without its
+    /// invalid chunks.
     /// </summary>
-    internal static unsafe (int Width, int Height, byte[] Pixels) Decode(byte[] bytes)
+    internal static (int Width, int Height, byte[] Pixels) Decode(byte[] bytes)
+    {
+        try
+        {
+            return DecodeImage(bytes);
+        }
+        catch (Exception) when (PngChunkSanitizer.TryStripInvalidChunks(bytes, out var sanitized))
+        {
+            return DecodeImage(sanitized);
+        }
+    }
+
+    private static unsafe (int Width, int Height, byte[] Pixels) DecodeImage(byte[] bytes)
     {
         using (MemoryStream probe = new(bytes))
         {

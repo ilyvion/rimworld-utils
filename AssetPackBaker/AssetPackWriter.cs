@@ -12,11 +12,15 @@ namespace AssetPackBaker;
 /// entry name to the SHA-256 of its uncompressed content and a <c>textures.info</c> entry
 /// describing every texture. Entries with identical content and codec are stored once, under
 /// the ordinally smallest name; the game resolves the other names through the manifest.
+/// Block-compressed textures are stored split (<see cref="DdsWriter.Split"/>), which the
+/// <c>.split</c> at the end of their names tells the game.
 /// </summary>
-internal sealed class AssetPackWriter
+/// <param name="compress">Compresses an entry's content; Zstandard unless a test replaces it.</param>
+internal sealed class AssetPackWriter(Func<byte[], byte[]>? compress = null)
 {
     public const string ManifestEntryName = "bake.manifest";
     public const string TextureInfoEntryName = "textures.info";
+    public const string SplitSuffix = ".split";
     public const int CompressionLevel = 19;
 
     private const ushort MethodStore = 0;
@@ -28,6 +32,7 @@ internal sealed class AssetPackWriter
     private const uint DosTime = 0x00210000; // 1980-01-01 00:00
     private const uint ExternalAttributes = 0x01A40000; // -rw-r--r--
 
+    private readonly Func<byte[], byte[]> compress = compress ?? CompressZstd;
     private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> hashes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BakedTexture> textures = new(StringComparer.Ordinal);
@@ -37,11 +42,19 @@ internal sealed class AssetPackWriter
 
     public int Deduplicated => hashes.Count - entries.Count;
 
-    private sealed record Entry(string Name, byte[] Payload, uint Crc, int Length, bool Stored);
+    private sealed record Entry(string Name, Lazy<Content> Content);
+
+    private sealed record Content(byte[] Payload, uint Crc, int Length, bool Stored);
 
     public void AddTexture(string name, BakedTexture texture)
     {
-        Add(name, texture.Dds, stored: false);
+        var content = texture.Dds;
+        if (texture.Format is not TextureFormat.Rgba32)
+        {
+            name += SplitSuffix;
+            content = DdsWriter.Split(content, texture.Format);
+        }
+        Add(name, content, stored: false);
         lock (gate)
         {
             textures[name] = texture;
@@ -97,10 +110,10 @@ internal sealed class AssetPackWriter
             var name = Encoding.UTF8.GetBytes(entry.Name);
             central.Add((entry, stream.Position));
             BinaryPrimitives.WriteUInt32LittleEndian(local, 0x04034B50);
-            WriteSharedFields(local[4..], VersionNeeded, entry, name.Length, 0);
+            WriteSharedFields(local[4..], VersionNeeded, entry.Content.Value, name.Length, 0);
             stream.Write(local);
             stream.Write(name);
-            stream.Write(entry.Payload);
+            stream.Write(entry.Content.Value.Payload);
         }
 
         var directoryOffset = stream.Position;
@@ -116,7 +129,7 @@ internal sealed class AssetPackWriter
             WriteSharedFields(
                 header[6..],
                 zip64 ? VersionNeededZip64 : VersionNeeded,
-                entry,
+                entry.Content.Value,
                 name.Length,
                 zip64 ? zip64Offset.Length : 0
             );
@@ -142,40 +155,48 @@ internal sealed class AssetPackWriter
     {
         var hash = Convert.ToHexString(SHA256.HashData(content));
         var key = stored ? hash + ":store" : hash;
-        var entry = CreateEntry(name, content, stored);
+        Entry entry;
         lock (gate)
         {
             hashes[name] = hash;
-            if (
-                !entries.TryGetValue(key, out var owner)
-                || string.CompareOrdinal(name, owner.Name) < 0
-            )
+            if (entries.TryGetValue(key, out var owner))
             {
-                entries[key] = entry;
+                if (string.CompareOrdinal(name, owner.Name) < 0)
+                {
+                    entries[key] = owner with { Name = name };
+                }
+                return;
             }
+            entry = CreateEntry(name, content, stored);
+            entries.Add(key, entry);
         }
+        // Compresses the content here, on the adding thread and outside the lock.
+        _ = entry.Content.Value;
     }
 
-    private static Entry CreateEntry(string name, byte[] content, bool stored)
+    private Entry CreateEntry(string name, byte[] content, bool stored) =>
+        new(
+            name,
+            new Lazy<Content>(() =>
+                new Content(
+                    stored ? content : compress(content),
+                    BinaryPrimitives.ReadUInt32LittleEndian(Crc32.Hash(content)),
+                    content.Length,
+                    stored
+                )
+            )
+        );
+
+    private static byte[] CompressZstd(byte[] content)
     {
-        var crc = BinaryPrimitives.ReadUInt32LittleEndian(Crc32.Hash(content));
-        byte[] payload;
-        if (stored)
-        {
-            payload = content;
-        }
-        else
-        {
-            using Compressor compressor = new(CompressionLevel);
-            payload = compressor.Wrap(content).ToArray();
-        }
-        return new Entry(name, payload, crc, content.Length, stored);
+        using Compressor compressor = new(CompressionLevel);
+        return compressor.Wrap(content).ToArray();
     }
 
     private static void WriteSharedFields(
         Span<byte> fields,
         ushort versionNeeded,
-        Entry entry,
+        Content content,
         int nameLength,
         int extraLength
     )
@@ -184,12 +205,12 @@ internal sealed class AssetPackWriter
         BinaryPrimitives.WriteUInt16LittleEndian(fields[2..], Utf8NamesFlag);
         BinaryPrimitives.WriteUInt16LittleEndian(
             fields[4..],
-            entry.Stored ? MethodStore : MethodZstd
+            content.Stored ? MethodStore : MethodZstd
         );
         BinaryPrimitives.WriteUInt32LittleEndian(fields[6..], DosTime);
-        BinaryPrimitives.WriteUInt32LittleEndian(fields[10..], entry.Crc);
-        BinaryPrimitives.WriteUInt32LittleEndian(fields[14..], (uint)entry.Payload.Length);
-        BinaryPrimitives.WriteUInt32LittleEndian(fields[18..], (uint)entry.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(fields[10..], content.Crc);
+        BinaryPrimitives.WriteUInt32LittleEndian(fields[14..], (uint)content.Payload.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(fields[18..], (uint)content.Length);
         BinaryPrimitives.WriteUInt16LittleEndian(fields[22..], (ushort)nameLength);
         BinaryPrimitives.WriteUInt16LittleEndian(fields[24..], (ushort)extraLength);
     }

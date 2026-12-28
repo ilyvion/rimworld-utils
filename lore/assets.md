@@ -82,9 +82,8 @@ Delete every `Assets.zip` it wrote when done. The mods' `.gitignore` files don't
 
 What the pack can change:
 
-- Textures are compressed as BC7, or as BC4 if they are opaque and use a single channel. They stay uncompressed if they are at most 16×16 or their file name ends in `_Uncompressed`.
-- `<borderMipMaps>` in a def applies to a packed texture only if the def is in the `Defs` folder of the same load folder and has the `<texPath>` next to it. Defs added or changed by XML patches don't count.
-- `<uncompressed>` in a def has no effect in AssetPackBaker, unlike in the game's own bake. Use the `_Uncompressed` file name.
+- Textures are compressed as BC7, or as BC4 if they are opaque and use a single channel. They stay uncompressed if they are at most 16×16, their file name ends in `_Uncompressed`, or a def marks them with `<uncompressed>`.
+- `<borderMipMaps>` or `<uncompressed>` in a def applies to a packed texture only if the def is in the `Defs` folder of the same load folder and has the `<texPath>` next to it. Defs added or changed by XML patches don't count.
 - Baking fails if a `.png`, `.jpg` or `.psd` file holds another format, and skips symbolic links under `Textures/`.
 
 *Why it's tricky:* the tests and local launches never load a pack, so a problem with one first shows in the release.

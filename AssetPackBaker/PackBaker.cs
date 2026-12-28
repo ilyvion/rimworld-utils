@@ -9,7 +9,7 @@ internal sealed record BakeResult(int Entries, int Deduplicated, IReadOnlyList<s
 
 /// <summary>
 /// Bakes one load folder's <c>Textures</c> and <c>Sounds</c> into <c>Assets.zip</c> in that
-/// load folder.
+/// load folder. A load folder without any such files gets no pack.
 /// </summary>
 internal static class PackBaker
 {
@@ -67,7 +67,7 @@ internal static class PackBaker
     public static BakeResult Bake(string loadFolder, Action<string>? log = null)
     {
         loadFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(loadFolder));
-        var borderMipMaps = BorderMipMaps.For(loadFolder);
+        var flags = DefTextureFlags.For(loadFolder);
         var textures = TextureSources(loadFolder, log);
         var sounds = SoundSources(loadFolder);
 
@@ -89,7 +89,11 @@ internal static class PackBaker
                     {
                         writer.AddTexture(
                             name + ".dds",
-                            TextureBaker.Bake(source.Path, borderMipMaps.Wants(source.Path))
+                            TextureBaker.Bake(
+                                source.Path,
+                                flags.WantsBorderMipMaps(source.Path),
+                                flags.WantsUncompressed(source.Path)
+                            )
                         );
                     }
                     else
@@ -116,15 +120,23 @@ internal static class PackBaker
         }
 
         var output = Path.Combine(loadFolder, PackFileName);
-        var temporary = output + ".tmp";
-        try
+        if (sources.Count == 0)
         {
-            writer.Write(temporary);
-            File.Move(temporary, output, overwrite: true);
+            // The game rejects a pack with an empty manifest as damaged.
+            File.Delete(output);
         }
-        finally
+        else
         {
-            File.Delete(temporary);
+            var temporary = output + ".tmp";
+            try
+            {
+                writer.Write(temporary);
+                File.Move(temporary, output, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
         foreach (var suffix in SidecarSuffixes)
         {
