@@ -1,20 +1,22 @@
 ## Show a colonist's nickname (`LabelShort`), not `NameTriple.First`
 <!-- hint cs: \bNameTriple\b[^\n]*\.First\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a message uses a name that the player doesn't know.
 
 **Do:** use `pawn.LabelShort`, or `pawn.Name.ToStringShort`. To find a pawn by a name from outside the game (input, a file, the network), compare with `Nick` first, then with `First`.
 
-**Why:** the colonist bar, inspector and letters show `Nick`, which often differs from `First` in generated names: `("Otto", "Crane", "Jacobson")`.
+**Why:** the colonist bar shows `LabelShort`, which is `Nick`, and `Nick` often differs from `First` in generated names: `("Otto", "Crane", "Jacobson")`.
 
 ## Many trait names in the UI are degrees of a spectrum TraitDef, not defs
 <!-- hint cs: \bTraitDef\.Named\b|\bDefDatabase<TraitDef>|\bHasTrait\( -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `DefDatabase<TraitDef>.GetNamed` doesn't find a trait by the name that the game shows.
 
 **Do:** search `Defs/TraitDefs/` for the label (`rg '<label>nervous</label>'`), and read the `<defName>` and the `<degree>` around it. Then use both: `new Trait(traitDef, degree, forced: true)`.
 
-**Why:** a spectrum has one def with a label for each degree in `<degreeDatas>`: 'nervous' is `Nerves` at -1, 'hard worker' is `Industriousness` at 1, and 'pessimist' is `NaturalMood` at -1. 'Kind', 'lazy' and 'depressive' are other names to look up this way.
+**Why:** a spectrum has one def with a label for each degree in `<degreeDatas>`: 'nervous' is `Nerves` at -1, 'hard worker' and 'lazy' are `Industriousness` at 1 and -1, and 'pessimist' and 'depressive' are `NaturalMood` at -1 and -2. Others, such as `Kind`, are defs of their own, with degree 0.
 
 ## To let a downed humanlike crawl and attack, patch the checks of `IsMutant`, not `IsMutant` itself
 <!-- hint cs,search: \bIsMutant\b -->
@@ -61,13 +63,14 @@ GenSpawn.Spawn(pawn, DropCellFinder.TradeDropSpot(map), map);
 
 Most world pawns are mothballed: every 15000 ticks, their age and records are updated, while needs and hediffs stand still. Those that can't be, for example because of a hediff, tick fully and are tended automatically.
 
-## `PawnsFinder` spells 'Travelling' with two l's
+## From 1.6, `PawnsFinder` spells 'Travelling' with two l's
 <!-- hint cs: \bPawnsFinder\.\w*Travel -->
 <!-- hint search: PawnsFinder -->
+<!-- checked: 1.5, 1.6, 1.7 -->
 
 **Symptom:** `CS0117: 'PawnsFinder' does not contain a definition` for `AllMapsCaravansAndTravelingTransporters_Alive`.
 
-**Do:** to find a pawn on any map, in a caravan or in a transporter, use `PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive`, or its `_FreeColonists` variant. For one map, use `map.mapPawns.AllPawns`. Copy other names from the decompiler MCP (`list_members`).
+**Do:** to find a pawn on any map, in a caravan or in a transporter, use `PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive`, or its `_FreeColonists` variant. On 1.5, it is `AllMapsCaravansAndTravelingTransportPods_Alive`. For one map, use `map.mapPawns.AllPawns`. Copy other names from the decompiler MCP (`list_members`).
 
 ## Give humanlike pawns a `NameTriple`, also for a single fixed name
 <!-- hint cs: \bnew NameSingle\b -->
@@ -82,6 +85,7 @@ Most world pawns are mothballed: every 15000 ticks, their age and records are up
 ## To let a pawn eat or sleep during a long job, call `CheckForJobOverride` with a minimum priority
 <!-- hint cs,search: \bCheckForJobOverride\b -->
 <!-- hint cs: \bToilCompleteMode\.Never\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** every few hundred ticks, check whether the pawn is hungry or tired enough for a break (`pawn.needs?.food`, `pawn.needs?.rest`; either can be null), and only then call `pawn.jobs.CheckForJobOverride(minPriority)`.
 
@@ -90,4 +94,4 @@ Most world pawns are mothballed: every 15000 ticks, their age and records are up
 
 `JobDriver_ManagingAtManagingStation` in Colony Manager Redux is an example.
 
-**Why:** a pawn doesn't leave a long toil by itself. Without the check of the needs and the minimum priority, any other work that the think tree finds can interrupt the job.
+**Why:** a pawn doesn't leave a long toil by itself, unless its job has an `expiryInterval` and `checkOverrideOnExpire`, which checks with a minimum priority of 0. Without the check of the needs and the minimum priority, any other work that the think tree finds can interrupt the job.

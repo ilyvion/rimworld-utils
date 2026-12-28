@@ -1,5 +1,6 @@
 ## Silence music from a GameCondition with `ForceFadeoutAndSilenceFor`, never `disabled = true`
 <!-- hint cs,search: \b[mM]usicManagerPlay\b|\bForceFadeoutAndSilenceFor\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** after `MusicManagerPlay.disabled = true`, the current song keeps playing.
 
@@ -11,7 +12,7 @@ Find.MusicManagerPlay.ForceFadeoutAndSilenceFor(9999f, 5f, preventDangerTransiti
 Find.MusicManagerPlay.ScheduleNewSong();
 ```
 
-Without `preventDangerTransition: true`, combat music ends the silence.
+Both times are in real seconds. Without `preventDangerTransition: true`, combat music ends the silence. Even with it, a `MusicTransitionDef` of Anomaly or Odyssey can.
 
 **Why:** when `disabled` is set, `MusicUpdate()` returns before `UpdateFadeout()`, so nothing changes the audio source.
 

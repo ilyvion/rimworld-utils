@@ -1,8 +1,9 @@
 ## On 1.7, Unity, engine and core library types are in other assemblies
 <!-- hint cs: "(mscorlib|UnityEngine[\w.]*|UnityPlayer)[",] -->
 <!-- hint csproj: UnityEngine\.\w+Module|\bmscorlib\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** something that looks an assembly up by name, or compares its name, stops working without an error, such as a filter that skips stack frames from Unity.
+**Symptom:** something that compares an assembly's name, or searches the loaded assemblies for it, stops working without an error, such as a filter that skips stack frames from Unity.
 
 **Do:** use `typeof(Rect).Assembly` instead of a name where possible. Otherwise use the name for the version it runs on:
 
@@ -13,43 +14,48 @@
 | `System.Object`, `System.String`, ... | `mscorlib` | `System.Private.CoreLib` |
 | Game code | `Assembly-CSharp` | `Assembly-CSharp` |
 
-**Why:** RimWorld 1.7 runs on CoreCLR (.NET 10) and the Waylith engine; 1.6 and earlier run on Mono and Unity. Code that uses the types directly compiles unchanged.
+**Why:** RimWorld 1.7 runs on CoreCLR (.NET 10) and the Waylith engine; 1.6 and earlier run on Mono and Unity. Code that uses the types directly compiles unchanged. Loading by an old name still works on 1.7: the game's runtime redirects `UnityEngine*` and `Unity.*` to `UnityStubs`, for `Assembly.Load("UnityEngine.CoreModule")` and `Type.GetType("UnityEngine.Rect, UnityEngine.CoreModule")` too, but the assembly's `GetName().Name` is `UnityStubs`.
 
 ## On 1.7, `Assembly.GetTypes()` throws for invalid types that Mono loads
 <!-- hint cs: \.GetTypes\(\) -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `ReflectionTypeLoadException` from code that scans other mods' assemblies. If the game's own call fails, it logs `ReflectionTypeLoadException getting types in assembly X` with the loader exceptions, and uses no type of that assembly.
 
 **Do:** catch `ReflectionTypeLoadException`, and use the entries of its `Types` that aren't null. In a test that counts the types of a broken assembly, expect a different number on 1.7.
 
-**Why:** CoreCLR rejects invalid types when `GetTypes()` is called, and Mono loads some of them.
+**Why:** both throw for a type whose base class or interface is missing. CoreCLR also does for a type with a field, static or not, whose type is a missing struct, and Mono loads that one.
 
-## On 1.7, `string.GetHashCode()` is different each time the game starts
-<!-- hint cs: \.GetHashCode\(\) -->
+## `HashCode.Combine` and value tuple hashes differ each time the game starts; `string.GetHashCode()` doesn't
+<!-- hint cs: \.GetHashCode\(\)|\bHashCode\.Combine\( -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a value that is stable while the game runs differs after a restart or on another machine.
 
-**Do:** use `GenText.StableStringHash(text)`, which exists on every version, for a hash that is saved, seeds `Rand`, is compared with another player's in multiplayer, or is expected in a test. Hashes used only within one session, as in a `Dictionary` key, are fine.
+**Do:** use `GenText.StableStringHash(text)`, which exists on every version, for a hash that is saved, seeds `Rand`, is compared with another player's in multiplayer, or is expected in a test. Combine hashes with `Gen.HashCombineInt`. Hashes used only within one session, as in a `Dictionary` key, are fine.
 
-**Why:** CoreCLR randomizes string hashes per process, and so every hash computed from one, such as `HashCode.Combine(name)`.
+**Why:** `HashCode` has a random seed per process, on Mono and on .NET. String hashes depend on where the code runs:
 
-## On 1.7, two mods can't load different builds of a DLL with the same name
+| Hash | 1.6 | 1.7 | .NET outside the game, as in unit tests |
+| --- | --- | --- | --- |
+| `string.GetHashCode()` | Stable | Stable, with the same value as on 1.6 | Random per process |
+| `StringComparer.OrdinalIgnoreCase.GetHashCode(text)` | Stable | Random per process | Random per process |
+
+The game's runtime does this through `WaylithClr.MonoStringHashCode` in `RimWorld.runtimeconfig.json`.
+
+## When two mods ship a DLL with the same assembly name, both use the one that loaded first
 <!-- hint csproj: <PackageReference Include= -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** only with another mod active, `Exception loading X.dll`, and the rest of the mod's DLLs aren't loaded:
-
-```
-FileLoadException: Could not load file or assembly 'Shared, Version=2.0.0.0, ...'. Assembly with same name is already loaded
-```
+**Symptom:** only with another mod active, a `MissingMethodException`, `TypeLoadException` or different behavior from a library that the mod ships. Nothing in the log says that its copy wasn't loaded.
 
 **Do:** check which DLLs a new NuGet package adds to the mod's `Assemblies` folder. If another mod can ship the same library, depend on a mod that provides it, or give the DLL an assembly name of its own.
 
-**Why:** the game loads each file in a mod's `Assemblies` folders with `Assembly.LoadFrom`. On .NET, that throws for a DLL whose assembly name is already loaded from a different build, whether its version is the same, lower or higher. The mod that loads second is the one that breaks. For a byte-for-byte copy, the one that is already loaded is used.
-
-Tested on .NET 10 outside the game, with the game's loading code read in the decompiler.
+**Why:** the game loads each file in a mod's `Assemblies` folders with `Assembly.LoadFrom`. If an assembly with that name is already loaded, that returns it, whether the file's version is the same, lower or higher. A mod built against a higher version gets the loaded one too. On .NET outside the game, `LoadFrom` throws a `FileLoadException` for a different build instead; the runtime of 1.7 is set to behave like Mono (`WaylithClr.LaxAssemblyBinding`).
 
 ## On 1.7, Harmony can't patch methods of an assembly made with `DefineDynamicAssembly`
 <!-- hint cs: \bDefineDynamicAssembly\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a patch that works on 1.6, and on .NET 10 outside the game, fails in the game on 1.7:
 
@@ -59,15 +65,16 @@ NotSupportedException: The method's body cannot be replaced. Only IL methods def
 
 **Do:** build the assembly with `PersistedAssemblyBuilder`, save it to a stream, load the bytes with `Assembly.Load`, and patch the methods of the loaded assembly.
 
-**Why:** the game's runtime only replaces the bodies of methods defined in the metadata of a loaded assembly.
+**Why:** on 1.7, the Harmony mod applies patches by replacing method bodies through the runtime's `WaylithClr.MethodBodyUpdater`, which only accepts methods defined in the metadata of a loaded assembly. `PersistedAssemblyBuilder` needs .NET 9 or later, so keep `DefineDynamicAssembly` for 1.6 and earlier.
 
 ## Other 1.7 runtime differences are in the files for their area
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** read the entry for the area:
 
 - A patch that some callers ignore because they inlined the method: `harmony.md`, "Before 1.7, a patch has no effect on callers compiled before it was applied, if they inlined the method".
 - `UnpatchAll`: `harmony.md`, "Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods".
-- A mod compiled against another version of a DLL: `harmony.md`, "Harmony version mismatch between your build and the runtime kills every def in the mod".
+- Patches on generic methods: `harmony.md`, "Before 1.7, don't patch a generic method or a method of a generic class if `T` is a reference type".
 - Lambdas that use a missing type: `harmony.md`, "Before 1.7, one lambda that uses a missing type breaks the other lambdas of its class".
 - Injected fields: `injected-fields.md`.
 - Asset packs and asset bundles: `assets.md`.

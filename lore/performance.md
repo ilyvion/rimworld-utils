@@ -37,6 +37,7 @@ If a kind of pawn can do without needs, as mechs or custom races with `<needsRes
 
 ## `MapComponentTick` stops while the game is paused: use `MapComponentUpdate` for what the player waits for
 <!-- hint cs: override void MapComponentTick\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a loading indicator keeps turning, but the work behind it goes on only when the game is unpaused.
 
@@ -46,6 +47,7 @@ If a kind of pawn can do without needs, as mechs or custom races with `<needsRes
 
 ## Cache an `AccessTools.TypeByName` that can be null with a separate 'searched' flag
 <!-- hint cs: \bAccessTools\.TypeByName\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** the frame rate drops when an optional mod isn't active.
 
@@ -70,6 +72,7 @@ static Type? GetOptionalType()
 
 ## In a patch on `Projectile.Tick` or similar, check a flag that is cached per map before any search
 <!-- hint cs: \[HarmonyPatch\([^\n]*\b(Tick|TickInterval)\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** the frame rate drops in large fights late in the game.
 

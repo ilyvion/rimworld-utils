@@ -1,14 +1,20 @@
-## `Could not find parent node named "X"` means that no active mod defines that parent
+## `Could not find parent node named "X"`: no active mod defines that parent, or only one that loads later
 <!-- hint defs: "RawPlant" -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `Could not find parent node named "RawPlant"`.
+**Symptom:** `XML error: Could not find parent node named "RawPlant" for node "ThingDef".`
 
-**Do:** fix the `ParentName` if it is a typo. If the parent is from a mod or DLC that isn't active, which a vanilla-looking name can hide, add it as a dependency or put `MayRequire` on the child def.
+**Do:**
 
-**Why:** `XmlInheritance` registers every node of every mod, after patches, before it resolves any `ParentName`. Load order doesn't matter.
+- Fix the `ParentName` if it is a typo.
+- If the parent is from a mod or DLC that isn't active, which a vanilla-looking name can hide, add it as a dependency or put `MayRequire` on the child def.
+- If the parent's mod is active but loads after yours, add it to `<loadAfter>`.
+
+**Why:** `XmlInheritance` registers every node of every mod, after patches, before it resolves any `ParentName`. But `GetBestParentFor` accepts only a parent from the child's own mod or from one that loads earlier, and takes the latest of those.
 
 ## A ScenarioDef needs a `<surfaceLayer>`: inherit `ScenarioBase`
 <!-- hint defs: <ScenarioDef\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `scenario has null part`, although every entry in `<parts>` is fine.
 
@@ -31,6 +37,7 @@
 
 ## `WorldComponent.FinalizeInit(false)` runs before the player faction exists: defer what needs it
 <!-- hint cs: :\s*WorldComponent\b|\bFinalizeInit\(bool\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** on a new game, `Could not find player faction.` from `Faction.get_OfPlayer`, then a `NullReferenceException` in your code, below `WorldGenerator.GenerateWorld → World.FinalizeInit → WorldComponent.FinalizeInit`.
 
@@ -39,41 +46,43 @@
 1. Content that has to be visible when the player picks the landing site (`Page_SelectStartingSite`): generate it in `FinalizeInit(fromLoad)`, without `Faction.OfPlayer`, `Faction.OfPlayerSilentFail`, `Faction.PlayerGoodwill` or `faction.HostileTo(Faction.OfPlayer)`.
 2. Content that needs the player faction or anything later: a method that returns if it is done or `Faction.OfPlayerSilentFail` is null, called every frame from `GameComponent.GameComponentUpdate`.
 
-**Why:** a new game calls it from inside `WorldGenerator.GenerateWorld`, after factions and settlements are placed, but before the scenario creates the player faction. When loading a save, `FinalizeInit(true)` runs with the player faction present. `WorldComponentUpdate` is too late for the first kind: the player has already seen the globe. By the time `Faction.OfPlayer` exists, the player has picked a tile, so no single hook covers both.
+**Why:** a new game calls it from inside `WorldGenerator.GenerateWorld`, after factions and settlements are placed, but before the scenario creates the player faction. When loading a save, `FinalizeInit(true)` runs with the player faction present. `WorldComponentUpdate` is too late for the first kind: `World.WorldUpdate` draws the globe before it calls it.
+
+The faction exists once `GenerateWorld` has returned, before the player picks a tile. `GameComponentUpdate` also runs while the landing page is open, so the second method can run there, before there is a map.
 
 ## The WorkTags value is `Constructing`; `Construction` is the WorkTypeDef
 <!-- hint cs: \bWorkTags\.Construct -->
 <!-- hint defs: <(workDisables|requiredWorkTags|disabledWorkTags)> -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `ArgumentException: 'Mining, Construction, Hauling' is not a valid value for Verse.WorkTags`.
+**Symptom:** `ArgumentException: 'Mining, Construction, Hauling' is not a valid value for Verse.WorkTags`, and the def isn't loaded.
 
-**Do:** in `BackstoryDef.workDisables`, `TraitDef.disabledWorkTags` and other fields of type `WorkTags`, write `<workDisables>Mining, Constructing, Hauling</workDisables>`. Check every name in the list, since the error covers all of them at once. The values on 1.6:
+**Do:** in `BackstoryDef.workDisables`, `TraitDef.disabledWorkTags` and other fields of type `WorkTags`, write `<workDisables>Mining, Constructing, Hauling</workDisables>`, or one `<li>` for each. Check every name in a comma-separated list, since the error covers all of them at once. The values:
 
 None, ManualDumb, ManualSkilled, Violent, Caring, Social, Commoner, Intellectual, Animals, Artistic, Crafting, Cooking, Firefighting, Cleaning, Hauling, PlantWork, Mining, Hunting, Constructing, Shooting, AllWork.
 
-**Why:** most `WorkTypeDef` names equal a tag, but not `Construction` (`Constructing`) and `Plant` (`PlantWork`).
+**Why:** only some `WorkTypeDef` names equal a tag, such as `Mining` and `Hauling`. Others don't: `Construction` has `Constructing`, `Growing` and `PlantCutting` have `PlantWork`, `Handling` has `Animals`, `Doctor` has `Caring`, and `Research` has `Intellectual`. The `<workTags>` of a `WorkTypeDef` lists its tags.
 
-## FactionDef has no `pawnNameMaker`: generate a temporary pawn to get a name for a faction
+## FactionDef has no `pawnNameMaker`: get a name from `PawnBioAndNameGenerator.GenerateFullPawnName`
 <!-- hint cs,defs,search: \bpawnNameMaker\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Do:** for a name that fits the faction without a pawn that stays, such as in a list of names for flavor:
+**Do:** for a name that fits the faction without generating a pawn, such as in a list of names for flavor:
 
 ```csharp
 static string GenerateNpcName(Faction faction)
 {
     var kind = faction.def.basicMemberKind ?? PawnKindDefOf.Villager;
-    var pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(
-        kind, faction, PawnGenerationContext.NonPlayer,
-        forceGenerateNewPawn: true, allowDead: false, allowDowned: false));
-    string name = pawn.LabelShortCap;
-    if (Find.WorldPawns.Contains(pawn))
-        Find.WorldPawns.RemovePawn(pawn);
-    pawn.Destroy();
-    return name;
+    var gender = Rand.Bool ? Gender.Male : Gender.Female;
+    return PawnBioAndNameGenerator.GenerateFullPawnName(
+        kind.race, kind.GetNameMaker(gender),
+        primaryCulture: faction.ideos?.PrimaryCulture, gender: gender).ToStringShort;
 }
 ```
 
-**Why:** `pawnNameMaker` is on `CultureDef`, and `faction.ideos?.PrimaryCulture?.pawnNameMaker` can be null. `FactionDef.factionNameMaker` makes names of factions and settlements.
+**Why:** `pawnNameMaker` is on `CultureDef`, and a faction's `PrimaryCulture` can be null. The method then takes a name from the game's name database. `FactionDef.factionNameMaker` names the faction, and `settlementNameMaker` its settlements.
+
+A generated pawn is not a cheap source of a name: `Pawn.Destroy()` passes one that isn't a world pawn to `WorldPawns`.
 
 ## Override an inherited `<colorGenerator>` with `Inherit="False"`
 <!-- hint defs: <colorGenerator\b -->
@@ -107,36 +116,16 @@ or replace the whole generator:
 
 ## A ThingDef's `<defName>` can't end in a digit
 <!-- hint defs: <ThingDef\b[^>]*>\s*<defName>\w*\d</defName> -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Config error in X: ends with a numerical digit, which is not allowed on ThingDefs.`
 
 **Do:** end the name in letters, for example by appending `SMG`. The `<label>` can keep the number.
 
-## In a WorldComponent, use `world`, not `Find.World`, which can be the previous world
-<!-- hint cs: \bFinalizeInit\(bool\b -->
-
-**Symptom:** the content that a mod generates is missing from the world after the player goes back from the world preview and generates another one. The first world is fine, and there is no error.
-
-**Do:** use the component's public `world` field, never `Find.World` or `Find.WorldGrid`:
-
-```csharp
-public override void FinalizeInit(bool fromLoad)
-{
-    base.FinalizeInit(fromLoad);
-    if (!generated)
-    {
-        var grid = world.grid;
-        int seed = world.info.Seed;
-        // ... generate ...
-    }
-}
-```
-
-**Why:** `FinalizeInit(false)` runs while the new world is `Current.CreatingWorld`. `Find.World` returns `Current.Game.World` if it isn't null, and `Current.CreatingWorld` only otherwise. On the first generation it is null; on later ones it is the previous world, so tile IDs and the seed are the old planet's.
-
 ## Write a mod's own types with their namespace in Def fields of type `Type` and in `Class`
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `Could not find a type named X`, then a `NullReferenceException` in `ConfigErrors()` of the def or during world generation, because the field stayed null.
+**Symptom:** for a field, `Could not find a type named X`, then possibly a `NullReferenceException` where the def is used, because the field stayed null. For a `Class` attribute, `ArgumentException: Could not find type named X from node …`, and the def isn't loaded.
 
 **Do:** write `<li>MyMod.WorldDrawLayer_Radiation</li>` and `Class="MyMod.HediffCompProperties_X"`. It applies to every field of type `Type` or `List<Type>`, such as `PlanetLayerDef.worldDrawLayers`, `IncidentDef.workerClass`, `JobDef.driverClass` and `HediffDef.hediffClass`.
 
@@ -149,6 +138,7 @@ RimWorld.Planet, RimWorld.BaseGen, RimWorld.QuestGen, RimWorld.SketchGen, System
 
 ## Keep `[]{}` out of a def's `<label>`, also if your code replaces the tokens
 <!-- hint defs: <label>[^<]*[\[\]{}] -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Config error in <DefName>: label contains illegal character(s): "[]{}". This can cause issues during grammar resolution.`, or a label or letter title that reads `{PAWN}`.
 
@@ -158,8 +148,9 @@ RimWorld.Planet, RimWorld.BaseGen, RimWorld.QuestGen, RimWorld.SketchGen, System
 
 ## Some comps have no CompProperties class: give the bare `<compClass>`
 <!-- hint defs: Class="CompProperties_ -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `System.ArgumentException: Could not find type named CompProperties_Foo from node …`, and `No ThingDef named X found` wherever the def is used, since it wasn't registered.
+**Symptom:** `System.ArgumentException: Could not find type named CompProperties_Foo from node …`. The def isn't loaded, so what uses it logs `Could not resolve cross-reference to Verse.ThingDef named X` or `Failed to find Verse.ThingDef named X`.
 
 **Do:** look `CompProperties_Foo` up with the decompiler MCP (`search_types`), or in the assembly or defs of the mod that the comp is from. If it doesn't exist:
 
@@ -175,6 +166,7 @@ RimWorld.Planet, RimWorld.BaseGen, RimWorld.QuestGen, RimWorld.SketchGen, System
 
 ## Tie a NeedDef to a precept with `onlyIfCausedByIdeo` and `enablesNeeds`, without Harmony
 <!-- hint cs,defs,search: \bonlyIfCausedByIdeo\b|<NeedDef\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** to give only the pawns whose ideoligion has a precept a need, with no bar for the others:
 
@@ -195,7 +187,7 @@ RimWorld.Planet, RimWorld.BaseGen, RimWorld.QuestGen, RimWorld.SketchGen, System
 </PreceptDef>
 ```
 
-If several precepts share the need but differ in, for example, how fast it falls, put `<enablesNeeds>` on each and check `HasPrecept(...)` in `Need.NeedInterval` or `Need.ShouldShow`.
+If several precepts share the need but differ in, for example, how fast it falls, put `<enablesNeeds>` on each and check `pawn.Ideo.HasPrecept(...)` in `Need.NeedInterval` or `Need.ShowOnNeedList`.
 
 Replace a postfix on `ShouldHaveNeed` or `AddOrRemoveNeedsAsAppropriate` that adds or removes the need, as in older mods, with these fields.
 
@@ -203,9 +195,10 @@ Replace a postfix on `ShouldHaveNeed` or `AddOrRemoveNeedsAsAppropriate` that ad
 
 ## Defs loaded from XML keep their field initializers: `RecipeDef.fixedIngredientFilter` is never null
 <!-- hint cs,search: \bfixedIngredientFilter\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** to mimic a missing XML tag in a test, leave the field at the value that `new SomeDef()` gives it. Setting it to `null` builds a def that the game never produces.
 
 A recipe without `<fixedIngredientFilter>` has an empty filter, which allows nothing. That is also the case for a recipe from `RecipeDefGenerator` whose ingredients are all fixed, since it fills the filter only for ingredients made of stuff.
 
-**Why:** the loader (`DirectXmlToObject.ObjectFromXml`) creates defs with `Activator.CreateInstance`, which runs the initializers. `Bill.IsFixedOrAllowedIngredient` calls `recipe.fixedIngredientFilter.Allows(thing)` without a null check. Vanilla accepts an ingredient if a slot with `IngredientCount.IsFixedIngredient` (a filter that allows exactly one def) allows it, and otherwise only if `fixedIngredientFilter` does.
+**Why:** the loader (`DirectXmlToObjectNew`) creates defs with their constructor, which runs the initializers. `Bill.IsFixedOrAllowedIngredient` calls `recipe.fixedIngredientFilter.Allows(thing)` without a null check. Vanilla accepts an ingredient if a slot with `IngredientCount.IsFixedIngredient` (a filter that allows exactly one def) allows it, and otherwise only if both `fixedIngredientFilter` and the bill's own `ingredientFilter` do.

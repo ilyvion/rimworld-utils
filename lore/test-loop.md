@@ -1,10 +1,11 @@
 ## Before fixing an error in `Player.log`, find out which mod it is from
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `Could not resolve cross-reference: No Verse.ThingDef named X found`, or another XML error, in a log with several mods.
+**Symptom:** `Could not resolve cross-reference: No Verse.ThingDef named X found to give to RimWorld.SomeProperties Y`, or another XML error, in a log with several mods.
 
-**Do:** search the mod's source for the name with `rg`. If it isn't there, the error is from another mod: tell the user which one it is, or that this mod isn't the cause, and don't work on it.
+**Do:** search the mod's source, patches included, for the missing def and for what it is given to (X and Y) with `rg`. If neither is there, the error is from another mod: tell the user which one it is, or that this mod isn't the cause, and don't work on it.
 
-**Why:** the message names the def that is missing, not the mod that refers to it.
+**Why:** the message names the missing def and the object that refers to it, but not the mod of either.
 
 ## Do once-per-day work in `GameComponentUpdate` with a loop that catches up on skipped days
 <!-- hint cs,search: \bMakeIntervalIncidents\b -->

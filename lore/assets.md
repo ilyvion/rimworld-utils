@@ -1,18 +1,21 @@
 ## Point `<texPath>` at vanilla textures instead of copying them
+<!-- checked: 1.6, 1.7 -->
 
-**Do:** to reuse vanilla art, as in `<texPath>Things/Item/Apparel/Shirt_Plain</texPath>`, use its path and ship no file. Never ship a placeholder under a vanilla path.
+**Do:** to reuse vanilla art, as in `<texPath>Things/Pawn/Humanlike/Apparel/ShirtBasic/ShirtBasic</texPath>`, use its path and ship no file. Never ship a placeholder under a vanilla path.
 
 **Why:** the lookup covers the active mods, Core and the DLCs. A file at the same path in your mod replaces the vanilla one everywhere.
 
 ## Put textures and sounds in a folder named after the mod
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** use descriptive paths under your own folder: `UI/YourMod/Settings/MainButton`, not `UI/Icon`.
 
 **Why:** paths are shared by all mods, so a generic one collides with other mods' files.
 
 ## Placeholder `.ogg` files must be valid Vorbis streams, not empty files
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `FMOD error: Unsupported file or audio format.` when the game starts.
+**Symptom:** when the game starts, `FMOD error: Unsupported file or audio format.` on 1.6, or `Exception loading UnityEngine.AudioClip from file.` with `miniaudio could not decode the sound` on 1.7.
 
 **Do:** make a silent file:
 
@@ -20,10 +23,13 @@
 ffmpeg -f lavfi -i anullsrc=r=22050:cl=mono -t 0.5 -c:a libvorbis out.ogg
 ```
 
-**Why:** FMOD reads the header when the game loads, and rejects empty and truncated files.
+**Why:** the game loads every file in `Sounds/` at startup, also those that no def uses, and a file that can't be decoded gives no clip.
+
+**Unverified:** that an empty or truncated file gives exactly these messages. Starting each version with such a file would settle it.
 
 ## Use an existing path in a WorldObjectDef's `<expandingIconTexture>`: a missing one logs an error every frame
 <!-- hint defs: <expandingIconTexture> -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** thousands of `Could not load Texture2D` errors while the world map is shown.
 
@@ -38,20 +44,22 @@ Don't copy a SitePartDef's `<siteTexture>` path into it. Those are in another fo
 
 ## A MainButtonDef's `<iconPath>` must point at an existing PNG
 <!-- hint defs: <iconPath> -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `Could not load Texture2D at 'UI/MainButtons/MyButton' in any active mod or in base resources.`, once per frame.
+**Symptom:** `Could not load Texture2D at 'UI/MainButtons/MyButton' in any active mod or in base resources.`, several times per frame.
 
 **Do:** create the PNG at that path. A 64×64 white silhouette on a transparent background will do for a start.
 
-**Why:** the bottom bar is drawn every frame.
+**Why:** the getter `MainButtonDef.Icon` tries to load a missing texture again each time that the bottom bar reads it.
 
 ## 'Could not load Texture2D/AudioClip': check the path, the DLC, the load folder and the installed copy
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `Could not load Texture2D at '...'` or `Could not load AudioClip at '...'`, for a file that seems to be there.
+**Symptom:** `Could not load Texture2D at '...'` or `Could not load AudioClip at '...'`, in some cases followed by `for def '...'`, for a file that seems to be there.
 
 **Do:** check for each of these:
 
-- The path in the def has backslashes, a leading slash, a `.png` or `.ogg` extension, or the wrong casing (which matters on Linux).
+- The path in the def has backslashes, a leading slash, a `.png` or `.ogg` extension, or the wrong casing (which matters for a mod's files on every platform).
 - The path is from a DLC that isn't active.
 - The file isn't in `Textures/` or `Sounds/` of a folder that `LoadFolders.xml` loads for the running version.
 - The game loads another copy of the mod than the one you edited.
@@ -62,6 +70,7 @@ If a texture or sound is wrong only in a release, or doesn't change when its fil
 ## On 1.7, releases load textures and sounds from `Assets.zip`, and local builds from the loose files
 <!-- hint defs: <(borderMipMaps|uncompressed)> -->
 <!-- hint cs,search: \b(ModAssetPacks|ContentPacks?|BakeModAssetPacks)\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a texture or sound is wrong only in a release, or doesn't change when its file in a downloaded release is replaced.
 
@@ -90,14 +99,13 @@ What the pack can change:
 
 ## Get assets from the AssetBundles that RimWorld already loaded, not with `AssetBundle.LoadFromFile`
 <!-- hint cs: \bAssetBundle\.LoadFrom -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** on 1.6 and earlier, `AssetBundle.LoadFromFile` returns null for a valid bundle, as if it were corrupt or from another Unity version.
 
 **Do:** go through `myMod.Content.assetBundles.loadedAssetBundles` (a public `List<AssetBundle>`) and call `LoadAsset<T>("AssetName")` or `LoadAllAssets<T>()` on each. Keep `LoadFromFile` at most as a fallback.
 
 - Name the bundle file without an extension: `IsAcceptableExtension` accepts no others. The `.manifest` file next to it is ignored.
-- For several platforms, put `mybundle_win`, `mybundle_mac` and `mybundle_linux` directly under `AssetBundles/`. A bundle without such a suffix is loaded on every platform, also from a folder named after one, and logs `Could not load asset bundle` on the others.
+- For several platforms, put `mybundle_win`, `mybundle_mac` and `mybundle_linux` under `AssetBundles/`. A bundle without such a suffix is loaded on every platform, also from a folder named after one; on 1.6 and earlier, it logs `Could not load asset bundle` on the others. 1.5 ignores the suffixes and loads every bundle.
 
-**Why:** when mods load, `ModAssetBundlesHandler.ReloadAll` loads every file without an extension under `<mod>/AssetBundles/`, subfolders included. Unity can't load the same file twice on 1.6 and earlier. On 1.7, it opens a second copy.
-
-**Unverified:** the behavior on 1.7 was read in the decompiler, not run.
+**Why:** when mods load, `ModAssetBundlesHandler.ReloadAll` loads every file without an extension under `AssetBundles/` of each load folder (on 1.5, only of the mod's root), subfolders included. Unity can't load the same file twice on 1.6 and earlier. On 1.7, `LoadFromFile` opens a second copy.

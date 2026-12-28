@@ -93,7 +93,7 @@ namespace LoreSamples.Ui.LabelHeight
     {
         static void Run(string label, float x, float y, float rectWidth)
         {
-            // sample: ui.md: Size a label with `Text.CalcHeight`
+            // sample: ui.md: Size a label that can wrap with `Text.CalcHeight`
         }
     }
 }
@@ -129,10 +129,12 @@ namespace LoreSamples.Ui.DrawOverWindow
 
     static class MyDrawer
     {
-        public static void Draw(MyTargetWindow window) { }
+        public static Rect ScreenRect(MyTargetWindow window) => window.windowRect;
+
+        public static void Draw(Rect rect) { }
     }
 
-    // sample: ui.md: To draw over a window in screen coordinates
+    // sample: ui.md: To draw over a window, use an `ImmediateWindow`
 }
 
 namespace LoreSamples.Ui.MalformedQuest

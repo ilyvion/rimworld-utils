@@ -7,3 +7,5 @@
 - Keep the result of the scan for the settings window. Always show the toggle there, with a warning line below it if the scan found something.
 
 **Why:** most foreign patches on a method don't conflict: they record rects, draw highlights or gather data. Turning the feature off for all of them looks to the player like a broken mod.
+
+**Unverified:** that most foreign patches don't conflict. `Harmony.GetPatchInfo` in a game with many mods, and a look at the patches that it lists, would settle it.

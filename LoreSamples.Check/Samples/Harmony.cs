@@ -9,7 +9,7 @@ namespace LoreSamples.Harmony_.CompOfThing
     {
         static IEnumerable<Gizmo> Postfix(Thing __instance)
         {
-            // sample: harmony.md: cast to `ThingWithComps` to get a comp
+            // sample: harmony.md: get a comp with `TryGetComp`
         }
     }
 }

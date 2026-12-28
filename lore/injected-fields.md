@@ -1,5 +1,6 @@
 ## Add a field to a class you don't own with `[InjectedField]`, not a `ConditionalWeakTable`
 <!-- hint cs: \bConditionalWeakTable\b|\[InjectedField\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:**
 
@@ -37,6 +38,7 @@ Laboratory's `Source/ilyvion.Laboratory.UnitTests/InjectedFieldShimTests.cs` has
 
 ## An `Initializer` must give the same result whenever it runs, since that differs between versions
 <!-- hint cs: \[InjectedField\([^\n]*Initializer -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** an initializer that reads the target's data works on 1.6, and on 1.7 for newly created objects, but fails on 1.7 when a save is loaded. If the read is in a dev mode log message, it fails only with dev mode on.
 
@@ -60,7 +62,7 @@ Test an initializer with a save/load round trip on 1.7.
 
 | Version | When it runs | State of the target |
 | --- | --- | --- |
-| 1.7 | At the end of the target class's constructor, even if the field is never accessed | Only what that constructor and its base constructors set |
+| 1.7 | At the end of the target class's constructor, even if the field is never accessed. If that one calls another with `this(...)`, at the end of the called one | Only what that constructor and its base constructors set |
 | 1.6 and earlier | On the first access to the field, including a set | Whatever it is by then |
 
 Loading a save constructs the object with its parameterless constructor and fills it in through `ExposeData` afterwards, so on 1.7 the initializer sees null `def`s and default values. Subclass constructor bodies haven't run either.

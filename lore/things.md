@@ -1,5 +1,6 @@
 ## Give an inedible plant `<preferability>NeverForNutrition</preferability>`, not `RawBad`
 <!-- hint defs: <preferability>RawBad -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Config error in Plant_X: Nutrition == 0 but preferability is RawBad instead of NeverForNutrition`.
 
@@ -7,6 +8,7 @@
 
 ## Pass `stuff` to `PlaceBlueprintForBuild` only if the def is `MadeFromStuff`
 <!-- hint cs,search: \bPlaceBlueprintForBuild\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** two errors from the game, which doesn't name your mod. The blueprint is still placed:
 
@@ -24,10 +26,11 @@ else
     stuff ??= GenStuff.DefaultStuffFor(def);
 ```
 
-**Why:** many buildings have a fixed material, even those that look as if they were made of wood, such as Campfire, TorchLamp, FueledStove, Hopper and most workbenches.
+**Why:** many buildings have a fixed material, even those that look as if they were made of wood, such as Campfire, TorchLamp, FueledStove and Hopper. Workbenches differ: smithies, stoves, TableMachining and FabricationBench have fixed materials, while TableButcher, TableStonecutter, the tailoring benches and the research benches are made from stuff.
 
 ## Before `Zone.AddCell`, check that everything in the cell has `def.CanOverlapZones`
 <!-- hint cs,search: \b[zZ]one\w*\.AddCell\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Added zone over zone-incompatible thing X`, and the zone has fewer cells than you gave it.
 
@@ -45,7 +48,9 @@ static bool CanAddZone(IntVec3 cell, Map map)
 }
 ```
 
-**Why:** `AddCell` makes the same check, logs the error and returns without adding the cell. Blueprints, frames, buildings and most plants can't overlap zones, and blueprints and frames aren't edifices, so `c.GetEdifice(map) == null` misses them.
+**Why:** `AddCell` makes the same check of the things, logs the error and returns without adding the cell. It doesn't check for another zone, whose entry in the zone grid it overwrites.
+
+`CanOverlapZones` is false for buildings that are impassable, have a surface (tables), hold plants, are storage or have `<canOverlapZones>false</canOverlapZones>`, and for their blueprints and frames. Items, plants and other buildings can overlap zones. `c.GetEdifice(map) == null` isn't the same check: it misses blueprints, and rejects buildings that can overlap.
 
 ## A frame with a WorkToBuild of 0 can fail forever for a builder with low Construction skill
 <!-- hint cs,search: \bPlaceNoCostFrame\b|\bWorkToBuild\b -->
@@ -102,17 +107,21 @@ In the HediffDef, define `<stages>` with a `<minSeverity>` (such as 0, 3, 7), a 
 
 ## Don't change a collection that a getter returns: `ThingsOfDef` and `ThingsInGroup` are internal lists
 <!-- hint cs: \b(var|List<Thing>) \w+ =[^;]*\b(ThingsOfDef|ThingsInGroup)\([^()]*\); -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** an `InvalidCastException` far away, in pathfinding or alerts, for example for a Blueprint in the group of Corpses. Or an exception or skipped elements while going through the list.
+**Symptom:** an `InvalidCastException` far away, in code that casts the things of a group, for example for a Blueprint in the group of Corpses. Or an exception or skipped elements while going through the list.
 
 **Do:** only read it, or copy it first: `var copy = new List<Thing>(map.listerThings.ThingsOfDef(def));`. For any collection from a property or method, assume the same unless you have checked. Read the getter with the decompiler MCP (`get_decompiled_source`): one that returns a field hands out the game's own list.
 
-**Why:** nothing in a signature shows who owns the collection. Adding to or removing from `listerThings`' lists breaks its groups.
+**Why:** nothing in a signature shows who owns the collection. Adding to or removing from `listerThings`' lists breaks its groups. For a def or group without things, the getters return one shared static empty list, so an addition shows up in all of them.
+
+**Unverified:** the `InvalidCastException` follows from the code. Adding a thing to a group's list in a running game would confirm it.
 
 ## For an NPC group that travels the world map, subclass `Caravan`, not `WorldObject`
 <!-- hint cs: :\s*(Caravan|WorldObject)\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Do:** add a `WorldObjectDef` with your subclass in `<worldObjectClass>`, and create it like `CaravanMaker.MakeCaravan` does:
+**Do:** add a `WorldObjectDef` with your subclass in `<worldObjectClass>`. Copy the icon textures, `<useDynamicDrawer>` and the `<inspectorTabs>` that you want from vanilla's `Caravan` def. Create it like `CaravanMaker.MakeCaravan` does:
 
 ```csharp
 var army = (YourArmy)WorldObjectMaker.MakeWorldObject(MyDefOf.YourArmy);
@@ -129,7 +138,9 @@ army.SetUniqueId(Find.UniqueIDsManager.GetNextCaravanID());
 army.pather.StartPath(targetTile, new YourArrivalAction(), repathImmediately: true);
 ```
 
-**Why:** `Caravan` already has smooth movement (`Caravan_Tweener.TweenedPos`; override `DrawPos` to add to it), the icon with the pawns, faction colors, the tabs for gear, health and social, and saving of the pawns and the path. It also handles inventory and needs, which can't be turned off, but do no harm for caravans that aren't the player's.
+Give the pawns food for the journey. Hunger and malnutrition work as in a player's caravan, which also rests at night, and stops when it carries too much or when all its owners are downed or in a mental state. Set `army.Name` for a label other than the def's.
+
+**Why:** `Caravan` already has smooth movement (`Caravan_Tweener.TweenedPos`; override `DrawPos` to add to it), faction colors, inventory, and saving of the pawns and the path. `Caravan.TickInterval` handles needs for every faction, and `WorldPawns` doesn't mothball caravan members.
 
 ## Move a floating thing on z, not y: y is the draw order
 <!-- hint cs: override void DrawAt\b -->
@@ -158,28 +169,31 @@ protected override void DrawAt(Vector3 drawLoc, bool flip = false)
 
 ## `TryAttachFire` works only on pawns: use `FireUtility.TryStartFireIn` for anything else
 <!-- hint cs,search: \bTryAttachFire\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** an item, plant or building doesn't catch fire, without an error.
 
-**Do:** start a fire in its cell: `FireUtility.TryStartFireIn(item.Position, item.Map, fireSize, instigator);`. It does nothing if the cell already has a fire, so it can be called every tick.
+**Do:** start a fire in its cell: `FireUtility.TryStartFireIn(item.Position, item.Map, fireSize, instigator);`. It returns false without starting one if the cell already has a fire, so it can be called every tick, and also if nothing there can burn or filth there doesn't allow fire.
 
-**Why:** `Thing.TryAttachFire` returns early if `CanEverAttachFire()` is false, which requires `ThingCategory.Pawn`. A fire in a cell damages every flammable thing there (`Fire.DoComplexCalcs`).
+**Why:** the extension method `FireUtility.TryAttachFire` returns early if `CanEverAttachFire()` is false, which requires `ThingCategory.Pawn`, a flammable def and `CompAttachBase`. A fire in a cell damages one random flammable thing there at a time (`Fire.DoComplexCalcs`), so not necessarily yours first.
 
 ## A WorldObject's ID is `ID`, not `loadID`; a PlanetTile's is `tileId`, not `TileID`
 <!-- hint cs,search: \bTileID\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** use `obj.ID` as the key for world objects, and never set it: `WorldObjectMaker.MakeWorldObject` gets it from `Find.UniqueIDsManager.GetNextWorldObjectID()`. For a tile, use `tile.tileId`, or `(int)tile`, and `tile.Valid` (`tileId >= 0`) to check it.
 
-**Why:** some other types do have a `loadID`. From 1.6, a tile is the readonly struct `PlanetTile`, not an int, so older code that treats `settlement.Tile` as an int doesn't apply.
+**Why:** some other types do have a `loadID`. From 1.6, a tile is the readonly struct `PlanetTile`, not an int. It converts implicitly to and from `int`, so older code that treats `settlement.Tile` as an int still compiles, but loses the layer: an int becomes a tile on the surface.
 
 ## Comps don't tick unless the ThingDef has a `<tickerType>`
 <!-- hint cs: override void CompTick(Rare|Long)?\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `CompTick()` or `CompTickRare()` never runs, without an error. `PostSpawnSetup` and drawing work.
 
-**Do:** set `<tickerType>Rare</tickerType>` on the ThingDef for `CompTickRare`, or `Normal` for `CompTick`.
+**Do:** set `<tickerType>Rare</tickerType>` on the ThingDef for `CompTickRare`, `Long` for `CompTickLong`, or `Normal` for `CompTick`.
 
-**Why:** the default is `Never`, which leaves the thing out of every tick list.
+**Why:** `Thing.DoTick` calls `Tick`, `TickRare` or `TickLong` by the def's `tickerType`, and none of them for `Never`, the default.
 
 ## Natural ground rejects filth whose `<placementMask>` has `Terrain`
 <!-- hint defs: <(filthAcceptanceMask|placementMask)> -->
@@ -198,34 +212,37 @@ Vanilla's `Filth_Dirt` is only `Terrain`, so it can't be placed on natural groun
 
 ## `<weaponClasses>` takes WeaponClassDefs, and there is no `Medieval` one
 <!-- hint defs: <weaponClasses> -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Could not resolve cross-reference to WeaponClassDef named <X> (wanter=weaponClasses)`.
 
-**Do:** use one of the ten vanilla classes: `Melee`, `MeleeBlunt`, `MeleePiercer`, `Neolithic`, `Ranged`, `LongShots`, `ShortShots`, `RangedLight`, `RangedHeavy`, `Ultratech`. For a medieval melee weapon, that is `Neolithic` or `MeleePiercer`, with `<techLevel>Medieval</techLevel>` and `<weaponTags><li>MedievalMeleeBasic</li></weaponTags>` for the tier.
+**Do:** use one of the ten vanilla classes: `Melee`, `MeleeBlunt`, `MeleePiercer`, `Neolithic`, `Ranged`, `LongShots`, `ShortShots`, `RangedLight`, `RangedHeavy`, `Ultratech`. For a medieval melee weapon, that is `MeleePiercer` (as for LongSword) or `MeleeBlunt` (as for Mace), with `<techLevel>Medieval</techLevel>` and a tag such as `MedievalMeleeDecent` or `MedievalMeleeAdvanced` in `<weaponTags>` for the tier.
 
 If the parent def already has the right class, remove the child's `<weaponClasses>`.
 
-**Why:** ideology, role restrictions and weapon filters use the classes. `weaponTags`, which `PawnGroupMakers` use, are free text.
+**Why:** ideoligions use the classes for noble and despised weapons (`Precept_Weapon`), and xenotypes for the weapons that their pawns get. `weaponTags` are free text, which `PawnWeaponGenerator` compares with the `weaponTags` of the PawnKindDef.
 
 ## A Cooler with `Rot4.North` cools the cell to its south
 <!-- hint cs,search: \bBuilding_Cooler\b|\bThingDefOf\.Cooler\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a freezer that a mod builds gets warmer instead of colder.
 
 **Do:** choose the rotation for which the room's cell is at `Position + IntVec3.South.RotatedBy(Rotation)`: `Rot4.North` for a cooler in the room's north wall, `Rot4.South` for one in its south wall, and so on.
 
-Place the cooler's blueprint before those of the walls next to it. Check it with `GenConstruct.CanPlaceBlueprintAt(coolerDef, cell, rot, map)`, and log `.Reason` and stop if it is rejected.
+Keep the cells on both of those sides free of walls and other impassable buildings, planned ones included. Walls beside the cooler don't matter. Check the place with `GenConstruct.CanPlaceBlueprintAt(coolerDef, cell, rot, map)`, and log `.Reason` and stop if it is rejected.
 
-**Why:** `Building_Cooler.TickRare` cools that cell and heats `Position + IntVec3.North.RotatedBy(Rotation)`. `PlaceWorker_Cooler.AllowsPlacing` needs both cells free of impassable things and blueprints.
+**Why:** `Building_Cooler.TickRare` cools that cell and heats `Position + IntVec3.North.RotatedBy(Rotation)`. `PlaceWorker_Cooler.AllowsPlacing` needs both cells free of impassable things, and of blueprints and frames of impassable buildings.
 
 ## Colonists below a building's `constructionSkillPrerequisite` are never offered the job
 <!-- hint cs,defs,search: \bconstructionSkillPrerequisite\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** nobody builds a blueprint, and pawns are idle, without an error or a botched attempt.
+**Symptom:** nobody builds a blueprint, and pawns are idle, without an error or a botched attempt. Haulers can still deliver the materials, which leaves a frame that nobody finishes.
 
-**Do:** when a mod places blueprints, compare the field with the colonists' Construction skill, and choose buildings without it for a colony of low skill. To see which have it, search the defs in `Data/Core/Defs/`: several in `Buildings_Power.xml` and `Buildings_Temperature.xml` need 3 to 8, and so do some floors.
+**Do:** when a mod places blueprints, compare the field with the colonists' Construction skill, and choose buildings without it for a colony of low skill. To see which have it, search the defs in `Data/Core/Defs/`: many buildings, such as Heater and Cooler (5) and several in `Buildings_Power.xml` (4 to 8), and some floors (3 to 6) have it.
 
-**Why:** the skill is checked before the job is given. A colony that has built everything it may build also gets no more experience to reach the level.
+**Why:** `GenConstruct.CanConstruct` checks the skill before a construction job is given. The blueprint and frame defs copy the value from the building.
 
 ## Call `EffectTick(parent, parent)` every `CompTick` to run an Effecter from a ThingComp
 <!-- hint cs: \bEffecter\b|\bEffectTick\b -->

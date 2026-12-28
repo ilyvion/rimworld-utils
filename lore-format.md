@@ -9,11 +9,11 @@ How to add, change and retire entries in `lore/`. `scripts/check_agent_docs.py` 
 <!-- hint cs,search: \bvanishIfMouseDistant\b -->
 <!-- checked: 1.6, 1.7 -->
 
-**Symptom:** the menu fades and closes within half a second, with no click.
+**Symptom:** a menu opened from code closes at once, without a click, or is drawn faded.
 
 **Do:** set `floatMenu.vanishIfMouseDistant = false` before adding the menu to the `WindowStack`.
 
-**Why:** `FloatMenu.UpdateBaseColor()` closes a menu that is more than 95 px from the cursor.
+**Why:** `FloatMenu.UpdateBaseColor()` fades a menu that is more than 5 px from the cursor, and closes it beyond 100 px.
 ````
 
 - **Heading**: the rule itself, or the fact if there is nothing to do, in at most 120 characters. The hook and `rg '^## '` show only the heading, so it has to say when the entry applies. Name the API. If the rule holds only for some versions, start with them ("On 1.7, …", "Before 1.7, …").

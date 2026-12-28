@@ -6,7 +6,7 @@ Usage: scripts/check_lore_samples.py [--with-laboratory]
 Always checks rimworld-utils' own lore/, also when called through a mod's scripts symlink. The files in
 LoreSamples.Check/Samples/ put each sample in a class or method, and declare what it uses but doesn't show:
 
-  // sample: ui.md: Size a label with `Text.CalcHeight`
+  // sample: ui.md: Size a label that can wrap with `Text.CalcHeight`
 
 This line stands for the C# block of the entry in lore/ui.md whose heading contains the text. If the entry
 has several blocks, ' #1', ' #2' and so on at the end of the line choose one. Every block has to be used.

@@ -28,6 +28,7 @@ Layout for the architect menu, whose designators are all 75 px wide: `GizmoSpaci
 ## For a letter with buttons of its own, subclass `ChoiceLetter` and pass it to `ReceiveLetter`
 <!-- hint cs: :\s*ChoiceLetter\b -->
 <!-- hint search: ChoiceLetter -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:**
 
@@ -83,7 +84,7 @@ var letter = new ChoiceLetter_MyEvent
 Find.LetterStack.ReceiveLetter(letter);
 ```
 
-- Set `def` and `ID` yourself, or the letter isn't drawn. `relatedFaction` is optional.
+- Set `def` and `ID` yourself. Without `def`, `ReceiveLetter` throws a `NullReferenceException`. Without an `ID` of its own, a loaded game can have another letter in its place, since saves refer to letters by ID. `relatedFaction` is optional.
 - Call `RemoveLetter(this)` in each action. `resolveTree` closes only the dialog.
 - Save what the buttons need, such as an ID to look up on a click.
 
@@ -91,36 +92,31 @@ Find.LetterStack.ReceiveLetter(letter);
 
 ## Set `vanishIfMouseDistant = false` on a FloatMenu opened away from the cursor
 <!-- hint cs,search: \bvanishIfMouseDistant\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** a menu opened from code fades and closes within about half a second, without a click.
+**Symptom:** a menu opened from code closes at once, without a click, or is drawn faded.
 
 **Do:** set `floatMenu.vanishIfMouseDistant = false` before adding the menu to the `WindowStack`, or in a postfix on `FloatMenu.SetInitialSizeAndPosition` if you move it there. Leave it on for menus that open at the cursor.
 
-**Why:** the default is `true`. `FloatMenu.UpdateBaseColor()` then fades the menu when the cursor is more than 95 px away from it, and calls `Close(doCloseSound: false)` and `Cancel()`.
+**Why:** the default is `true`. `FloatMenu.UpdateBaseColor()` then fades the menu with the cursor's distance from it, starting at 5 px, and calls `Close(doCloseSound: false)` and `Cancel()` when that is more than 100 px.
 
-## Convert a rect from a window to screen GUI space with `windowRect` and `Margin`, not `GUIToScreenPoint`
+## Convert a rect from a window to screen GUI space with `Verse.UI.GUIToScreenRect`, not `GUIUtility.GUIToScreenPoint`
 <!-- hint cs: \bGUI\.matrix\b|\bGUIToScreenPoint\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** with a UI scale other than 1, outlines for the contents of windows are drawn at about half their position, while those for the main button bar or colonist bar are right.
+**Symptom:** with a UI scale other than 1, outlines for the contents of windows are drawn in the wrong place.
 
-**Do:** to record a rect in a patch on a `Widgets` method, and draw over it later from a postfix on `WindowStack.WindowStackOnGUI`:
+**Do:** to record a rect in a patch on a `Widgets` method, and draw over it later:
 
 ```csharp
-// <Publicize Include="Assembly-CSharp:Verse.Window.Margin" />
-static Rect ToGlobal(Rect local)
-{
-    if (Find.WindowStack?.currentlyDrawnWindow is not { } window)
-        return local; // not in a window, so already global
-    return new Rect(
-        local.x + window.windowRect.x + window.Margin,
-        local.y + window.windowRect.y + window.Margin,
-        local.width, local.height);
-}
+static Rect ToGlobal(Rect local) => UI.GUIToScreenRect(local);
 ```
 
-Close buttons are drawn outside the inner group, so their rects come out about 15 px (`Margin`) too far down and to the right.
+The result is in the space of `Window.windowRect`, also from inside nested groups and scroll views. Don't add `windowRect` and `Margin` to the local rect instead: that is wrong in nested groups, for close buttons, which are drawn outside the inner group, and in windows with an `optionalTitle`, which moves that group down. To draw over windows, see "To draw over a window, use an `ImmediateWindow` in a higher layer".
 
-**Why:** `Window.WindowOnGUI` calls `GUI.Window`, which resets `GUI.matrix` to identity in the callback. `GUIUtility.GUIToScreenPoint` therefore returns coordinates before scaling inside windows and screen pixels outside, and no single divisor fits both. `windowRect` is in scaled GUI space at every scale, and `Window.InnerWindowOnGUI` starts a group at `(Margin, Margin)` before `DoWindowContents`.
+**Why:** `Verse.UI.GUIToScreenPoint` divides the point by `Prefs.UIScale` before it calls `GUIUtility.GUIToScreenPoint`. On 1.7, that adds the unscaled offset of the open groups to the point multiplied by the scale, so without the division the units are mixed. Vanilla compares results of `UI.GUIToScreenPoint` with `windowRect` in `WindowStack.MouseObscuredNow`.
+
+**Unverified:** what `GUIUtility.GUIToScreenPoint` returns by itself on 1.6, where it is native code. It needs a test in the game with a UI scale other than 1.
 
 ## `ChoiceLetter` is abstract: name a concrete class in a LetterDef's `<letterClass>`
 <!-- hint defs: <letterClass> -->
@@ -133,13 +129,15 @@ Close buttons are drawn outside the inner group, so their rects come out about 1
 **Why:** `LetterMaker.MakeLetter` creates an instance of the class. The name is resolved like in any field of type `Type`; see `defs.md`, "Write a mod's own types with their namespace in Def fields of type `Type` and in `Class`". `ChoiceLetter` is in `Verse`, so `RimWorld.ChoiceLetter` isn't found at all.
 
 ## A scroll view has a scroll bar when `viewRect.height > outRect.height`
+<!-- checked: 1.6, 1.7 -->
 
-**Do:** to scroll from code, patch `Widgets.BeginScrollView` with a prefix, compare the two heights, and change `ref scrollPosition`. The scroll bar follows the position.
+**Do:** to scroll from code, patch `Widgets.BeginScrollView` with a prefix, compare the two heights, and change `ref scrollPosition`. The scroll bar follows the position. With `showScrollbars: false`, there is no bar at any height.
 
 **Why:** the bar is drawn inside the method, so its rect isn't known to a patch, and the mouse position says nothing about whether it is there.
 
 ## DiaOption's GUI method is `OptOnGUI`, not `DoGUI`, and its `text` has to be publicized
 <!-- hint cs,search: \bOptOnGUI\b|\bDiaOption\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Undefined target method for patch method ...` for a patch on `DiaOption.DoGUI`.
 
@@ -162,6 +160,7 @@ static class Patch_DiaOption
 
 ## Don't change state in a postfix on `DoWindowContents`: it runs several times per frame
 <!-- hint cs: \[HarmonyPatch\([^\n]*\bDoWindowContents\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a position or counter drifts further each frame, such as a tooltip that ends up at the edge of the screen. The first frame looks right.
 
@@ -171,7 +170,7 @@ static class Patch_DiaOption
 - Or compare `Time.frameCount` with the frame of the last change.
 - Or compute the result from the unchanged source value each time, instead of adding to the last result.
 
-**Why:** Unity calls OnGUI code once each for `EventType.Layout` and `EventType.Repaint`, and once for each mouse or key event.
+**Why:** OnGUI code runs once for each event: `EventType.Repaint`, each mouse or key event, and an `EventType.Layout` before each of those.
 
 ## To add a window to the bottom button bar, wrap it in a small `MainTabWindow`
 <!-- hint cs: :\s*MainTabWindow\b -->
@@ -192,6 +191,7 @@ The icon's path is relative to `Textures/`. Use a folder of your own, such as `U
 
 ## Keep a mod's saved state in a `GameComponent`, and name its static accessor `Instance`, not `Current`
 <!-- hint cs: :\s*GameComponent\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `error CS1061: 'GameComponent_X' does not contain a definition for 'Game'`.
 
@@ -219,6 +219,7 @@ public class GameComponent_X : GameComponent
 **Why:** in a class with a member named `Current`, `Current.Game` means that member, not `Verse.Current`.
 
 ## Catch and log exceptions in a postfix that reacts to a vanilla event
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** if a mod only reacts to a change in the game, such as finished research, keep its errors from stopping the original's caller:
 
@@ -240,9 +241,10 @@ static class Patch_FinishProject
 }
 ```
 
-**Why:** an exception in a postfix goes on to the code that called the patched method, so a bug in the reaction can block the player's research for good.
+**Why:** an exception in a postfix goes on to the code that called the patched method, which then skips the rest of its work. `FinishProject` calls itself for unfinished prerequisites, so an exception after one of those stops it before it applies the effects of the project itself.
 
 ## For panel content of variable height, draw in a group and check the remaining height before each block
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** text is drawn over the footer or outside the panel at some UI scales, resolutions or languages.
 
@@ -270,6 +272,7 @@ Without the Laboratory, use `Widgets.BeginGroup(body)`, and `Widgets.EndGroup()`
 
 ## From 1.6, add right-click options with a `FloatMenuOptionProvider`, not a patch on `AddHumanlikeOrders`
 <!-- hint cs,search: \b(AddHumanlikeOrders|FloatMenuMakerMap|FloatMenuOptionProvider)\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** subclass it. No registration is needed:
 
@@ -286,6 +289,8 @@ public class FloatMenuOptionProvider_Foo : FloatMenuOptionProvider
         if (!AppliesTo(clickedThing))
             return null;
         var pawn = context.FirstSelectedPawn;
+        if (!pawn.CanReach(clickedThing, PathEndMode.Touch, Danger.Deadly))
+            return null;
         var option = new FloatMenuOption("MyMod.DoFoo".Translate(), () =>
             pawn.jobs.TryTakeOrderedJob(JobMaker.MakeJob(MyDefOf.MyJob, clickedThing), JobTag.Misc));
         return FloatMenuUtility.DecoratePrioritizedTask(option, pawn, clickedThing);
@@ -293,19 +298,20 @@ public class FloatMenuOptionProvider_Foo : FloatMenuOptionProvider
 }
 ```
 
-`DecoratePrioritizedTask` adds what vanilla orders do, such as queueing with Shift.
+`DecoratePrioritizedTask` adds to the label who has reserved the target. Queueing with Shift is part of `TryTakeOrderedJob`.
 
-**Why:** `FloatMenuMakerMap.Init()` creates an instance of every concrete subclass. The providers also handle the checks for reach, reservation and manipulation.
+**Why:** `FloatMenuMakerMap.Init()` creates an instance of every concrete subclass. The base class checks what its properties say, such as drafted, multiselect and manipulation, but not whether the pawn can reach or reserve the thing.
 
 ## Open, close and find inspect tabs with `InspectPaneUtility` and `IInspectPane`
 <!-- hint cs,search: \bInspectPaneUtility\b|\bIInspectPane\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:**
 
 - Open a tab of the selected thing: `InspectPaneUtility.OpenTab(typeof(ITab_Pawn_Needs))`.
 - Close the open tab without deselecting: `(MainButtonDefOf.Inspect.TabWindow as IInspectPane)?.CloseOpenTab()`.
 - Check whether one is open: `(MainButtonDefOf.Inspect.TabWindow as IInspectPane)?.OpenTabType != null`.
-- List them: `pane.CurTabs` (`IEnumerable<InspectTabBase>`, sometimes also an `IList`).
+- List them: `pane.CurTabs` (`IEnumerable<InspectTabBase>`, or null if the selection has no tabs).
 
 The classes are `ITab_Pawn_Health`, `ITab_Pawn_Needs`, `ITab_Pawn_Social`, `ITab_Pawn_Gear`, `ITab_Pawn_Log`, and `ITab_Pawn_Character` for the tab labelled 'Bio'.
 
@@ -313,15 +319,17 @@ To mark a tab, publicize `RimWorld.InspectPaneUtility.DoTabs` and patch it with 
 
 ## Don't call `Widgets`, `GUI` or `Event.current` in `GameComponentUpdate` or input handlers
 <!-- hint cs: override void GameComponentUpdate\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** `System.ArgumentException: You can only call GUI functions from inside OnGUI.`, every frame.
+**Symptom:** on 1.6, `System.ArgumentException: You can only call GUI functions from inside OnGUI.`, every frame. On 1.7, nothing is drawn, without an error.
 
 **Do:** only read input and change state there. Draw from a postfix on something that vanilla draws in OnGUI, such as a widget in `DoWindowContents`, and let it read the state.
 
-**Why:** they run in Unity's Update phase. A check such as `Event.current?.type == EventType.Repaint` doesn't help: it is null there, while the next `Widgets.DrawBox` or `GUI.color` throws.
+**Why:** they run in the Update phase. A check such as `Event.current?.type == EventType.Repaint` doesn't help: nothing clears `Event.current` after OnGUI, so it is still the last event there.
 
 ## Measure the height of `GameFont.Tiny` text: a player's setting changes it
 <!-- hint cs: \bGameFont\.Tiny\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** labels are clipped at the bottom or cut off ('HEALTH' becomes 'HEAL') for some players.
 
@@ -333,10 +341,11 @@ float lineHeight = Mathf.Ceil(Text.LineHeight) + 2f;
 float columnWidth = Mathf.Ceil(Text.CalcSize(label).x) + 8f;
 ```
 
-**Why:** when 'Use tiny text in some UIs' (Options > Accessibility) is off, `GameFont.Tiny` is about as tall as Small, so fixed heights such as 12 or 14 px are too small. Measuring also covers UI scales above 1.
+**Why:** the setter of `Text.Font` turns `GameFont.Tiny` into `GameFont.Small` when 'Disable tiny font' (Options > Interface) is on, on a Steam Deck, and for languages whose `canBeTiny` is false. Fixed heights such as 12 or 14 px are then too small.
 
 ## Don't write `y += Helper(ref y, ...)`: C# discards what the helper adds
 <!-- hint cs: \+=\s*[\w.]+\(\s*ref \w -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** sections, headers and labels of a panel are drawn on top of each other. It compiles without a warning.
 
@@ -346,17 +355,19 @@ float columnWidth = Mathf.Ceil(Text.CalcSize(label).x) + 8f;
 
 ## A postfix on `InspectPaneUtility.InspectPaneOnGUI` draws in window coordinates, not screen coordinates
 <!-- hint cs,search: \bInspectPaneOnGUI\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** something drawn at, for example, `UI.screenHeight - 192` doesn't show, without an error.
 
-**Do:** draw relative to the window's top left corner. For screen coordinates, use a postfix on `Window.WindowOnGUI`.
+**Do:** draw relative to the window's top left corner. For screen coordinates, use a postfix on `MainTabWindow_Inspect.ExtraOnGUI`, where vanilla draws the tabs. What it draws is under all windows.
 
-**Why:** `MainTabWindow_Inspect.DoWindowContents` calls it, inside `GUI.Window` and the group that `Window.InnerWindowOnGUI` opens. Unity clips what is outside that group. `WindowOnGUI`'s postfix runs after `GUI.Window` has returned.
+**Why:** `MainTabWindow_Inspect.DoWindowContents` calls it, inside `GUI.Window` and the group that `Window.InnerWindowOnGUI` opens, which clips what is outside.
 
-## Size a label with `Text.CalcHeight`, not `Text.LineHeight`, or letters such as 'p' and 'y' are cut off
+## Size a label that can wrap with `Text.CalcHeight`: `Text.LineHeight` is the height of one line
 <!-- hint cs: \bText\.LineHeight\b -->
+<!-- checked: 1.7 -->
 
-**Symptom:** the bottom 2 to 6 px of some letters are missing.
+**Symptom:** all but the first line of a label is missing.
 
 **Do:**
 
@@ -366,9 +377,11 @@ float height = Mathf.Ceil(Text.CalcHeight(label, rectWidth));
 Widgets.Label(new Rect(x, y, rectWidth, height), label);
 ```
 
-If you need a height before the text is known, use 22 for Tiny, 24 for Small and 30 for Medium. `LineHeight` is 18, 22 and 28.
+For text that stays on one line, `Text.LineHeight` is enough, also for letters such as 'p' and 'y'. It is 18 for Tiny, 22 for Small and 29 for Medium. A smaller fixed height cuts letters off.
 
-**Why:** `Text.LineHeight` is `CalcHeight("W", 999f)`, the height of a letter without a descender.
+**Why:** `Text.LineHeight` is `CalcHeight("W", 999f)`. The height of a line comes from the font's ascent and descent, not from its letters, plus the 3 px of padding above and below in the label style.
+
+**Unverified:** on 1.6, the engine measures text in native code. Compare `Text.CalcHeight("W", 999f)` with `Text.CalcHeight("p", 999f)` in the game, and read `Text.LineHeight` for each font.
 
 ## F10 and F11 are taken by vanilla (screenshots); F1 to F9 and F12 are free for mods
 <!-- hint cs: \bKeyCode\.F\d -->
@@ -381,15 +394,17 @@ If you need a height before the text is known, use 22 for Tiny, 24 for Small and
 
 ## Make the `viewRect` of a scroll view at least as high as its content
 <!-- hint cs: \bWidgets\.BeginScrollView\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** the last widgets of a list are missing, for example a slider whose label is still there.
 
-**Do:** measure the content, or add up its parts and round up: about 60 px for a header with its gap line, 28 for `CheckboxLabeled`, 24 for `Label`, 22 for `Slider`, plus your `Gap()` calls. A settings page with seven sections needs about 1100 to 1300 px. Update the height when you add a section. Empty space at the end does no harm.
+**Do:** store the height that the content had when it was last drawn, and use it for the next `viewRect`, as `FactionUIUtility.DoWindowContents` does. With a `Listing_Standard`, set `maxOneColumn = true`, and read `CurHeight` before `End()`.
 
-**Why:** `Widgets.BeginScrollView(outRect, ref scrollPosition, viewRect)` clips what is drawn below `viewRect.height`, and you can't scroll to it.
+**Why:** `Widgets.BeginScrollView(outRect, ref scrollPosition, viewRect)` clips what is drawn below `viewRect.height`, and you can't scroll to it. A `Listing_Standard` without `maxOneColumn` starts a new column to the right when a widget doesn't fit in the height of its rect, and sets `CurHeight` back to 0.
 
 ## Convert `Camera.WorldToScreenPoint` to GUI space: flip y, then divide by the UI scale
 <!-- hint cs: \bWorldToScreenPoint\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Find.WindowStack.GetWindowAt` returns null for a point that a window covers.
 
@@ -404,10 +419,13 @@ if (Find.WindowStack.GetWindowAt(gui) != null)
 }
 ```
 
+For the map's camera, `worldPosition.MapToUIPosition()` does the conversion.
+
 **Why:** `WorldToScreenPoint` counts y from the bottom, in pixels. `Window.windowRect` and `GetWindowAt` count it from the top, in GUI units. Despite its name, `UI.MousePositionOnUIInverted` is in the same space as `windowRect`, and so is `Event.current.mousePosition` in OnGUI, outside any group.
 
 ## In a texture drawn with IMGUI, row 0 is at the bottom of the rect
 <!-- hint cs: \bnew Texture2D\( -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a generated vertical gradient is upside down.
 
@@ -422,24 +440,25 @@ for (int y = 0; y < height; y++)
 texture.Apply();
 ```
 
-With `FilterMode.Bilinear` and `WrapMode.Clamp`, one `GUI.DrawTexture(rect, texture)` gives a smooth gradient at any height.
+With `FilterMode.Bilinear` and `TextureWrapMode.Clamp`, one `GUI.DrawTexture(rect, texture)` gives a smooth gradient at any height.
 
 **Why:** IMGUI's coordinates go down from the top, but textures keep Unity's convention, up from the bottom.
 
-## Get the text of `FloatMenuOption.tooltip` with `.Value.text`
+## Get the text of `FloatMenuOption.tooltip` with `?.text`
 <!-- hint cs: \bFloatMenuOption\b[^\n]*\.tooltip\b|\boption\.tooltip\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** CS0029: `Cannot implicitly convert type 'Verse.TipSignal' to 'string'`.
+**Symptom:** CS0029: `Cannot implicitly convert type 'Verse.TipSignal?' to 'string'`.
 
-**Do:** `string? text = option.tooltip?.text;`
+**Do:** `string? text = option.tooltip?.text;`. It is empty for a `TipSignal` made with a `textGetter`; call that instead.
 
 **Why:** the field is a `TipSignal?`, which converts from `string` and `TaggedString`, but not back.
 
-## To draw over a window in screen coordinates, use a postfix on `Window.WindowOnGUI`
+## To draw over a window, use an `ImmediateWindow` in a higher layer, not a postfix on `Window.WindowOnGUI`
 <!-- hint cs,search: \bInnerWindowOnGUI\b|\bWindowOnGUI\b -->
 <!-- checked: 1.6, 1.7 -->
 
-**Symptom:** something with screen coordinates, such as `GizmoGridDrawer.DrawGizmoGrid` (y is `UI.screenHeight - 124`), isn't visible when it is drawn in `DoWindowContents`, also not with `GUI.matrix` reset, and there is no error.
+**Symptom:** something with screen coordinates, such as `GizmoGridDrawer.DrawGizmoGrid` (y is `UI.screenHeight - 124`), isn't visible when it is drawn in `DoWindowContents`, and there is no error. Drawn in a postfix on `WindowOnGUI` or `WindowStack.WindowStackOnGUI`, it is hidden behind the windows.
 
 **Do:**
 
@@ -449,20 +468,26 @@ static class Patch_DrawOverMyWindow
 {
     static void Postfix(Window __instance)
     {
-        if (__instance is MyTargetWindow window)
-            MyDrawer.Draw(window);
+        if (__instance is not MyTargetWindow window)
+            return;
+        Rect rect = MyDrawer.ScreenRect(window);
+        Find.WindowStack.ImmediateWindow(7264183, rect, WindowLayer.Super,
+            () => MyDrawer.Draw(rect.AtZero()), doBackground: false, shadowAlpha: 0f);
     }
 }
 ```
 
-It is drawn on top of the window's contents. To let the map show through the window, also set its `doWindowBackground` to `false`.
+- `rect` is in screen coordinates. The contents are drawn in coordinates that start at its corner, and clipped to it.
+- The number is an ID of your own, other than 0.
+- Keep `rect` small: it takes the mouse from the windows below it.
 
-**Why:** `Window.InnerWindowOnGUI` draws the contents inside two groups: `GUI.Window`, which moves the origin to the window's corner, and `BeginGroup(windowRect.AtZero().ContractedBy(Margin))`, which moves it by the margin and clips. The postfix runs after `GUI.Window` has returned, outside both. `Find.WindowStack.ImmediateWindow` has the same limits, since it is another `GUI.Window`.
+A postfix on `WindowOnGUI` can draw in screen coordinates by itself only where no window covers it, or behind a window with `doWindowBackground` set to `false`.
 
-**Unverified:** that setting `GUI.matrix` inside the window leaves the clipping in place, which is behavior of the engine and needs a test in the game.
+**Why:** `Window.InnerWindowOnGUI` draws the contents inside `GUI.Window`, which moves the origin to the window's corner, and a group that moves it by the margin. Both clip. `GUI.Window` doesn't draw at once: the contents of all windows are drawn after the rest of the interface, so on top of it.
 
 ## To hide a gizmo's hotkey label, draw over it in a postfix; don't add the key to `drawnHotKeys`
 <!-- hint cs,search: \bdrawnHotKeys\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** the gizmo's hotkey stops working when its label is hidden.
 
@@ -470,27 +495,31 @@ It is drawn on top of the window's contents. To let the map show through the win
 
 1. In a prefix on `Command.GizmoOnGUIInt`, store in `__state` whether the label will be drawn: the key isn't `KeyCode.None`, and `drawnHotKeys` doesn't contain it yet.
 2. Let the original run.
-3. In a postfix, if it was drawn, cover the label's rect with that part of the button's background: open a group with the label's rect, call `GenUI.DrawTextureWithMaterial(new Rect(-offsetX, -offsetY, butRect.width, butRect.height), Command.BGTex, material)`, and close it. With the Laboratory, open the group with `GUIScope.WidgetGroup`.
+3. In a postfix, if it was drawn, cover the label's rect with that part of the button's background: open a group with the label's rect, call `GenUI.DrawTextureWithMaterial(new Rect(-offsetX, -offsetY, butRect.width, butRect.height), background, material)`, and close it. With the Laboratory, open the group with `GUIScope.WidgetGroup`.
+
+For `background`, use `BGTexture`, or `BGTextureShrunk` if `parms.shrunk`. The label's rect starts at `butRect`'s corner plus (5, 3), or (3, 0) if shrunk, and is `Text.LineHeight` of `GameFont.Tiny` high. For the same look, set `GUI.color` as the original does for the background (`GenUI.MouseoverColor` under the cursor), and `material` to `TexUI.GrayscaleGUI` for a disabled or `lowLight` command, otherwise null. Keep the covered part as narrow as the label, since it also covers the icon.
 
 **Why:** the original draws the label and handles the key press in the same block, `if (keyCode != KeyCode.None && !drawnHotKeys.Contains(keyCode))`.
 
 ## Faction info in different places comes from different methods: patch the one for the place you want
 <!-- hint cs,search: \bGetInfoText\b|\bFactionUIUtility\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** text that a patch adds to a faction's info shows only in the comms console, or not where the player looks.
 
-**Do:** patch the method for each place that should show it (as of 1.6):
+**Do:** patch the method for each place that should show it:
 
 | Place | Method |
 | --- | --- |
 | Inspect pane of a settlement on the world map | `RimWorld.Planet.Settlement.GetInspectString()` |
-| Header of the comms console dialog | `Faction.GetInfoText()`, called only from `Dialog_Negotiation` |
+| Header of the comms console dialog | `Faction.GetInfoText()`, called only from `Dialog_Negotiation`, through `ICommunicable` |
 | Info card of a faction | the getter of `Faction.GetReportText`, for `StatsReportUtility` |
 | Factions tab | `FactionUIUtility.DoWindowContents`, which has a layout of its own |
 
-Check the callers with the decompiler MCP (`find_callers`) first.
+For other methods, check the callers with the decompiler MCP (`find_callers`) first, also those of the interface's method if it implements one.
 
 ## Pass `y` by `ref` to a helper that draws a header and then calls a lambda for the body
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a section's title is hidden behind its content, and the sections after it start at the wrong height.
 
@@ -500,8 +529,9 @@ Check the callers with the decompiler MCP (`find_callers`) first.
 
 ## Skip quests whose text wasn't generated when going through `QuestsListForReading`
 <!-- hint cs,search: \bQuestsListForReading\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** a quest's description starts with `ERR:` and has raw tokens such as `[settlement_label]`, or reading quests logs `Error while processing a quest signal: NullReferenceException` or `Error in QuestPart cleanup: NullReferenceException`.
+**Symptom:** a quest's description starts with `ERR:` and has raw tokens such as `[settlement_label]`. The log can also have `Exception running QuestNode_…` from when the quest was generated, and later `Error while processing a quest signal: …` or `Error in QuestPart cleanup: …`.
 
 **Do:**
 
@@ -510,6 +540,8 @@ static bool IsMalformed(Quest? quest)
 {
     if (quest == null)
         return true;
+    if (quest.hidden)
+        return false; // hidden quests normally have no description
     string description;
     try
     {
@@ -523,22 +555,26 @@ static bool IsMalformed(Quest? quest)
 }
 ```
 
-**Why:** when a `QuestNode` throws while a quest is generated, the quest can stay in the list half finished, with null fields in its `QuestPart`s. It is common on maps from the dev mode quick test, for example with `QuestNode_TradeRequest_RandomOfferDuration` or `Grammar unresolvable. Root 'questDescription'` in the log.
+**Why:** `QuestNode.Run` catches and logs exceptions, so when a node throws, the quest is still added to the list, without what that node should have set. `GrammarResolver` returns `ERR:` and the first rule's text when it can't resolve the description, and `Grammar unresolvable. Root 'questDescription'` is in the log.
+
+**Unverified:** that such quests are common on maps from the dev mode quick test, for example with `QuestNode_TradeRequest_RandomOfferDuration`. It needs a few quick tests in the game.
 
 ## To restyle a vanilla menu, patch the method that draws the options, not the one that collects them
 <!-- hint cs,search: \bOptionListingUtility\b|\bDoMainMenuControls\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** for the main menu, `MainMenuDrawer.DoMainMenuControls` collects the options, and `OptionListingUtility.DrawOptionListing(rect, optList)` draws them:
 
 1. Set a flag in a prefix on `DoMainMenuControls`, and clear it in a finalizer.
-2. In a prefix on `DrawOptionListing`, return `true` unless the flag is set. If it is, draw the options yourself, set `__result` as vanilla does, and return `false`.
+2. In a prefix on `DrawOptionListing`, return `true` unless the flag is set. If it is, draw the options yourself, set `__result` to their total height, and return `false`. It is called twice: for the menu, and then for the web links, whose options are `ListableOption_WebLink`.
 
 **Why:** vanilla still decides which options there are (save, load, quick test, permadeath), so options that a game update adds appear by themselves. It also covers both the title screen (`MainMenuDrawer.MainMenuOnGUI`) and the menu in the game (`MainTabWindow_Menu.DoWindowContents`).
 
 ## `Widgets.HorizontalSlider` moves its `rect` before drawing: read it in a prefix
 <!-- hint cs: \[HarmonyPatch\([^\n]*\bHorizontalSlider\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** a postfix that records the rects of widgets gets the slider's about 10 px too low. Checkboxes and buttons are right.
+**Symptom:** a postfix that records the rects of widgets gets the rect of a slider from `Listing_Standard.SliderLabeled` 10 px too low. Checkboxes and buttons are right.
 
 **Do:**
 
@@ -557,6 +593,7 @@ if (middleAlignment || !label.NullOrEmpty())
 
 ## `WorkTags.LabelTranslated()` takes a single flag: split a combined value first
 <!-- hint cs: \bLabelTranslated\( -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** `Unknown or mixed worktags for naming: <number>`, every frame, for pawns with two or more disabled work tags.
 
@@ -569,7 +606,7 @@ var labels = disabled.GetAllSelectedItems<WorkTags>()
 string text = string.Join(", ", labels).CapitalizeFirst();
 ```
 
-**Why:** the method is a `switch` over single values. A pawn's `CombinedDisabledWorkTags` usually has several.
+**Why:** the method is a `switch` over single values. A pawn's `CombinedDisabledWorkTags` joins those of its backstory, traits, genes, titles, role, hediffs and quests.
 
 ## From 1.5, `TimeAssignmentSelector` draws one row of buttons, not a 2×2 grid
 <!-- hint cs,search: \bTimeAssignmentSelector\b -->
@@ -595,8 +632,9 @@ Don't limit the position to the rect.
 
 ## `LongEventHandler.ExecuteWhenFinished` doesn't move work from a background thread to the main thread
 <!-- hint cs: \bExecuteWhenFinished\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** on 1.6 and earlier, a native crash with `UnityEngine.Texture2D:Internal_CreateImpl` near the top of the stack, after code on another thread used it for Unity work (`Texture2D`, `EncodeToPNG`). The log shows only `Type X probably needs a StaticConstructorOnStartup attribute … assets must be loaded in the main thread`.
+**Symptom:** on 1.6 and earlier, a native crash with `UnityEngine.Texture2D:Internal_CreateImpl` near the top of the stack, after code on another thread used it for Unity work (`Texture2D`, `EncodeToPNG`).
 
 **Do:** with ilyvion's Laboratory 0.35.0 or later, use its `MainThreadDispatcher`, which runs queued actions once per frame in the menu and in a game, but not during loading screens:
 
@@ -610,10 +648,11 @@ Without the Laboratory, put the actions in a `ConcurrentQueue<Action>` and run t
 
 **Why:** `ExecuteWhenFinished` runs the action at once, on the calling thread, when no long event is in progress. While the game loads, one is, so the same call works there.
 
-**Unverified:** creating textures on another thread wasn't tested on 1.7.
+**Unverified:** the crash, which is in native code, and what creating textures on another thread does on 1.7. Both need a test in the game.
 
 ## Write labels of menus, gizmos and commands in sentence case, not Title Case
 <!-- hint lang: <[\w.]*(Label|Command|Menu|Gizmo|Button)[\w.]*>[A-Z][a-z]+ [A-Z][a-z]+ -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** capitalize only the first word and proper nouns: 'Set target fuel level', 'Copy settings', 'Draft'. It applies to the `defaultLabel` of commands and gizmos, `FloatMenuOption` texts, `Designator` labels, tabs, settings and buttons. Write the `<label>` of a def in lowercase ('wooden table').
 
@@ -621,8 +660,9 @@ Without the Laboratory, put the actions in a `ConcurrentQueue<Action>` and run t
 
 ## With Laboratory, pair GUI state through `GUIScope`, not hand-written Begin/End calls
 <!-- hint cs: \b(Widgets|GUI)\.Begin(Group|ScrollView)\b|\bGUI\.(color|enabled|matrix)\s*=[^=]|\bText\.(Anchor|Font)\s*= -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** RS0030 for `Widgets.BeginGroup` or `Widgets.BeginScrollView`. Or every window that is drawn after yours, such as the debug log, is offset and clipped, without an error, because a group was left open.
+**Symptom:** RS0030 for `Widgets.BeginGroup` or `Widgets.BeginScrollView`. Or every window that is drawn after yours, such as the debug log, is offset and clipped, because a group was left open.
 
 **Do:** in a project with `<UseLaboratory>true</UseLaboratory>`, open groups and other paired GUI state with `ilyvion.Laboratory.UI.GUIScope` (`../ilyvion.Laboratory/Source/ilyvion.Laboratory/UI/GUIScope.cs`), such as `using var group = GUIScope.WidgetGroup(rect);`. Look there for a matching scope before writing any pair of Begin and End or of set and restore. `GUIScope.Enabled` and `GUIScope.Matrix` need Laboratory 0.37.0.
 
@@ -630,6 +670,7 @@ Without the Laboratory, put the actions in a `ConcurrentQueue<Action>` and run t
 
 ## With Laboratory, measure text that is drawn every frame with `TextCache`
 <!-- hint cs: \bText\.Calc(Size|Height)\( -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** in a project with `<UseLaboratory>true</UseLaboratory>` and Laboratory 0.37.0 or later, use `ilyvion.Laboratory.UI.TextCache.Size(text)` and `TextCache.Height(text, width)` instead of `Text.CalcSize` and `Text.CalcHeight` for text that is measured each time it is drawn. Measure text that is different on every draw, such as a running timer, directly.
 

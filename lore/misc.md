@@ -1,4 +1,5 @@
 ## A right-click on the map with nothing selected opens the Architect menu
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** the Architect menu opens when a mod's own input handling uses the right mouse button, or generates such a click.
 
@@ -6,34 +7,35 @@
 
 **Why:** that method opens the menu on a right `MouseDown` if `Find.Selector.NumSelected` is 0 and the world isn't selected. It runs near the end of OnGUI. Move orders and context menus are handled earlier, by `mapUI.HandleMapClicks()` in `UIRoot_Play.UIRootOnGUI`, so using the event up there doesn't affect them.
 
-## RimWorld 1.6 API drift cheat sheet for porting from 1.5
+## API changes when porting: `WorldComponent.FinalizeInit` in 1.6, `PawnLostCondition` and backstories in 1.4
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** CS0115, CS0117 or CS1061 when a mod for 1.5 is built for 1.6.
+**Symptom:** CS0115, CS0117, CS0122 or CS1061 when a mod for an older version is built for a newer one.
 
 **Do:**
 
-| 1.5 | 1.6 |
-| --- | --- |
-| `WorldComponent.FinalizeInit()` | `FinalizeInit(bool fromLoad)`, which has to call `base.FinalizeInit(fromLoad)` |
-| `PawnLostCondition.IncappedOrKilled` (`Verse.AI.Group`) | `Incapped` and `Killed`; check both if you need both |
-| `PawnLostCondition.LeftMap` | `ExitedMap` |
-| `Pawn_StoryTracker.adulthood`, `childhood` | The properties `Adulthood` and `Childhood` |
-| `GenLocalDate.Quadrum(...)` | `GenDate.Quadrum(GenTicks.TicksAbs, 0f)`, or with a real longitude. `GenLocalDate` still has `DayOfQuadrum`, `Twelfth`, `Season` and others. |
-| `Pawn_HealthTracker.MakeDowned` | Private: publicize it (see `harmony.md`, "Publicize a private method that you patch, so that `nameof` works") |
+| Changed in | Before | From then on |
+| --- | --- | --- |
+| 1.6 | `WorldComponent.FinalizeInit()` | `FinalizeInit(bool fromLoad)` |
+| 1.6 | Tick helpers without `delta` | See `build.md`, "From 1.6, `GainComfortFromCellIfPossible`, `JoyTickCheckEnd` and other tick helpers take a `delta`" |
+| 1.4 | `PawnLostCondition.IncappedOrKilled` (`Verse.AI.Group`) | `Incapped` and `Killed`; check both if you need both |
+| 1.4 | `Pawn_StoryTracker.adulthood`, `childhood` | The properties `Adulthood` and `Childhood` |
 
-For anything else, look up the new signature with the decompiler MCP.
+`GenLocalDate` has no `Quadrum` on any version: use `GenDate.Quadrum(GenTicks.TicksAbs, longitude)`. For anything else, look up the new signature with the decompiler MCP.
 
-## `LookTargets` is a class: `default(LookTargets)` is null
-<!-- hint cs: \bdefault\(LookTargets\)|\bLookTargets \w+ = (default|null) -->
+## `LookTargets` is a class: `default(LookTargets)` and `LookTargets.Invalid` are null
+<!-- hint cs: \bdefault\(LookTargets\)|\bLookTargets \w+ = (default|null)|\bLookTargets\.Invalid\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a `NullReferenceException` in a method with an optional `LookTargets lookTargets = default` parameter.
 
-**Do:** declare the parameter as `LookTargets? lookTargets = null`, and check it before its field: `lookTargets?.targets is { Count: > 0 }`. If a value that isn't null is needed, pass `LookTargets.Invalid`.
+**Do:** declare the parameter as `LookTargets? lookTargets = null`, and check it before its field: `lookTargets?.targets is { Count: > 0 }`. If a value that isn't null is needed, pass `new LookTargets()`, which has no targets and an `IsValid` of false.
 
-**Why:** `GlobalTargetInfo`, `TargetInfo` and `LocalTargetInfo` are structs, but `Verse.LookTargets` isn't.
+**Why:** `GlobalTargetInfo`, `TargetInfo` and `LocalTargetInfo` are structs whose `Invalid` is a value, but `Verse.LookTargets` is a class, and its `Invalid` returns null.
 
 ## `default(CellRect)` isn't empty: it is the cell (0, 0), with an Area of 1
 <!-- hint cs: \bdefault\(CellRect\)|\bCellRect \w+ = default -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** something is placed in the corner of the map when no rect was found.
 

@@ -21,18 +21,6 @@ namespace LoreSamples.Defs.NpcName
     }
 }
 
-namespace LoreSamples.Defs.OwnWorld
-{
-    using RimWorld.Planet;
-
-    class Sample(World world) : WorldComponent(world)
-    {
-        bool generated;
-
-        // sample: defs.md: In a WorldComponent, use `world`
-    }
-}
-
 namespace LoreSamples.Factions.HiddenFaction
 {
     static class MyDefOf

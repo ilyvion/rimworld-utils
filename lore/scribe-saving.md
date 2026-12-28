@@ -1,11 +1,12 @@
 ## Save your own collection of WorldObjects with `LookMode.Reference`, and never set their ID
 <!-- hint cs: :\s*WorldObject\b -->
+<!-- checked: 1.6, 1.7 -->
 
-**Symptom:** a warning, `<TypeName> was already deepsaved at .`, for each object, from the second save of the same object on, or references to world objects that are wrong after loading.
+**Symptom:** in dev mode, a warning, `<TypeName> was already deepsaved at .`, for each object on every save. After loading, two copies of each object, or references to the wrong one.
 
 **Do:** in a GameComponent or WorldComponent that also holds the objects, use `LookMode.Reference`, not `LookMode.Deep`. Use the `obj.ID` that `WorldObjectMaker.MakeWorldObject` sets as the key of a dictionary, and don't replace it with a counter of your own.
 
-**Why:** `Find.WorldObjects` already saves every world object. A reference is resolved by `GetUniqueLoadID()`, which is `"WorldObject_" + ID`, so an ID that another object also has breaks it.
+**Why:** `Find.WorldObjects` already saves every world object that was added to it, except those whose def has `<saved>false</saved>`. A reference is resolved by `GetUniqueLoadID()`, which is `"WorldObject_" + ID`, so an ID that another object also has breaks it.
 
 ## Reset static caches between games: they keep the data of the previous one
 <!-- hint cs: \bstatic (readonly )?(Dictionary|List|HashSet)<(Pawn|Thing|Map|Faction|int)\b[^\n(]*> \w+\s*(;|=(?!>)) -->
@@ -31,6 +32,7 @@ Without it, give each cache a method that clears it, and call them all from a `G
 ## Natural rock and chunks can't be saved by reference: save their cell and def
 <!-- hint cs: \bScribe_References\.Look\(ref \w*([tT]hing|[rR]ock|[cC]hunk|[mM]ineable|[tT]arget)\w* -->
 <!-- hint cs,search: saveCompressible|Compressib -->
+<!-- checked: 1.6, 1.7 -->
 
 **Symptom:** a `Scribe_References` reference to a rock or chunk is null after loading, but not for a damaged or designated one, so a test with such a rock passes.
 
@@ -40,6 +42,7 @@ Without it, give each cache a method that clears it, and call them all from a `G
 
 ## An object whose `ExposeData` throws while loading is null or half loaded, depending on the pass
 <!-- hint cs,search: \b(DoAllPostLoadInits|ResolveAllCrossReferences|SaveableFromNode)\b -->
+<!-- checked: 1.6, 1.7 -->
 
 **Do:** if a half-loaded object is unsafe to use, save it through a wrapper `IExposable` that calls the object's `ExposeData()` itself in a try/catch, and marks it as unusable when any pass throws. `SavedManagerRun` in Colony Manager Redux does this.
 
