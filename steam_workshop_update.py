@@ -600,10 +600,15 @@ def check_item(details, item_id, appid):
         raise RuntimeError(f"Workshop item {item_id} belongs to app {details['appid']}, not {appid}.")
 
 
-def update_item_in_session(cm, appid, item_id, plan, check_only):
+def update_item_in_session(cm, appid, item_id, plan, check_only, public_tags):
     details = fetch_session_details(cm, item_id)
     check_item(details, item_id, appid)
     title = details["title"]
+    if public_tags and not details["tags"]:
+        raise RuntimeError(
+            f"Steam reports no tags on '{title}' after the login, but its public details have "
+            f"[{', '.join(public_tags)}]. Nothing was changed, because an update could remove those tags."
+        )
     new_tags, new_description = plan(details)
     if check_only:
         print(f"Logged in to Steam. Tags on '{title}': [{', '.join(details['tags'])}]")
@@ -667,7 +672,10 @@ def write_session(session_file, username, steamid, refresh_token):
         json.dump({"account": username, "steamid": steamid, "refresh_token": refresh_token}, f)
 
 
-def update_item(appid, item_id, plan, username, password, shared_secret, check_only=False, session_file=None):
+def update_item(
+    appid, item_id, plan, username, password, shared_secret, check_only=False, session_file=None, public_tags=None
+):
+    """Logs in and sends the planned changes. `public_tags` are the item's tags from the Web API, or None if unknown."""
     endpoints = fetch_cm_endpoints()
     session = read_session(session_file, username)
     attempt = 0
@@ -695,7 +703,7 @@ def update_item(appid, item_id, plan, username, password, shared_secret, check_o
                 if session_file:
                     write_session(session_file, username, steamid, refresh_token)
                 session = {"steamid": steamid, "refresh_token": refresh_token}
-            update_item_in_session(cm, appid, item_id, plan, check_only)
+            update_item_in_session(cm, appid, item_id, plan, check_only, public_tags)
             cm.log_off()
             return
         except (*NETWORK_ERRORS, SteamError) as e:
@@ -767,8 +775,9 @@ def main():
         def plan(details):
             return plan_changes(details, versions, args.add, args.remove, description)
 
+        public = None
         if not args.check_login:
-            public = fetch_public_details(args.item_id)
+            public =fetch_public_details(args.item_id)
             if public is None:
                 print(f"Workshop item {args.item_id} isn't publicly visible; it will be read after logging in.")
                 if args.dry_run:
@@ -796,6 +805,7 @@ def main():
             os.environ.get("STEAM_TFASEED"),
             check_only=args.check_login,
             session_file=args.session_file,
+            public_tags=public["tags"] if public else None,
         )
         return 0
     except (*NETWORK_ERRORS, RuntimeError, SteamError, ElementTree.ParseError, UnicodeDecodeError) as e:

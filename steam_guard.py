@@ -17,7 +17,12 @@ import time
 def steam_guard_code(shared_secret, timestamp=None):
     """Generates a Steam Guard mobile authenticator code, the same as steam-totp's generateAuthCode."""
     secret = shared_secret.strip()
-    key = bytes.fromhex(secret) if re.fullmatch(r"[0-9a-fA-F]{40}", secret) else base64.b64decode(secret)
+    try:
+        key = bytes.fromhex(secret) if re.fullmatch(r"[0-9a-fA-F]{40}", secret) else base64.b64decode(secret)
+    except ValueError as e:
+        raise RuntimeError(
+            f"STEAM_TFASEED must be the mobile authenticator's shared_secret, as base64 or 40 hex digits ({e})."
+        ) from e
     counter = int(time.time() if timestamp is None else timestamp) // 30
     digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     start = digest[19] & 0x0F
@@ -35,7 +40,11 @@ def main():
     if not shared_secret:
         print("Error: STEAM_TFASEED must be set.", file=sys.stderr)
         return 1
-    print(steam_guard_code(shared_secret))
+    try:
+        print(steam_guard_code(shared_secret))
+    except RuntimeError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
     return 0
 
 

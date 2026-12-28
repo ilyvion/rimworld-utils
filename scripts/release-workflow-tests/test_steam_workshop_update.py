@@ -14,6 +14,7 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import types
@@ -153,10 +154,11 @@ class CutOffDownload(io.BytesIO):
 
 
 class SteamTestCase(unittest.TestCase):
-    def run_script(self, *args, server=None, servers=None, details=None):
+    def run_script(self, *args, server=None, servers=None, details=None, shared_secret=None):
         """Runs the script; returns its exit code, stdout and stderr. An exception it doesn't handle is a failure.
 
-        `servers` and `details` are what the Web API answers: a string, a stream, or an object to send as JSON."""
+        `servers` and `details` are what the Web API answers: a string, a stream, or an object to send as JSON.
+        `shared_secret` is the value of STEAM_TFASEED."""
 
         def urlopen(url, data=None, timeout=None):
             answer = servers if "GetCMListForConnect" in url else details
@@ -179,6 +181,8 @@ class SteamTestCase(unittest.TestCase):
         ):
             os.environ.pop("GITHUB_ACTIONS", None)
             os.environ.pop("STEAM_TFASEED", None)
+            if shared_secret is not None:
+                os.environ["STEAM_TFASEED"] = shared_secret
             try:
                 code = steam.main()
             except Exception as e:
@@ -203,6 +207,45 @@ class SteamGuardCode(unittest.TestCase):
     def test_a_code_lasts_30_seconds(self):
         self.assertEqual(steam_guard_code(self.SECRET.hex(), 59.9), self.CODES[1])
         self.assertEqual(steam_guard_code(self.SECRET.hex(), 60), self.CODES[2])
+
+
+class MalformedSharedSecret(SteamTestCase):
+    """The scripts end with one line that names the secret and doesn't show its value."""
+
+    # Hex with a digit too few, base64 without its padding, and a character that base64 can't have
+    SECRETS = ("a" * 39, "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA", "é" * 28)
+
+    def check(self, code, out, err, secret):
+        self.assertEqual(code, 1, err)
+        self.assertRegex(err, r"\AError: STEAM_TFASEED must be .*\n\Z")
+        self.assertNotIn(secret, out + err)
+
+    def test_printing_a_code(self):
+        for secret in self.SECRETS:
+            with self.subTest(secret=secret):
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / "steam_guard.py")],
+                    env={**os.environ, "STEAM_TFASEED": secret, "PYTHONUTF8": "1"},
+                    capture_output=True,
+                    encoding="utf-8",
+                    check=False,
+                )
+                self.assertEqual(result.stdout, "")
+                self.check(result.returncode, result.stdout, result.stderr, secret)
+
+    def test_logging_in(self):
+        session = (
+            steam.pb_varint(1, 11)
+            + steam.pb_bytes(2, b"request")
+            + steam.pb_bytes(4, steam.pb_varint(1, steam.GUARD_DEVICE_CODE))
+            + steam.pb_fixed64(5, STEAMID)
+        )
+        for secret in self.SECRETS:
+            with self.subTest(secret=secret):
+                server = FakeSteam(bodies={"BeginAuthSessionViaCredentials": session})
+                result = self.run_script("--check-login", server=server, shared_secret=secret)
+                self.check(*result, secret)
+                self.assertEqual(server.connections, 1, "the script tried again")
 
 
 class Protobuf(unittest.TestCase):
@@ -365,6 +408,37 @@ class Update(SteamTestCase):
         self.assertEqual(code, 0)
         self.assertIn("already up to date", out)
         self.assertEqual(server.connections, 0)
+
+    def test_tags_that_are_missing_after_the_login_stop_the_update(self):
+        for change in (("--add", "1.7"), ("--remove", "1.6")):
+            with self.subTest(change=change):
+                server = FakeSteam()
+                code, _, err = self.run_script(*change, server=server, details=public_details(["Mod", "1.6"]))
+                self.assertEqual(server.updates, [])
+                self.assertEqual(code, 1)
+                self.assertTrue(err.startswith("Error: "), err)
+                self.assertIn("[Mod, 1.6]", err)
+                self.assertEqual(server.connections, 1, "the script tried again")
+
+    def test_an_item_without_tags_gets_its_first(self):
+        server = FakeSteam()
+        code, _, err = self.run_script("--add", "Mod", server=server, details=public_details())
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(server.tags, ["Mod"])
+
+    def test_a_hidden_item_without_tags_gets_its_first(self):
+        hidden = {"response": {"publishedfiledetails": [{"result": 9}]}}
+        server = FakeSteam()
+        code, _, err = self.run_script("--add", "Mod", server=server, details=hidden)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(server.tags, ["Mod"])
+
+    def test_a_login_check_accepts_an_item_without_tags(self):
+        server = FakeSteam()
+        code, out, err = self.run_script("--check-login", "--add", "Mod", server=server)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Would update tags added [Mod]", out)
+        self.assertEqual(server.updates, [])
 
     def test_packets_inside_other_packets_are_read(self):
         for compress in (False, True):
