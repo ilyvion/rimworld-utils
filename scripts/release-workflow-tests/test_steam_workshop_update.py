@@ -212,8 +212,17 @@ class SteamGuardCode(unittest.TestCase):
 class MalformedSharedSecret(SteamTestCase):
     """The scripts end with one line that names the secret and doesn't show its value."""
 
-    # Hex with a digit too few, base64 without its padding, and a character that base64 can't have
-    SECRETS = ("a" * 39, "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA", "é" * 28)
+    # Hex with a digit too few, base64 without its padding, a character that base64 can't have, and base64 of
+    # 3, 0, 19 and 21 bytes
+    SECRETS = (
+        "a" * 39,
+        "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA",
+        "é" * 28,
+        "abcd",
+        "!!!!",
+        "MTIzNDU2Nzg5MDEyMzQ1Njc4OQ==",
+        "MTIzNDU2Nzg5MDEyMzQ1Njc4OTAx",
+    )
 
     def check(self, code, out, err, secret):
         self.assertEqual(code, 1, err)
@@ -401,6 +410,33 @@ class Update(SteamTestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(server.tags, ["Mod", "1.6"])
         self.assertEqual(server.description, "New")
+
+    def run_with_description(self, text, *args):
+        """Runs the script with a description file; returns the result of run_script and the server."""
+        server = FakeSteam(tags=["Mod"], description="Old")
+        with tempfile.TemporaryDirectory() as folder:
+            description = Path(folder, "SteamDescription.txt")
+            description.write_bytes(text.encode("utf-8"))
+            result = self.run_script(
+                "--description-from", str(description), *args, server=server, details=public_details(["Mod"], "Old")
+            )
+        return result, server
+
+    def test_a_description_over_the_limit_is_refused_before_the_login(self):
+        # é is two bytes
+        for mode in ((), ("--dry-run",), ("--check-login",)):
+            with self.subTest(mode=mode):
+                (code, _, err), server = self.run_with_description("é" * 4000, *mode)
+                self.assertEqual(code, 1)
+                self.assertRegex(err, r"\AError: .*SteamDescription\.txt is 8000 bytes.*7999.*\n\Z")
+                self.assertEqual(server.connections, 0)
+
+    def test_a_description_is_measured_as_it_is_sent(self):
+        text = "é" * 3998 + "\n" + "ab"
+        (code, _, err), server = self.run_with_description(text.replace("\n", "\r\n") + "\r\n\r\n")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(text.encode("utf-8")), 7999)
+        self.assertEqual(server.description, text)
 
     def test_an_item_that_is_up_to_date_needs_no_login(self):
         server = FakeSteam()

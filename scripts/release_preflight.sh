@@ -9,7 +9,8 @@
 #   - the Discord announcement made from CHANGELOG.md's Unreleased section, with <new-version> in its
 #     header; "---" separates its messages
 #   - what the release would change in the Workshop item's version tags and description, read from
-#     Steam's public API, which shows nothing about a hidden item. Skipped for a mod without an
+#     Steam's public API, which shows nothing about a hidden item. A description over Steam's limit is
+#     a problem. Skipped for a mod without an
 #     About/PublishedFileId.txt. Needs uv and a network connection.
 #
 # release.md in rimworld-utils describes all the steps of a release.

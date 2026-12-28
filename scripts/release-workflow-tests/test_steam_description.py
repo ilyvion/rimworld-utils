@@ -24,12 +24,12 @@ def steps(workflow):
 
 
 def with_imports(name):
-    """The file and the modules next to it that it imports, directly or not."""
+    """The file and the modules next to it or in folders there that it imports, directly or not."""
     needed = {name}
     if name.endswith(".py"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        for module in re.findall(r"^(?:from|import) (\w+)", text, re.M):
-            imported = str(Path(name).with_name(f"{module}.py"))
+        for module in re.findall(r"^(?:from|import) ([\w.]+)", text, re.M):
+            imported = str(Path(name).parent / f"{module.replace('.', '/')}.py")
             if (ROOT / imported).exists():
                 needed |= with_imports(imported)
     return needed

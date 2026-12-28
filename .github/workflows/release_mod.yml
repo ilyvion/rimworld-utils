@@ -310,6 +310,17 @@ jobs:
                     exit 1
                   fi
 
+            # steam_workshop_update.py refuses such a description too, but it runs after the upload
+            # Tests: scripts/release-workflow-tests/change_note.sh
+            - name: Check Steam Description Size
+              if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' && steps.steam_description.outputs.changed == 'true' }}
+              shell: bash
+              run: |
+                  if ! python3 rimworld-utils/scripts/steam_change_note.py check-description < SteamDescription.txt; then
+                    echo "::error file=SteamDescription.txt,title=Steam Description::SteamDescription.txt is over Steam's size limit for descriptions."
+                    exit 1
+                  fi
+
             # The release already exists when the job is run again after a later step failed. It can also
             # be a draft, if gh was interrupted before publishing it.
             # Tests: scripts/release-workflow-tests/create_release.sh

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The parts of making a Steam Workshop change note that release_mod.yml and the local scripts share,
-and the check of a Workshop description's size.
+and the check of a Workshop description's size. steam_workshop_update.py imports the latter.
 
 Usage: scripts/steam_change_note.py prepare|finish|check|check-description
 
@@ -57,8 +57,16 @@ def fits(text: str, kind: str) -> bool:
     return True
 
 
+def normalize_description(text: str) -> str:
+    """Returns the description as steam_workshop_update.py sends and compares it.
+
+    Steam can return a description with LF or CRLF line endings, and without trailing whitespace.
+    """
+    return text.replace("\r\n", "\n").rstrip()
+
+
 def check_description(text: str) -> bool:
-    return fits(text.replace("\r\n", "\n").rstrip(), "description")
+    return fits(normalize_description(text), "description")
 
 
 def check(markup: str) -> bool:

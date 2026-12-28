@@ -59,6 +59,7 @@ jobs:
                   repository: "ilyvion/rimworld-utils"
                   path: "rimworld-utils"
                   sparse-checkout: |
+                      scripts/steam_change_note.py
                       steam_guard.py
                       steam_session.sh
                       steam_workshop_update.py

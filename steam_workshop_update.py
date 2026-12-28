@@ -53,6 +53,8 @@ import zlib
 import rsa
 import websocket
 
+from scripts.steam_change_note import LIMIT as DESCRIPTION_LIMIT
+from scripts.steam_change_note import normalize_description
 from steam_guard import steam_guard_code
 
 RIMWORLD_APPID = 294100
@@ -535,11 +537,6 @@ def same_tags(a, b):
     return sorted(t.casefold() for t in a) == sorted(t.casefold() for t in b)
 
 
-def normalize_description(text):
-    # Steam stores descriptions with CRLF line endings and without trailing whitespace
-    return text.replace("\r\n", "\n").rstrip()
-
-
 def compute_tags(current, versions, add, remove):
     """Applies the requested changes to the current tags, keeping the order of tags that stay."""
     supported = {v.casefold() for v in versions or []}
@@ -726,6 +723,15 @@ def read_supported_versions(about_path):
     return versions
 
 
+def read_description(path):
+    with open(path, encoding="utf-8") as f:
+        description = f.read()
+    size = len(normalize_description(description).encode("utf-8"))
+    if size > DESCRIPTION_LIMIT:
+        raise RuntimeError(f"{path} is {size} bytes long, but Steam's limit for a description is {DESCRIPTION_LIMIT}.")
+    return description
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Update the tags and description of a Steam Workshop item.",
@@ -767,17 +773,14 @@ def main():
 
     try:
         versions = read_supported_versions(args.versions_from) if args.versions_from else None
-        description = None
-        if args.description_from:
-            with open(args.description_from, encoding="utf-8") as f:
-                description = f.read()
+        description = read_description(args.description_from) if args.description_from else None
 
         def plan(details):
             return plan_changes(details, versions, args.add, args.remove, description)
 
         public = None
         if not args.check_login:
-            public =fetch_public_details(args.item_id)
+            public = fetch_public_details(args.item_id)
             if public is None:
                 print(f"Workshop item {args.item_id} isn't publicly visible; it will be read after logging in.")
                 if args.dry_run:

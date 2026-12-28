@@ -36,7 +36,7 @@ Each skill writes a marker file in the mod's root when everything passed, and `b
 
 ## 4. Rehearse
 
-`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
+`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. A `SteamDescription.txt` over Steam's limit is a problem. It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
 
 The Steam login needs GitHub's secrets, so only a workflow can check it. In the mod's repository, start 'Update Steam Description' by hand with `check_only`: it logs in, shows what differs, and changes nothing. The mod's workflow file `steam-description.yml` has to pass the input on:
 
@@ -94,7 +94,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 The mod's `release.yml` runs `build_mod.yml`, which builds every supported version, and then `release_mod.yml`, which does the following. For a pre-release, it leaves out everything about Steam and Discord.
 
 1. Checks that the tag matches `<modVersion>`, and that GitHub can verify its signature.
-2. Takes the notes from the version's section in `CHANGELOG.md`, converts them to Steam markup, and checks that Steam accepts them as a change note.
+2. Takes the notes from the version's section in `CHANGELOG.md`, converts them to Steam markup, and checks that Steam accepts them as a change note. If `SteamDescription.txt` changed since the last regular release, checks that it is within Steam's limit.
 3. Creates the GitHub release, with the mod as a zip.
 4. Uploads the mod and the change note to the Workshop with SteamCMD, and `About/Preview.png` if it changed since the last regular release.
 5. Makes the item's version tags match `<supportedVersions>`, and updates its description if `SteamDescription.txt` changed since the last regular release.

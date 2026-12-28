@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests how release_mod.yml makes the Steam change note and which ones it stops the release for, and
-# that scripts/steam_markup.sh converts the same way. The steps run with only the rimworld-utils files
+# Tests how release_mod.yml makes the Steam change note, which change notes and descriptions it stops the
+# release for, and that scripts/steam_markup.sh converts the same way. The steps run with only the rimworld-utils files
 # that the workflow checks out. Needs PyYAML, and the steamdown checkout that steam_markup.sh describes.
 #
 # Usage: scripts/release-workflow-tests/change_note.sh
@@ -23,6 +23,7 @@ for file, name in {
     "prepare": "Prepare Changelog for Steam",
     "strip": "Strip List Item Indentation from Steam Markup",
     "check": "Check Steam Change Note",
+    "description": "Check Steam Description Size",
 }.items():
     (base / f"{file}.sh").write_text(steps[name]["run"], encoding="utf-8")
 for file in steps["Checkout rimworld-utils Repository"]["with"]["sparse-checkout"].split():
@@ -30,8 +31,9 @@ for file in steps["Checkout rimworld-utils Repository"]["with"]["sparse-checkout
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(root / file, target)
 names = list(steps)
-if names.index("Check Steam Change Note") > names.index("Create Release"):
-    sys.exit("The change note is checked after the GitHub release is created")
+for name in ("Check Steam Change Note", "Check Steam Description Size"):
+    if names.index(name) > names.index("Create Release"):
+        sys.exit(f"'{name}' runs after the GitHub release is created")
 PY
 cd "$base" || exit 1
 
@@ -83,6 +85,15 @@ check "a change note of 8000 bytes stops the release"
 
 ! run_step check STEAM_MARKUP 'A "quoted" word.' && rg -q -F 'double quote' log && rg -q '^::error ' log
 check "a double quote stops the release"
+
+# The step reads the mod's SteamDescription.txt, not a variable.
+printf '%s\r\n' "$fits" >SteamDescription.txt
+run_step description UNUSED '' && rg -q -F '7999 bytes (limit 7999)' log
+check "a description of 7999 bytes is accepted"
+
+printf '%s\n' "${fits}a" >SteamDescription.txt
+! run_step description UNUSED '' && rg -q -F "1 bytes over Steam's description limit" log && rg -q '^::error ' log
+check "a description of 8000 bytes stops the release"
 
 cd / && rm -rf "$base"
 exit "$failed"

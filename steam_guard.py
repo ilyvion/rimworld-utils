@@ -13,12 +13,17 @@ import struct
 import sys
 import time
 
+# The size in bytes of every shared_secret. steamguard-cli, which sets up authenticators, requires it too.
+SECRET_SIZE = 20
+
 
 def steam_guard_code(shared_secret, timestamp=None):
     """Generates a Steam Guard mobile authenticator code, the same as steam-totp's generateAuthCode."""
     secret = shared_secret.strip()
     try:
         key = bytes.fromhex(secret) if re.fullmatch(r"[0-9a-fA-F]{40}", secret) else base64.b64decode(secret)
+        if len(key) != SECRET_SIZE:
+            raise ValueError(f"it has {len(key)} bytes, not {SECRET_SIZE}")
     except ValueError as e:
         raise RuntimeError(
             f"STEAM_TFASEED must be the mobile authenticator's shared_secret, as base64 or 40 hex digits ({e})."
