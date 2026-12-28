@@ -13,7 +13,11 @@ internal sealed class DefTextureFlags
 
     private DefTextureFlags() { }
 
-    public static DefTextureFlags For(string loadFolder)
+    /// <summary>
+    /// Reads the flags from the Defs of <paramref name="loadFolder"/>. Files that can't be read are
+    /// named in <paramref name="log"/> and skipped, as the game's bake skips them.
+    /// </summary>
+    public static DefTextureFlags For(string loadFolder, Action<string>? log = null)
     {
         DefTextureFlags flags = new();
         var defs = Path.Combine(loadFolder, "Defs");
@@ -28,8 +32,12 @@ internal sealed class DefTextureFlags
                 {
                     document.Load(file);
                 }
-                catch (XmlException)
+                catch (Exception e)
                 {
+                    log?.Invoke(
+                        $"{file}: any <borderMipMaps> and <uncompressed> in it are ignored, since it "
+                            + $"can't be read: {e.Message}"
+                    );
                     continue;
                 }
                 AddMarked(document, "borderMipMaps", flags.borderMipMaps);

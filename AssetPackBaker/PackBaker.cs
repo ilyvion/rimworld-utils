@@ -67,7 +67,7 @@ internal static class PackBaker
     public static BakeResult Bake(string loadFolder, Action<string>? log = null)
     {
         loadFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(loadFolder));
-        var flags = DefTextureFlags.For(loadFolder);
+        var flags = DefTextureFlags.For(loadFolder, log);
         var textures = TextureSources(loadFolder, log);
         var sounds = SoundSources(loadFolder);
 
@@ -119,30 +119,51 @@ internal static class PackBaker
             return new BakeResult(writer.Count, writer.Deduplicated, [.. errors.Order()]);
         }
 
-        var output = Path.Combine(loadFolder, PackFileName);
         if (sources.Count == 0)
         {
             // The game rejects a pack with an empty manifest as damaged.
-            File.Delete(output);
+            _ = RemovePack(loadFolder);
+            return new BakeResult(0, 0, []);
         }
-        else
+
+        var output = Path.Combine(loadFolder, PackFileName);
+        var temporary = output + ".tmp";
+        try
         {
-            var temporary = output + ".tmp";
-            try
-            {
-                writer.Write(temporary);
-                File.Move(temporary, output, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
+            writer.Write(temporary);
+            File.Move(temporary, output, overwrite: true);
         }
+        finally
+        {
+            File.Delete(temporary);
+        }
+        RemoveSidecars(output);
+        return new BakeResult(writer.Count, writer.Deduplicated, []);
+    }
+
+    /// <summary>
+    /// Deletes a load folder's pack and its sidecar files. The game would go on loading the
+    /// textures and sounds in it. Returns whether there was a pack.
+    /// </summary>
+    public static bool RemovePack(string loadFolder)
+    {
+        if (!Directory.Exists(loadFolder))
+        {
+            return false;
+        }
+        var pack = Path.Combine(loadFolder, PackFileName);
+        var existed = File.Exists(pack);
+        File.Delete(pack);
+        RemoveSidecars(pack);
+        return existed;
+    }
+
+    private static void RemoveSidecars(string pack)
+    {
         foreach (var suffix in SidecarSuffixes)
         {
-            File.Delete(output + suffix);
+            File.Delete(pack + suffix);
         }
-        return new BakeResult(writer.Count, writer.Deduplicated, []);
     }
 
     /// <summary>
@@ -197,6 +218,10 @@ internal static class PackBaker
         return sources;
     }
 
+    /// <summary>
+    /// Sound files under <c>Sounds</c>, following symbolic links to files and folders, as the
+    /// game's bake does for sounds but not for textures.
+    /// </summary>
     internal static List<string> SoundSources(string loadFolder)
     {
         var root = Path.Combine(loadFolder, SoundsFolder);

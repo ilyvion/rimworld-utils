@@ -2,7 +2,7 @@ namespace AssetPackBaker.GameCheck;
 
 /// <summary>
 /// Writes a load folder with a texture for each choice a baker makes: format, swizzle, mip map
-/// filter, transparency, size and file type.
+/// filter, transparency, size and file type, and with links to textures and sounds.
 /// </summary>
 internal static class SampleMod
 {
@@ -82,6 +82,26 @@ internal static class SampleMod
 
         Add("Sounds/Sound.wav", [.. Enumerable.Range(0, 5000).Select(i => Random(i, 0, 0))]);
         Add("Sounds/Sound.ogg", [.. Enumerable.Range(0, 5000).Select(i => Random(i, 1, 0))]);
+
+        // Links, which bakers follow for sounds and skip for textures.
+        Add("Linked/File.png", Images.Png(32, 32, Mixed));
+        Add("Linked/File.ogg", [1]);
+        Add("Linked/Folder/Inside.png", Images.Png(32, 32, Smooth));
+        Add("Linked/Folder/Inside.ogg", [2]);
+        foreach (
+            var (part, extension) in (ReadOnlySpan<(string, string)>)
+                [("Textures", ".png"), ("Sounds", ".ogg")]
+        )
+        {
+            _ = File.CreateSymbolicLink(
+                Path.Combine(folder, part, "LinkedFile" + extension),
+                Path.Combine(folder, "Linked", "File" + extension)
+            );
+            _ = Directory.CreateSymbolicLink(
+                Path.Combine(folder, part, "LinkedFolder"),
+                Path.Combine(folder, "Linked", "Folder")
+            );
+        }
     }
 
     private static (byte R, byte G, byte B, byte A) Mixed(int x, int y) =>

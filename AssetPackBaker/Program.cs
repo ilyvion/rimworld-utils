@@ -48,7 +48,21 @@ internal static class Program
             return false;
         }
 
-        var loadFolders = LoadFolders.All(modRoot).Where(PackBaker.HasBakeableContent).ToList();
+        List<string> loadFolders = [];
+        foreach (var loadFolder in LoadFolders.All(modRoot))
+        {
+            if (PackBaker.HasBakeableContent(loadFolder))
+            {
+                loadFolders.Add(loadFolder);
+            }
+            else if (PackBaker.RemovePack(loadFolder))
+            {
+                Console.WriteLine(
+                    $"{loadFolder}: removed {PackBaker.PackFileName}, since the folder has no "
+                        + "textures or sounds"
+                );
+            }
+        }
         if (loadFolders.Count == 0)
         {
             Console.WriteLine(

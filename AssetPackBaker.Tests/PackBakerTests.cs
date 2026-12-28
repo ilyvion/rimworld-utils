@@ -134,6 +134,71 @@ public class PackBakerTests
     }
 
     [Fact]
+    public void BakeFollowsLinksToSoundsButNotToTextures()
+    {
+        using TempDirectory folder = new();
+        using TempDirectory elsewhere = new();
+        var image = Images.Png(8, 8, (_, _) => (1, 2, 3, 255));
+        _ = folder.File("Textures/Real.png", image);
+        _ = folder.File("Sounds/Real.ogg", [1]);
+        _ = File.CreateSymbolicLink(
+            Path.Combine(folder.Path, "Textures/Linked.png"),
+            elsewhere.File("Linked.png", image)
+        );
+        _ = File.CreateSymbolicLink(
+            Path.Combine(folder.Path, "Sounds/Linked.ogg"),
+            elsewhere.File("Linked.ogg", [2])
+        );
+        _ = elsewhere.File("Folder/Inside.png", image);
+        _ = elsewhere.File("Folder/Inside.ogg", [3]);
+        foreach (var part in (string[])["Textures", "Sounds"])
+        {
+            _ = Directory.CreateSymbolicLink(
+                Path.Combine(folder.Path, part, "LinkedFolder"),
+                Path.Combine(elsewhere.Path, "Folder")
+            );
+        }
+
+        Assert.True(PackBaker.Bake(folder.Path).Succeeded);
+
+        PackReader pack = new(Path.Combine(folder.Path, "Assets.zip"));
+        Assert.Equal(
+            [
+                "Sounds/Linked.ogg",
+                "Sounds/LinkedFolder/Inside.ogg",
+                "Sounds/Real.ogg",
+                "Textures/Real.png.dds",
+            ],
+            pack.Manifest.Keys.Order(StringComparer.Ordinal)
+        );
+        Assert.Equal([2], pack.Entries["Sounds/Linked.ogg"].Content);
+    }
+
+    [Fact]
+    public void BakeNamesDefsFilesItCannotRead()
+    {
+        using TempDirectory folder = new();
+        _ = folder.File("Textures/A.png", Images.Png(32, 32, (x, y) => ((byte)x, (byte)y, 7, 255)));
+        var malformed = folder.File("Defs/Malformed.xml", "<Defs><ThingDef></Defs>");
+        var unreadable = Path.Combine(folder.Path, "Defs", "Unreadable.xml");
+        _ = File.CreateSymbolicLink(unreadable, Path.Combine(folder.Path, "Missing.xml"));
+        _ = folder.File(
+            "Defs/Valid.xml",
+            "<Defs><graphicData><texPath>A</texPath><uncompressed>true</uncompressed></graphicData></Defs>"
+        );
+        List<string> log = [];
+
+        var exception = Record.Exception(() => PackBaker.Bake(folder.Path, log.Add));
+
+        Assert.Null(exception);
+        Assert.Equal(2, log.Count);
+        Assert.Contains(log, line => line.StartsWith(malformed + ": ", StringComparison.Ordinal));
+        Assert.Contains(log, line => line.StartsWith(unreadable + ": ", StringComparison.Ordinal));
+        PackReader pack = new(Path.Combine(folder.Path, "Assets.zip"));
+        Assert.Equal("32 32 6 4 1 0", pack.TextureInfo["Textures/A.png.dds"]);
+    }
+
+    [Fact]
     public void TextureSourcesSkipPsdShadowedBySibling()
     {
         using TempDirectory folder = new();
