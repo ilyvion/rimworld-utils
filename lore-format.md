@@ -59,6 +59,6 @@ Check each claim with the decompiler MCP or the vanilla defs, on 1.6 and 1.7, an
 - **Wrong**: correct it as soon as you find out. If nothing true is left, delete it.
 - **Checked**: update the `checked` comment, say in the text where versions differ, and remove what was settled from `**Unverified:**`.
 - **No longer needed**: delete an entry when no supported version has the behavior, or when a build error or analyzer reports the mistake with its fix.
-- **Renamed**: search for the old heading with `rg`, since other files refer to entries by file and heading.
+- **Renamed**: correct the references to the old heading, which `scripts/check_agent_docs.py` reports.
 
 Run `scripts/check_agent_docs.py` afterwards, and `scripts/check_lore_samples.py` if the entry has a C# sample.

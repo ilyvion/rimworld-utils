@@ -10,7 +10,8 @@
 #   lint     shellcheck (warnings and errors), ruff and actionlint, over tracked and new files, and
 #            check_agent_docs.py
 #   lore     check_lore_samples.py, without the samples that need ilyvion.Laboratory
-#   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes
+#   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes,
+#            then check_lore_samples.py with the samples that need ilyvion.Laboratory
 #
 # Without arguments, all groups run. The checks run at the same time; a failed one's output is
 # printed. The linters are run by uvx in the versions below.
@@ -31,7 +32,7 @@ for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint | lore | testkit) groups+=("$arg") ;;
         -h | --help)
-            sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,19s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -47,7 +48,7 @@ selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 needed=()
 { selected dotnet || selected scripts || selected lore || selected testkit; } && needed+=(dotnet)
 selected scripts && needed+=(jq node python3 rg ssh-keygen)
-selected lore && needed+=(python3)
+{ selected lore || selected testkit; } && needed+=(python3)
 selected lint && needed+=(python3 uvx)
 missing=()
 for command in "${needed[@]}"; do
@@ -78,6 +79,15 @@ run_shellcheck() {
     uvx --from "$SHELLCHECK" shellcheck --severity=warning "${files[@]}"
 }
 
+# One after the other: both build ilyvion.Laboratory, whose builds unpack its last release into the same
+# folder.
+check_with_laboratory() {
+    local failed=0
+    scripts/check_testkit.sh || failed=1
+    scripts/check_lore_samples.py --with-laboratory || failed=1
+    return "$failed"
+}
+
 if selected dotnet; then
     start "dotnet test" dotnet test rimworld-utils.slnx -warnaserror --nologo
 fi
@@ -99,7 +109,7 @@ if selected lore; then
     start "lore samples" scripts/check_lore_samples.py
 fi
 if selected testkit; then
-    start TestKit scripts/check_testkit.sh
+    start "TestKit, and lore samples with the Laboratory" check_with_laboratory
 fi
 
 failed=0

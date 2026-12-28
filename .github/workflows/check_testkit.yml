@@ -1,6 +1,7 @@
-# Builds TestKit/ against DevTools and ilyvion.Laboratory. The CI of this repository and of
-# ilyvion.Laboratory both call it: a TestKit change can need Laboratory code that isn't pushed yet, so
-# only the Laboratory's own run, which comes after that push, fails on it.
+# Builds TestKit/ against DevTools and ilyvion.Laboratory, and compiles the samples in lore/ with
+# ilyvion.Laboratory. The CI of this repository and of ilyvion.Laboratory both call it: a change here can
+# need Laboratory code that isn't pushed yet, so only the Laboratory's own run, which comes after that push,
+# fails on it.
 name: Check TestKit Workflow
 
 on:
@@ -8,7 +9,7 @@ on:
         inputs:
             laboratory_required:
                 type: boolean
-                description: "Fail when TestKit doesn't build with ilyvion.Laboratory, instead of only warning about it"
+                description: "Fail when TestKit or the lore samples don't build with ilyvion.Laboratory, instead of only warning about it"
                 default: true
                 required: false
 
@@ -65,3 +66,17 @@ jobs:
               if: ${{ !cancelled() && !inputs.laboratory_required && steps.with_laboratory.outcome == 'failure' }}
               shell: bash
               run: echo "::warning title=TestKit Doesn't Build With ilyvion.Laboratory::TestKit doesn't build with the ilyvion.Laboratory on GitHub. If it needs Laboratory commits that aren't pushed yet, push them; the Laboratory's CI then runs this check again."
+
+            # After the TestKit build, not next to it: both build ilyvion.Laboratory.
+            - name: Compile Lore Samples With ilyvion.Laboratory
+              id: lore_samples
+              if: ${{ !cancelled() }}
+              continue-on-error: ${{ !inputs.laboratory_required }}
+              shell: bash
+              working-directory: "rimworld-utils"
+              run: scripts/check_lore_samples.py --with-laboratory
+
+            - name: Warn About Lore Samples
+              if: ${{ !cancelled() && !inputs.laboratory_required && steps.lore_samples.outcome == 'failure' }}
+              shell: bash
+              run: echo "::warning title=Lore Samples Don't Compile With ilyvion.Laboratory::The samples in lore/ don't compile with the ilyvion.Laboratory on GitHub. If they need Laboratory commits that aren't pushed yet, push them; the Laboratory's CI then runs this check again."

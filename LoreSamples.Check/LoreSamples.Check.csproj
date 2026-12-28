@@ -2,7 +2,7 @@
     <!--
         Compiles the C# samples in lore/ with the settings and references of a mod.
         scripts/check_lore_samples.py puts them into the files in Samples/, writes the result to
-        obj/samples/, and builds this project. It isn't in rimworld-utils.slnx, since it needs those files.
+        the folder in LoreSamplesFolder, and builds this project. It isn't in rimworld-utils.slnx, since it needs those files.
     -->
     <PropertyGroup>
         <OutputPath>bin/$(RimWorldVersion)</OutputPath>
@@ -17,7 +17,7 @@
         <CheckLaboratoryVersion>false</CheckLaboratoryVersion>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="obj/samples/*.cs" />
+        <Compile Include="$(LoreSamplesFolder)*.cs" />
     </ItemGroup>
-    <Import Project="obj/samples/Publicize.props" />
+    <Import Project="$(LoreSamplesFolder)Publicize.props" />
 </Project>

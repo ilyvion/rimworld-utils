@@ -37,8 +37,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
-| A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` leaves out |
-| `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it |
+| A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` runs in its `testkit` group |
+| `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
@@ -62,4 +62,4 @@ Run only what covers the change, and run independent checks at the same time. `s
 
 The mods use this directory's working tree through symlinks and imports, so an edit takes effect in all of them at once, before it is committed. Another session may be running a script while you edit it: the `{ }` group around each script makes Bash read it whole first, so only runs that start later use the edit. Their GitHub workflows use the pushed `main`.
 
-TestKit uses ilyvion.Laboratory, and the Laboratory's workflows use this repository, so push this repository first and the Laboratory after it. `.github/workflows/check_testkit.yml` allows for that order: in this repository's CI, TestKit not building with the pushed Laboratory is only a warning, and the Laboratory's own CI calls the same workflow and fails on it.
+TestKit and some lore samples use ilyvion.Laboratory, and the Laboratory's workflows use this repository, so push this repository first and the Laboratory after it. `.github/workflows/check_testkit.yml` allows for that order: in this repository's CI, TestKit or the samples not building with the pushed Laboratory is only a warning, and the Laboratory's own CI calls the same workflow and fails on it.

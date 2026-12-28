@@ -120,6 +120,54 @@ class CheckAgentDocsTests(unittest.TestCase):
             "`scripts/build.sh '--quoted'`",
         )
 
+    def write_sections(self):
+        self.write(
+            "repo/lore/ui.md",
+            "# UI\n\n## Set `a` on a menu\n\n**Do:** x\n\n## 2. Numbered\n\n**Do:** x\n\n## Explained (`b`, c)\n\n**Do:**\n\n"
+            "- **Bold rule:** text.\n- Run it on 1.7 only, always.\n\n| Cell | Text |\n\n```md\n## In code\n```\n",
+        )
+        self.write("repo/lore/other.md", "## Elsewhere\n\n**Do:** x\n")
+
+    def test_reports_references_to_missing_sections(self):
+        self.write_sections()
+        for text in (
+            '`lore/ui.md`, "Gone"',
+            'See `ui.md`\'s "Gone" section.',
+            '`ui.md` (see "Gone")',
+            '`ui.md` in `rimworld-utils`, "Gone".',
+            '[ui](../lore/ui.md), "Gone"',
+            'ui.md, "Gone"',
+            '`ui.md`, "Numbered" and "Gone"',
+            '"Gone" in `ui.md`',
+            '`ui.md`, "Set `b` on a menu"',
+            '`ui.md`, "In code"',
+        ):
+            self.assert_problem(text, "ui.md has no section")
+        self.assert_problem('# Doc\n\n("Gone" below)', 'doc.md has no section "Gone"', line=3)
+        self.assert_problem('`ui.md`, and "Numbered" in `other.md`', 'other.md has no section "Numbered"')
+
+    def test_accepts_references_to_sections(self):
+        self.write_sections()
+        self.assert_accepted(
+            '`ui.md`, "Set `a` on a menu".',
+            '`lore/ui.md`, "Numbered", "2. Numbered" and "Explained".',
+            '`ui.md`, "Explained (`b`, c)"',
+            '`ui.md`, "Bold rule", "Cell" and "Run it on 1.7 only"',
+            '`ui.md`, and "Elsewhere" in `other.md`',
+            '# Doc\n\nSee "Doc" above.',
+        )
+
+    def test_does_not_take_other_quoted_text_for_a_section(self):
+        self.write_sections()
+        self.assert_accepted(
+            '`ui.md` has an "every change" rule.',
+            '`ui.md`. "Gone" is a word.',
+            "| `ui.md` | \"Gone\" |",
+            '"The versions" below means these.',
+            '`README.md`, "Gone"',
+            '`Source/Mod/gone.md`, "Gone"',
+        )
+
     def test_reports_unknown_skills(self):
         self.assert_accepted("The `run` skill, or `/run 1.7`, uses `/tmp`.")
         self.assert_problem("Use the `gone` skill.", "the skill gone")

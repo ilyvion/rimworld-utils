@@ -82,8 +82,8 @@ class CheckLoreSamplesTests(unittest.TestCase):
         self.builds = calls.read_text().splitlines()
         return result
 
-    def generated(self, name):
-        return (self.repo / "LoreSamples.Check/obj/samples" / name).read_text(encoding="utf-8")
+    def generated(self, name, variant="without-laboratory"):
+        return (self.repo / "LoreSamples.Check/obj/samples" / variant / name).read_text(encoding="utf-8")
 
     def assert_problem(self, wrapper, message):
         self.write("rimworld-utils/LoreSamples.Check/Samples/Ui.cs", wrapper)
@@ -160,6 +160,14 @@ if (x)
         self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
         self.assertEqual(0, self.run_check("--with-laboratory").returncode)
         self.assertEqual(2, sum("LoreSamplesWithLaboratory=true" in line for line in self.builds))
+
+    def test_each_variant_has_a_folder_of_its_own_for_the_samples(self):
+        self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
+        for variant, args in (("without-laboratory", ()), ("with-laboratory", ("--with-laboratory",))):
+            self.run_check(*args)
+            self.assertEqual(2, sum(f"LoreSamplesFolder=obj/samples/{variant}/ " in line for line in self.builds))
+        for variant in ("without-laboratory", "with-laboratory"):
+            self.assertIn("first();", self.generated("Ui.cs", variant))
 
     def test_a_mods_scripts_symlink_checks_rimworld_utils(self):
         (self.base / "mod").mkdir()

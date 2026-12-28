@@ -10,6 +10,8 @@ Reports each:
   relative link to a file that doesn't exist
   path in code (`...` or a shell code block) to a file or folder that doesn't exist
   --option after a script's name, in the same command, that the script doesn't contain
+  section, named as `file.md`, "Name" or "Name" in `file.md` or "Name" below, that isn't a heading, bold
+    text, a table cell or the start of a list item in that file
   skill, named as `name` skill or `/name`, that doesn't exist
   lore hint that ~/.claude/hooks/suggest-lore.py can't use
   lore entry that doesn't have the format that lore-format.md describes
@@ -72,6 +74,21 @@ QUOTED_RE = re.compile(r"'[^']*'|\"[^\"]*\"")
 SEPARATOR_RE = re.compile(r"\s\|\s|;|&&|\|\|")
 OPTION_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 
+HEADING_RE = re.compile(r"#{1,6}\s+(.+?)(?:\s+#+)?\s*$")
+BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+LIST_ITEM_RE = re.compile(r"\s*(?:[-*]|\d+\.)\s+(.+)")
+# One or more section names, each in double quotes. Quoted text that isn't one mostly starts in lower case.
+SECTION_RE = re.compile(r"\"((?=[A-Z0-9`])(?:`[^`]*`|[^\"`])+)\"")
+SECTIONS = rf"{SECTION_RE.pattern}(?:(?:, (?:and |or )?| and | or ){SECTION_RE.pattern})*"
+DOC_NAME = r"(?<![\w./~-])((?:~/|/)?[\w./-]+\.md)`?"
+# `ui.md`, "Name"; `ui.md`'s "Name"; `ui.md` (see "Name"); `ui.md` in `rimworld-utils`, "Name"
+SECTIONS_AFTER_DOC_RE = re.compile(
+    rf"{DOC_NAME}(?: in `[^`]+`)?[^\"`|.;]{{0,20}}?(?P<sections>{SECTIONS})(?! in `?{DOC_NAME})"
+)
+SECTIONS_BEFORE_DOC_RE = re.compile(rf"(?P<sections>{SECTIONS}) in `?{DOC_NAME}")
+# Not '"Name" below means …', which defines a term.
+SECTIONS_HERE_RE = re.compile(rf"(?P<sections>{SECTIONS}) (?:below|above)\b(?! means\b)")
+
 
 class Checker:
     def __init__(self, root, home):
@@ -89,6 +106,7 @@ class Checker:
         }
         self.problems = []
         self.skipped = set()
+        self.sections = {}
 
     def git_files(self, *args):
         listed = subprocess.run(
@@ -149,6 +167,7 @@ class Checker:
             for mention in SKILL_RE.finditer(line):
                 for name in re.findall(r"`([^`]+)`", mention[1]):
                     self.check_skill(name, lambda message: report(number, message))
+            self.check_sections(doc, line, lambda message: report(number, message))
             for link in LINK_RE.finditer(CODE_SPAN_RE.sub("", line)):
                 target = unquote(link[1].split("#")[0])
                 if not target or re.match(r"[a-z][a-z0-9+.-]*:", target):
@@ -156,6 +175,56 @@ class Checker:
                 path = os.path.normpath(os.path.join(os.path.dirname(doc), target))
                 if path not in self.files and path not in self.folders:
                     report(number, f"the link's target {target} doesn't exist")
+
+    def check_sections(self, doc, line, report):
+        for pattern in (SECTIONS_AFTER_DOC_RE, SECTIONS_BEFORE_DOC_RE, SECTIONS_HERE_RE):
+            for reference in pattern.finditer(line):
+                if pattern is SECTIONS_HERE_RE:
+                    name = os.path.basename(doc)
+                    files = [self.root / doc]
+                else:
+                    name = reference.groups()[0 if pattern is SECTIONS_AFTER_DOC_RE else -1]
+                    # A missing file is reported where the docs name it in code or a link.
+                    files = [] if name in OTHER_FILES else self.resolve(doc, name, lambda message: None)
+                if not files:
+                    continue
+                for section in SECTION_RE.findall(reference["sections"]):
+                    if not any(self.has_section(file, section.rstrip(".,:")) for file in files):
+                        report(f'{name} has no section "{section}"')
+
+    def has_section(self, path, section):
+        if path not in self.sections:
+            self.sections[path] = self.read_sections(path)
+        names, items = self.sections[path]
+        return section in names or any(item.startswith(section) for item in items)
+
+    def read_sections(self, path):
+        """Returns the headings, bold texts and table cells of a Markdown file, and its list items."""
+        names = set()
+        items = []
+        fence = None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            marker = FENCE_RE.match(line)
+            if fence:
+                if marker and marker[1].startswith(fence) and not marker[2]:
+                    fence = None
+                continue
+            if marker:
+                fence = marker[1]
+                continue
+            heading = HEADING_RE.match(line)
+            if heading:
+                name = heading[1].rstrip(".,:")
+                # References leave out a heading's number and the explanation in parentheses at its end.
+                unnumbered = re.sub(r"^\d+\. ", "", name)
+                names.update((name, unnumbered, re.sub(r" \([^()]*\)$", "", unnumbered)))
+            item = LIST_ITEM_RE.match(line)
+            if item:
+                items.append(item[1])
+            names.update(bold.rstrip(".,:") for bold in BOLD_RE.findall(line))
+            if line.lstrip().startswith("|"):
+                names.update(cell.strip().rstrip(".,:") for cell in line.split("|"))
+        return names, items
 
     def check_lore(self, lines, report):
         heading = None

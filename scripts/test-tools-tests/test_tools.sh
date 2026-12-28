@@ -23,7 +23,7 @@ export PATH="$base/bin:$PATH" CALLS="$base/calls"
 # shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_agent_docs.py" 'echo "agent-docs" >>"$CALLS"; [ "${FAIL:-}" != agent-docs ]'
 # shellcheck disable=SC2016 # expanded by the fake script
-add_script "$repo/scripts/check_lore_samples.py" 'echo "lore-samples" >>"$CALLS"; [ "${FAIL:-}" != lore-samples ]'
+add_script "$repo/scripts/check_lore_samples.py" 'echo "lore-samples$*" >>"$CALLS"; [ "${FAIL:-}" != "lore-samples$*" ]'
 # shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_testkit.sh" 'echo "testkit" >>"$CALLS"; [ "${FAIL:-}" != testkit ]'
 
@@ -67,11 +67,21 @@ run "$repo/scripts/test_tools.sh" scripts
 exited 0 && printed "passes.sh" && [ ! -s "$CALLS" ]
 check "only the named group runs"
 
+run "$repo/scripts/test_tools.sh" lore
+exited 0 && [ "$(<"$CALLS")" = lore-samples ]
+check "the lore group leaves out the samples that need the Laboratory"
+
+for tool in none testkit; do
+    FAIL=$tool run "$repo/scripts/test_tools.sh" testkit
+    [ "$(<"$CALLS")" = $'testkit\nlore-samples--with-laboratory' ]
+    check "the testkit group compiles the samples with the Laboratory after check_testkit.sh (failing: $tool)"
+done
+
 run "$base/mod/scripts/test_tools.sh" scripts
 exited 0 && printed "ok    .claude/skills/b/test_b.py"
 check "a mod's scripts symlink checks rimworld-utils"
 
-for tool in test shellcheck check actionlint agent-docs lore-samples testkit; do
+for tool in test shellcheck check actionlint agent-docs lore-samples testkit lore-samples--with-laboratory; do
     FAIL=$tool run "$repo/scripts/test_tools.sh"
     exited 1 && printed "FAIL  "
     check "a failure of the tool called with '$tool' fails the run"
