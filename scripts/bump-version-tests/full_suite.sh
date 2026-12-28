@@ -17,6 +17,8 @@ echo "dotnet $*"
 STUB
 chmod +x "$base/bin/dotnet"
 export PATH=$base/bin:$PATH
+# Without the installed game, whose runtime would run the unit tests instead of dotnet.
+export STEAM_COMMON=$base/no-steam
 
 # Commits a mod for RimWorld 1.7, and the versions in $OLD_VERSIONS, with the given test projects: unit,
 # game or both.

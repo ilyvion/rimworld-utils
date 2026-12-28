@@ -117,6 +117,15 @@ class FakeGameTests(unittest.TestCase):
         for line in ("Waylith.dll=game", "libpng18.so.18=game", "0Harmony.dll=harmony mod", "Own.dll=built"):
             self.assertIn(f"file={line}\n", output.stdout)
 
+    def test_files_are_put_next_to_the_program_without_replacing_any(self):
+        for name in ("Tests.dll", "Tests.deps.json", "Waylith.dll", "0Harmony.dll", "Program.dll", "de/Tests.dll"):
+            self.write(self.base / "more files" / name, "added")
+        output = self.run_script("--files", "more files", "claim.cs", "argument").stdout
+        for line in ("Tests.dll=added", "Waylith.dll=game", "0Harmony.dll=harmony mod", "Program.dll=built", "de="):
+            self.assertIn(f"file={line}\n", output)
+        self.assertNotIn("deps.json", output)
+        self.assertIn("argument=argument\n", output)
+
     def test_files_that_would_change_what_is_loaded_are_left_out(self):
         output = self.run_script("claim.cs").stdout
         self.assertNotIn("deps.json", output)
@@ -173,8 +182,22 @@ class FakeGameTests(unittest.TestCase):
         self.assertIn(f"The Harmony mod for 1.7 isn't installed in {self.base}/none/1.7/Assemblies", result.stderr)
         self.assertEqual([], self.calls)
 
+    def test_check_only_tells_whether_a_program_could_run(self):
+        result = self.run_script("--check")
+        self.assertEqual((0, "", ""), (result.returncode, result.stdout, result.stderr))
+        result = self.run_script("--check", HARMONY_MOD_DIR=str(self.base / "none"))
+        self.assertEqual(125, result.returncode)
+        self.assertIn("The Harmony mod for 1.7 isn't installed", result.stderr)
+        self.assertEqual([], self.calls)
+
+    def test_check_needs_jq(self):
+        for name in ("bash", "dirname", "readlink"):
+            (self.base / "bin" / name).symlink_to(shutil.which(name))
+        result = self.run_script("--check", PATH=str(self.base / "bin"))
+        self.assertEqual((125, "jq isn't installed.\n"), (result.returncode, result.stderr))
+
     def test_wrong_arguments_are_rejected(self):
-        for args in ([], ["claim.txt"], ["--unknown"], ["missing.cs"]):
+        for args in ([], ["claim.txt"], ["--unknown"], ["missing.cs"], ["--files"], ["--files", "missing", "claim.cs"]):
             with self.subTest(args):
                 self.assertEqual(125, self.run_script(*args).returncode)
                 self.assertEqual([], self.calls)

@@ -36,7 +36,7 @@
 
 **Why:** `HashCode` has a random seed per process, on Mono and on .NET. String hashes depend on where the code runs:
 
-| Hash | 1.6 | 1.7 | .NET outside the game, as in unit tests |
+| Hash | 1.6 | 1.7 | Standard .NET, as in CI's unit tests |
 | --- | --- | --- | --- |
 | `string.GetHashCode()` | Stable | Stable, with the same value as on 1.6 | Random per process |
 | `StringComparer.OrdinalIgnoreCase.GetHashCode(text)` | Stable | Random per process | Random per process |

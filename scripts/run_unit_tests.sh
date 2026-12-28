@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 
-# Builds and runs a mod's unit tests that don't need the game, for each RimWorld version: on .NET
-# for 1.7, and on Mono, in a container, for earlier versions, whose Unity runs mods on a fork of
-# Mono. The container image is only downloaded when there are tests to run on Mono.
+# Builds and runs a mod's unit tests that don't need a running game, for each RimWorld version: on
+# .NET for 1.7, and on Mono, in a container, for earlier versions, whose Unity runs mods on a fork
+# of Mono. The container image is only downloaded when there are tests to run on Mono.
+#
+# 1.7 has a modified .NET runtime, on which Harmony patches, string hashes and assembly loading
+# behave differently. Where the game and the Harmony mod are installed, the tests for 1.7 run on
+# that runtime, with that Harmony. Elsewhere, as in CI, they run on standard .NET with
+# 'dotnet test'. The output says which one ran them.
+#
 # Run it as scripts/run_unit_tests.sh, through the project's scripts symlink to
 # rimworld-utils/scripts. The add-unit-tests skill sets up a mod for it.
 #
@@ -10,11 +16,13 @@
 # bin/<version>. In-game test projects (<Mod>.Tests) are run by run_tests.sh instead.
 #
 # Usage: run_unit_tests.sh [--list] [--filter <text>] [--configuration <name>] [--no-dependencies]
-#                          [--property <name>=<value>]... [<version>...]
+#                          [--standard-dotnet] [--property <name>=<value>]... [<version>...]
 # - --list: Only print the unit test projects, one per line. Prints nothing if there are none.
 # - --filter: Run only the tests whose full name contains <text>.
 # - --configuration: The build configuration. Defaults to Debug.
 # - --no-dependencies: Test the mod as it was last built, without building it.
+# - --standard-dotnet: Run the tests for 1.7 on standard .NET, as CI does, also where the game is
+#   installed.
 # - --property: Passed to dotnet. Can be repeated.
 # - <version>: Defaults to every version in About/About.xml's <supportedVersions>.
 #
@@ -24,6 +32,8 @@
 #
 # Exits with 0 if every test passed or there is no unit test project, with 1 if a build or test
 # failed for any version, and with 2 on a usage error.
+#
+# Tests: scripts/unit-tests-tests/test_run_unit_tests.py
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -41,6 +51,7 @@ usage_error() {
 list=false
 filter=
 configuration=Debug
+standard_dotnet=false
 properties=()
 versions=()
 while [[ $# -gt 0 ]]; do
@@ -56,6 +67,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --no-dependencies) properties+=(--property "BuildProjectReferences=false") ;;
+        --standard-dotnet) standard_dotnet=true ;;
         -*) usage_error "Unknown option: $1" ;;
         *) versions+=("$1") ;;
     esac
@@ -101,14 +113,25 @@ runs_on_dotnet() {
 run_tests() {
     local project=$1 version=$2
     shift 2
+    local assembly missing
+    assembly=$(basename "$project" .csproj)
+    if [[ $version == 1.7 ]] && ! $standard_dotnet; then
+        if missing=$(scripts/run_on_game_runtime.sh --check 2>&1); then
+            echo "Running on the game's own .NET runtime."
+            scripts/run_on_game_runtime.sh --files "$(dirname "$project")/bin/$version" \
+                "$(dirname "$(readlink -f scripts)")/UnitTestRunner/UnitTestRunner.csproj" \
+                "$assembly.dll" ${filter:+"$filter"}
+            return
+        fi
+        echo "Can't run on the game's own .NET runtime: $missing"
+    fi
     if runs_on_dotnet "$version"; then
+        echo "Running on standard .NET."
         dotnet test --no-build --nologo "$@" ${filter:+--filter "FullyQualifiedName~$filter"} \
             "$project"
         return
     fi
 
-    local assembly
-    assembly=$(basename "$project" .csproj)
     if [[ -z $container_engine ]]; then
         echo "Running the tests for RimWorld $version needs podman or docker." >&2
         return 1

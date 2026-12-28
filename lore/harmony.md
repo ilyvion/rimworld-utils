@@ -203,7 +203,7 @@ rg -B2 -A30 "ReflectionTypeLoadException getting types" .savedatafolder/<version
 
 A Harmony version other than the one that the mod was compiled against isn't the cause by itself. `scripts/check_harmony.sh` lists the Harmony API that the built mod uses and the installed Harmony mod lacks.
 
-**Why:** `Assembly.GetTypes()` throws for the whole assembly, and the game then uses no type of it. The game's runtime binds a mod to the loaded `0Harmony.dll` whatever its version, on 1.6 and on 1.7, so only missing API fails. Standard .NET, which runs the unit tests for 1.7, refuses a lower version than the mod was compiled against.
+**Why:** `Assembly.GetTypes()` throws for the whole assembly, and the game then uses no type of it. The game's runtime binds a mod to the loaded `0Harmony.dll` whatever its version, on 1.6 and on 1.7, so only missing API fails. Standard .NET, which runs the unit tests for 1.7 in CI, refuses a lower version than the mod was compiled against.
 
 ## To patch every override of a method, enumerate the subclasses and patch those that declare it
 <!-- hint cs: \bTargetMethods\(\) -->
@@ -269,7 +269,7 @@ A method whose `T` is a struct, such as `Widgets.TextFieldNumeric<T>`, can be pa
 
 Before 1.7, an open generic method can't be patched at all: Harmony throws `NotSupportedException: Specified method is not supported.`
 
-On 1.7, the Harmony mod replaces the method's IL through the game's runtime instead, and keeps the instantiations apart. With the game started with `-harmony-detours`, or on standard .NET, which runs the unit tests for 1.7, the limits of the earlier versions apply.
+On 1.7, the Harmony mod replaces the method's IL through the game's runtime instead, and keeps the instantiations apart. With the game started with `-harmony-detours`, or on standard .NET, which runs the unit tests for 1.7 in CI, the limits of the earlier versions apply.
 
 ## Before 1.7, a patch has no effect on callers compiled before it was applied, if they inlined the method
 <!-- checked: 1.6, 1.7 -->
@@ -286,9 +286,9 @@ On 1.7, the Harmony mod replaces the method's IL through the game's runtime inst
 
 On 1.7, the game needs none of this.
 
-**Why:** the JIT copies small non-virtual methods into their callers. On Mono (1.6 and earlier), which compiles a method on its first call, Harmony replaces the method, not those copies. On 1.7, the game's modified .NET runtime makes such callers use the patch. Standard .NET, which runs the unit tests for 1.7, doesn't, once a caller is optimized.
+**Why:** the JIT copies small non-virtual methods into their callers. On Mono (1.6 and earlier), which compiles a method on its first call, Harmony replaces the method, not those copies. On 1.7, the game's modified .NET runtime makes such callers use the patch. Standard .NET, which runs the unit tests for 1.7 in CI, doesn't, once a caller is optimized.
 
-Laboratory's `InlinedCallersTests` check this: in the game on 1.6 and 1.7, and outside it for every version.
+Laboratory's `InlinedCallersTests` check this: in the game on 1.6 and 1.7, and outside it for every version, on both of 1.7's runtimes.
 
 ## Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods
 <!-- hint cs: \bUnpatchAll\( -->

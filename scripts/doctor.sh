@@ -136,7 +136,7 @@ check always "Steam as a Flatpak" "launching the game" \
 check always "RimWorld 1.7" "installing and testing mods" "install RimWorld in Steam" has_game 1.7
 check always "Steam Linux Runtime 4.0" "launching RimWorld 1.7" \
     "install it in Steam, where it is listed under Tools" has_steam_runtime 1.7
-check always "the Harmony mod" "running mods in the game, check_harmony.sh, run_on_game_runtime.sh" \
+check always "the Harmony mod" "running mods in the game, check_harmony.sh, run_on_game_runtime.sh, run_unit_tests.sh" \
     "subscribe to https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077" test -d "$harmony_mod"
 check always "the DevTools checkout" "building mods with in-game tests, check_testkit.sh" \
     "clone https://github.com/ilyvion/SmashPhil-DevTools to $checkouts/Third-Party/DevTools" \
@@ -158,7 +158,7 @@ check sometimes "podman or docker" "run_unit_tests.sh for RimWorld 1.6 and earli
     has_container_engine
 check sometimes refasmer "generate_refs.sh and check_refs.sh, for mods that build against other mods" \
     "dotnet tool install --global JetBrains.Refasmer.CliTool" has refasmer
-check sometimes jq "check_harmony.sh, release_preflight.sh, run_on_game_runtime.sh, fetch-description.sh" \
+check sometimes jq "check_harmony.sh, release_preflight.sh, run_on_game_runtime.sh, run_unit_tests.sh, fetch-description.sh" \
     "$package" has jq
 check sometimes curl "check_harmony.sh, fetch-description.sh" "$package" has curl
 check sometimes "uv and uvx" "release_preflight.sh, steam_workshop_update.py, test_tools.sh lint" \

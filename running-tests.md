@@ -78,10 +78,11 @@ In-game tests don't run on versions before 1.6. `scripts/smoke.sh [--timeout SEC
 ## Unit tests without the game
 
 ```
-OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full name>] [<version>...]
+OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full name>] [--standard-dotnet] [<version>...]
 ```
 
-- It runs every supported version by default: 1.7 on .NET, earlier ones on Mono in a container, which needs podman or docker. CI does the same.
+- It runs every supported version by default: 1.7 on .NET, earlier ones on Mono in a container, which needs podman or docker.
+- The tests for 1.7 run on the game's own, modified .NET runtime with the Harmony mod's Harmony, or, where these aren't installed, as in CI, on standard .NET. The output says which. Harmony patches, string hashes and assembly loading differ between them (`lore/runtime-17.md`, `lore/harmony.md`), so a test that depends on one of these can fail in CI only: repeat it with `--standard-dotnet`.
 - Run them on every version: versions before 1.7 have code paths of their own that in-game runs on 1.7 don't cover.
 - A failure to load `Assembly-CSharp`, `UnityEngine` or `UnityStubs` means the code under test uses a game type (`Mathf` included).
 - `.claude/skills/add-unit-tests/SKILL.md` lists what behaves differently in xunit and on Mono.

@@ -56,7 +56,7 @@ Check each claim with the decompiler MCP or the vanilla defs, on 1.6 and 1.7, an
 
 On 1.7, `Assembly-CSharp` alone doesn't settle two kinds of claims:
 
-- **The .NET runtime or Harmony** (patches, hashes, exception messages, reflection, loading of assemblies): write a small program that shows it, and run it with `scripts/run_on_game_runtime.sh <file.cs>`. The game's runtime is a modified .NET, so `dotnet run` and the unit tests can give another result.
+- **The .NET runtime or Harmony** (patches, hashes, exception messages, reflection, loading of assemblies): write a small program that shows it, and run it with `scripts/run_on_game_runtime.sh <file.cs>`. The game's runtime is a modified .NET, so `dotnet run`, and unit tests where the game isn't installed, can give another result.
 - **The engine** (IMGUI, cameras, drawing, input, sound, assets): read the engine's code in the decompiler contexts `unitystubs17` (the `UnityEngine` types), `waylith17` and `rimworldhost17` (rendering, windows and text).
 
 ## When to change or retire one
