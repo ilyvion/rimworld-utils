@@ -275,6 +275,48 @@ class MoveEntries(unittest.TestCase):
         self.assertIn("<!-- report: type=opportunities prefix=OPP -->", created)
         self.assertIn("### OPP-001 [dx] No thing for 1.7", created)
 
+    def ideas(self):
+        """Makes the source a report with a name, type and prefix that the mods' reports don't have."""
+        text = SOURCE.replace("type=opportunities prefix=OPP", "type=generic prefix=LIB").replace("OPP-", "LIB-")
+        self.source.unlink()
+        self.source = self.write("rimworld-utils/IDEAS.md", text)
+        self.write_plan(PLAN.replace("OPP-001", "LIB-001").replace("OPP-004", "LIB-004").replace("OPP-002", "LIB-002"))
+        return text
+
+    def test_apply_to_a_report_with_another_name(self):
+        self.ideas()
+        out = self.apply(0, "--to", "OPPORTUNITIES.md", "--write")
+        task_list, source = self.task_list.read_text(), self.source.read_text()
+        self.assertIn("### OPP-009 [dx] No thing for 1.5", task_list)
+        self.assertIn("Do OPP-009 first.", task_list)
+        self.assertIn(
+            "- **Left:** In the mods' own `OPPORTUNITIES.md`: OPP-007 in PowerDiode and OPP-010 in TaskList (the "
+            "test). In this file: LIB-006. HotSwap needs none.",
+            source,
+        )
+        self.assertIn("### LIB-006 [dx] Require that", source)
+        self.assertIn("TaskList OPP-010 mentions LIB-002, which is nothing in that report", out)
+        self.assertFalse((self.root / "rimworld-utils/OPPORTUNITIES.md").exists())
+        self.assertFalse((self.root / "TaskList/IDEAS.md").exists())
+
+    def test_the_other_name_is_needed_and_has_to_be_a_file_name(self):
+        text = self.ideas()
+        self.assertIn("TaskList has no IDEAS.md", self.apply(1, "--write"))
+        self.assertIn("--to needs a file name", self.apply(1, "--to", "../OPPORTUNITIES.md", "--write"))
+        self.assertEqual(self.source.read_text(), text)
+        self.assertEqual(self.task_list.read_text(), MOD_REPORT)
+
+    def test_a_new_report_with_another_name_gets_the_type_of_the_one_next_to_the_source(self):
+        text = self.ideas()
+        self.write_plan(self.plan.read_text().replace('["PowerDiode", "TaskList"]', '["HotSwap", "TaskList"]'))
+        args = ("--to", "OPPORTUNITIES.md", "--create", "--write")
+        self.assertIn("HotSwap has no OPPORTUNITIES.md, and there is none next to", self.apply(1, *args))
+        self.assertEqual(self.source.read_text(), text)
+        self.write("rimworld-utils/OPPORTUNITIES.md", MOD_REPORT)
+        self.apply(0, *args)
+        created = (self.root / "HotSwap/OPPORTUNITIES.md").read_text()
+        self.assertIn("<!-- report: type=opportunities prefix=OPP -->", created)
+
     def test_format_is_a_valid_plan(self):
         example = self.run_script(0, "format").partition("\n")[2].partition("\nEach entry named in")[0]
         self.write("PowerDiode/OPPORTUNITIES.md", MOD_REPORT)

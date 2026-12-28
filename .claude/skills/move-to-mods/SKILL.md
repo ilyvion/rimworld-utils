@@ -1,8 +1,8 @@
 ---
 name: move-to-mods
 disable-model-invocation: true
-description: "Move the open entries of a report (e.g. OPPORTUNITIES.md) that are about other mods into those mods' own reports, and mark them done where they were, with the new IDs. Changes only report files. Use when invoked as /move-to-mods [REPORT] [IDs or additional instructions]."
-argument-hint: "[REPORT] [ID...] [ADDITIONAL-INSTRUCTIONS...]"
+description: "Move the open entries of a report (e.g. OPPORTUNITIES.md) that are about other mods into those mods' own reports, and mark them done where they were, with the new IDs. Changes only report files. Use when invoked as /move-to-mods [REPORT] [--to NAME] [IDs or additional instructions]."
+argument-hint: "[REPORT] [--to NAME] [ID...] [ADDITIONAL-INSTRUCTIONS...]"
 ---
 
 # Move entries to the mods they are about
@@ -10,6 +10,7 @@ argument-hint: "[REPORT] [ID...] [ADDITIONAL-INSTRUCTIONS...]"
 The raw arguments are: $ARGUMENTS
 
 - `REPORT`: the report to move entries from. Default: `OPPORTUNITIES.md` in the project root.
+- `--to NAME`: the file name of the mods' reports that the entries go to, `TARGET` below. Default: the name of `REPORT`, or `OPPORTUNITIES.md` if `SCRIPT mods` shows no other mod with a report of that name.
 - IDs: move only these entries. Without any, find the ones to move.
 - Anything else is additional instructions.
 
@@ -41,7 +42,7 @@ An entry that lists several mods is a summary, often from some time ago. For eac
 
 ## 3. Write the plan
 
-Run `SCRIPT format`, which shows the plan's form, and `REPORT_PY format <type>` for the fields an entry needs. Write the plan to the session's scratchpad directory with the Write tool. One `[[entry]]` can go to several mods, with the texts that differ in its `vars`.
+Run `SCRIPT format`, which shows the plan's form, and `REPORT_PY format <type>` for the fields an entry needs, with the type of the mods' reports. Write the plan to the session's scratchpad directory with the Write tool. One `[[entry]]` can go to several mods, with the texts that differ in its `vars`.
 
 Someone will read the entry in the mod's repository, without this report:
 
@@ -55,10 +56,10 @@ List the mods that are covered already under `[[covered]]`, and say in `[left]` 
 
 ## 4. Apply it
 
-1. Run `SCRIPT apply REPORT <plan>`. It checks the plan, writes the finished entries to `<plan>-drafts/`, and prints their final IDs, the `Left` text of each moved entry, and what to check. It changes no report. If it prints errors, fix the plan and run it again.
+1. Run `SCRIPT apply REPORT <plan>`, with `--to TARGET` if that isn't the name of `REPORT`. It checks the plan, writes the finished entries to `<plan>-drafts/`, and prints their final IDs, the `Left` text of each moved entry, and what to check. It changes no report. If it prints errors, fix the plan and run it again.
 2. Read one draft for each `[[entry]]`, and every one with a text of its own. Look at each line under "Check in the new entries": an ID there may still be one of this report.
-3. If a mod has no report yet, ask the user before using `--create`.
-4. Run it again with `--write`. It replaces all reports or none, and keeps the old ones in `<plan>-backup/`, since the reports usually aren't in Git.
+3. If a mod has no `TARGET` yet, ask the user before using `--create`.
+4. Run it again with `--write` added. It replaces all reports or none, and keeps the old ones in `<plan>-backup/`, since the reports usually aren't in Git.
 5. Reword what it lists under "Still open in this file" where it now misleads: entries with `REPORT_PY edit REPORT <ID> --field <NAME>`, and the 'Where to Start' section with `REPORT_PY edit REPORT --section 'Where to Start' --from <file>`. Drop the moved picks there, and keep any hold or order that the remaining ones depend on. Don't choose new picks.
 6. Run `REPORT_PY check REPORT`. Problems in entries that this didn't touch aren't part of the task.
 

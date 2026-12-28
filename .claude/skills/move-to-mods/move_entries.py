@@ -7,16 +7,17 @@
       List the mods, with their name, supported versions and reports.
   move_entries.py search REGEX... [--state open|all]
       List the entries of all mods' reports that match any REGEX (case-insensitive), with the first match.
-  move_entries.py apply FILE PLAN [--write] [--create]
+  move_entries.py apply FILE PLAN [--to NAME] [--write] [--create]
       Do what PLAN says with the entries of FILE. Without --write, only check it, and show the result.
+      --to is the file name of the mods' reports, if it isn't that of FILE.
       --create creates the report of a mod that has none.
   move_entries.py format
       Print how to write a plan.
 
 The mods are the folders next to rimworld-utils that have an About/About.xml. An entry goes to the file of
-the same name as FILE in its mod. apply works on copies, and replaces the reports only when everything has
-succeeded. It writes the drafted entries to PLAN's folder, in <plan>-drafts/, and with --write the old
-reports to <plan>-backup/.
+the same name as FILE in its mod, or the one that --to names, and a part that stays goes to FILE. apply
+works on copies, and replaces the reports only when everything has succeeded. It writes the drafted entries
+to PLAN's folder, in <plan>-drafts/, and with --write the old reports to <plan>-backup/.
 
 The parser and the editing are those of ~/.claude/scripts/report/report.py, which this needs.
 
@@ -339,7 +340,9 @@ def run_report(*args, text=None):
 
 def cmd_apply(args):
     source, plan = Path(args.file).resolve(), read_plan(args.plan)
-    own, file_name = source.parent.name, source.name
+    own, file_name = source.parent.name, args.to or source.name
+    if Path(file_name).name != file_name:
+        fail(f"--to needs a file name without a folder, not '{file_name}'")
     folders = {mod.id: mod.folder for mod in find_mods(args.root)}
     folders |= {UTILS: args.root / UTILS, own: source.parent}
     source_doc = lib.Document.read(source)
@@ -353,11 +356,20 @@ def cmd_apply(args):
     problems += [f"{source}: {e.id} is already {e.state}" for e in entries if e.state != "open"]
     named_mods = {*drafts, *(mod for item in plan["covered"] for mod in item["mods"])}
     problems += [f"{mod} isn't a mod next to {UTILS}" for mod in sorted(named_mods - folders.keys())]
-    targets = {mod: folders[mod] / file_name for mod in named_mods & folders.keys()}
+    targets = {mod: source if mod == own else folders[mod] / file_name for mod in named_mods & folders.keys()}
     docs = {mod: lib.Document.read(path) for mod, path in targets.items() if path.exists()}
     for mod in sorted(targets.keys() - docs.keys()):
         if mod in drafts and not args.create:
             problems.append(f"{mod} has no {file_name}; --create makes one")
+    # A new report has the type of the source's project's own report of that name
+    model = source.with_name(file_name)
+    new_type = (lib.Document.read(model).type_name(types) or "generic") if model.exists() else None
+    if args.create and not new_type:
+        problems += [
+            f"{mod} has no {file_name}, and there is none next to {source.name} to take its type from; create it with "
+            "report.py add"
+            for mod in sorted(drafts.keys() & targets.keys() - docs.keys())
+        ]
     for item in plan["covered"]:
         for mod, entry_id in item["mods"].items():
             if mod not in targets:
@@ -389,13 +401,14 @@ def cmd_apply(args):
         ids = {}
         for mod, texts in drafts.items():
             draft = draft_folder / f"{mod}.md"
+            type_name = (docs[mod].type_name(types) or "generic") if mod in docs else new_type
             sections = {}
             for _, text in texts:
                 category = types.category(lib.Document(text).entries[0].category)
-                rules = types.rules(source_doc.type_name(types) or "generic", category)
+                rules = types.rules(type_name, category)
                 sections.setdefault(rules.section, []).append(text)
             draft.write_text("\n\n".join(f"## {s}\n\n" + "\n\n".join(t) for s, t in sections.items()) + "\n")
-            new_file = [] if copies[mod].exists() else ["--type", source_doc.type_name(types) or "generic"]
+            new_file = [] if copies[mod].exists() else ["--type", type_name]
             try:
                 out = run_report("add", copies[mod], draft, *new_file)
             except lib.ReportError as error:
@@ -458,7 +471,7 @@ def print_notices(source_doc, moved, drafts, copies, folders, ids, own):
             text = "\n".join(doc.lines[entry.start + 1 : entry.end])
             for link in lib.broken_links(text, folders[mod]):
                 notices.append(f"{mod} {entry.id} links to {link}, which doesn't exist there")
-            prefixes = {e.key[0] for e in doc.entries}
+            prefixes = {e.key[0] for e in (*doc.entries, *source_doc.entries)}
             for mention in dict.fromkeys(ID_RE.findall(text)):
                 if mod == own or mention.partition("-")[0] not in prefixes:
                     continue
@@ -511,6 +524,7 @@ def main():
     apply = commands.add_parser("apply")
     apply.add_argument("file")
     apply.add_argument("plan")
+    apply.add_argument("--to", metavar="NAME")
     apply.add_argument("--write", action="store_true")
     apply.add_argument("--create", action="store_true")
     apply.set_defaults(run=cmd_apply)
