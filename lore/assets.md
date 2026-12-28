@@ -1,84 +1,86 @@
-## Vanilla paths are valid — point at them instead of copying art
+## Point `<texPath>` at vanilla textures instead of copying them
 
-RimWorld's asset lookup is global across Core + DLC. Pointing `<texPath>Things/Item/Apparel/Shirt_Plain</texPath>` at the vanilla `Shirt_Plain` art is supported and idiomatic for reskin-style mods: the def keeps stats/labels custom while the art stays vanilla.
+**Do:** to reuse vanilla art, as in `<texPath>Things/Item/Apparel/Shirt_Plain</texPath>`, use its path and ship no file. Never ship a placeholder under a vanilla path.
 
-A file at the same path inside your mod shadows the vanilla asset at runtime, so don't ship a placeholder under a vanilla path.
+**Why:** the lookup covers the active mods, Core and the DLCs. A file at the same path in your mod replaces the vanilla one everywhere.
 
-## Pick descriptive path stems
+## Put textures and sounds in a folder named after the mod
 
-Namespace your texture/audio paths under a folder named for your mod so they don't collide with vanilla or other mods, and prefer descriptive stems:
+**Do:** use descriptive paths under your own folder: `UI/YourMod/Settings/MainButton`, not `UI/Icon`.
 
-- ✅ `UI/YourMod/Settings/MainButton`
-- ❌ `UI/Icon` (collides with everything, says nothing)
+**Why:** paths are shared by all mods, so a generic one collides with other mods' files.
 
-## Placeholder .ogg files must be valid Vorbis streams, not empty files
+## Placeholder `.ogg` files must be valid Vorbis streams, not empty files
 
-Empty/truncated `.ogg` files produce `FMOD error: Unsupported file or audio format.` at game start. A placeholder must be a valid (silent) Vorbis stream. Generate one with `ffmpeg -f lavfi -i anullsrc=r=22050:cl=mono -t 0.5 -c:a libvorbis out.ogg`.
+**Symptom:** `FMOD error: Unsupported file or audio format.` when the game starts.
 
-*Why it's tricky:* "silent placeholder" ≠ "valid empty Vorbis stream". FMOD parses the header at load and rejects truncated files; the error noise then pollutes every test session and obscures real errors.
+**Do:** make a silent file:
 
-## When a new WorldObjectDef expandingIconTexture path 404s, use a known Core path or your own bundled icon
+```bash
+ffmpeg -f lavfi -i anullsrc=r=22050:cl=mono -t 0.5 -c:a libvorbis out.ogg
+```
+
+**Why:** FMOD reads the header when the game loads, and rejects empty and truncated files.
+
+## Use an existing path in a WorldObjectDef's `<expandingIconTexture>`: a missing one logs an error every frame
 <!-- hint defs: <expandingIconTexture> -->
 
-A mistyped or DLC-only `<expandingIconTexture>` path 404s every frame the world map is rendered, climbing into the thousands of errors per second.
+**Symptom:** thousands of `Could not load Texture2D` errors while the world map is shown.
 
-Also: vanilla `World/WorldObjects/Sites/GenericSite` exists as a `<siteTexture>` value (SitePartDef), NOT as an `<expandingIconTexture>` value. The two field-types use different texture root layouts even when the path looks parallel. Copying a `siteTexture` path into an `expandingIconTexture` slot fails silently in XML, then floods the log at runtime.
+**Do:** use a texture that you ship (`UI/YourMod/SomeIcon`), or one of Core's:
 
-Core-only paths that always exist (no DLC required):
-- `World/WorldObjects/Expanding/Ambush`
-- `World/WorldObjects/Expanding/Camp`
-- `World/WorldObjects/Expanding/Caravan`
-- `World/WorldObjects/Expanding/DestroyedSettlement`
-- `World/WorldObjects/Expanding/JourneyDestination`
-- `World/WorldObjects/Expanding/PeaceTalks`
-- `World/WorldObjects/Expanding/RoutePlannerWaypoint`
-- `World/WorldObjects/Expanding/TravelingShuttle`
-- `World/WorldObjects/Expanding/TravelingTransportPods`
-- `World/WorldObjects/Expanding/Sites/{Ambush,DownedRefugee,ItemStash,Manhunters,Outpost,PreciousLump,Prisoner,SleepingPawns,Turrets}`
+- `World/WorldObjects/Expanding/` with `Ambush`, `Camp`, `Caravan`, `DestroyedSettlement`, `JourneyDestination`, `PeaceTalks`, `RoutePlannerWaypoint`, `TravelingShuttle` or `TravelingTransportPods`
+- `World/WorldObjects/Expanding/Sites/` with `Ambush`, `DownedRefugee`, `ItemStash`, `Manhunters`, `Outpost`, `PreciousLump`, `Prisoner`, `SleepingPawns` or `Turrets`
 
-Or just point at a texture you ship yourself (e.g. `UI/YourMod/SomeIcon.png` → `<expandingIconTexture>UI/YourMod/SomeIcon</expandingIconTexture>`). A real shipped PNG works on a stock install with zero DLCs.
+Don't copy a SitePartDef's `<siteTexture>` path into it. Those are in another folder with similar names, and `World/WorldObjects/Sites/GenericSite` exists only there.
 
-*Why it's tricky:* the "Sites" subdirectory under `siteTexture` and the "Sites" subdirectory under `expandingIconTexture` look like the same vanilla namespace but aren't — they're separate path roots. Many specific paths exist in both, but `GenericSite` exists only in `siteTexture`. Copying a vanilla `siteTexture` path into `expandingIconTexture` parses fine; the only signal of failure is the runtime "Could not load Texture2D" error, fired thousands of times per frame because the WorldObjectDef.ExpandingIconTexture getter retries on every render.
+**Why:** the getter `WorldObjectDef.ExpandingIconTexture` tries to load a missing texture again on every draw. A path from an inactive DLC fails in the same way.
 
-## MainButtonDef iconPath must point at a real PNG
+## A MainButtonDef's `<iconPath>` must point at an existing PNG
 <!-- hint defs: <iconPath> -->
 
-A missing MainButton texture fires `Could not load Texture2D at '...'` once per frame (the bottom bar renders every frame), flooding the log to the "max messages" cap in seconds.
+**Symptom:** `Could not load Texture2D at 'UI/MainButtons/MyButton' in any active mod or in base resources.`, once per frame.
 
-Symptom: error like `Could not load Texture2D at 'UI/MainButtons/MyButton' in any active mod or in base resources.` with `×NNNNN` count climbing fast.
+**Do:** create the PNG at that path. A 64×64 white silhouette on a transparent background will do for a start.
 
-Fix: create the PNG at the path the def references. A 64×64 white silhouette on transparent works as a stand-in.
+**Why:** the bottom bar is drawn every frame.
 
-## "Could not load Texture2D/AudioClip" — usual causes
+## 'Could not load Texture2D/AudioClip': check the path, the DLC, the load folder and the installed copy
 
-- The def's path has backslashes, a leading slash, an included `.png`/`.ogg` extension, or the wrong casing (case-sensitive filesystems: Linux, macOS).
-- The path comes from a DLC and the DLC isn't active.
-- The file isn't where the load folder resolves it (`Textures/`/`Sounds/` under a `LoadFolders.xml`-active folder for the running game version).
-- The running game loads a different copy of the mod than the one you edited.
-- The path is a different field type's root layout (see the `expandingIconTexture` entry above).
+**Symptom:** `Could not load Texture2D at '...'` or `Could not load AudioClip at '...'`, for a file that seems to be there.
 
-A texture or sound that is wrong only in a released build, or doesn't change when its file is edited, is usually about the asset pack: see the next entry.
+**Do:** check for each of these:
+
+- The path in the def has backslashes, a leading slash, a `.png` or `.ogg` extension, or the wrong casing (which matters on Linux).
+- The path is from a DLC that isn't active.
+- The file isn't in `Textures/` or `Sounds/` of a folder that `LoadFolders.xml` loads for the running version.
+- The game loads another copy of the mod than the one you edited.
+- The path is for another kind of field, such as a `<siteTexture>` path in `<expandingIconTexture>`.
+
+If a texture or sound is wrong only in a release, or doesn't change when its file is edited, the cause is usually the asset pack: see the next entry.
 
 ## On 1.7, releases load textures and sounds from `Assets.zip`, and local builds from the loose files
 <!-- hint defs: <(borderMipMaps|uncompressed)> -->
 <!-- hint cs,search: \b(ModAssetPacks|ContentPacks?|BakeModAssetPacks)\b -->
 
-An asset pack is an `Assets.zip` in a load folder (`Common/Assets.zip`, `1.7/Assets.zip`), holding that folder's `Textures/`, already compressed and with mip maps, and its `Sounds/`. RimWorld 1.7 and later read it; earlier versions ignore it.
+**Symptom:** a texture or sound is wrong only in a release, or doesn't change when its file in a downloaded release is replaced.
+
+**Do:** to reproduce a release's textures and sounds locally, run this in the mod's root, then build or launch as usual, which copies the packs with the load folders:
+
+```bash
+dotnet run --project ../rimworld-utils/AssetPackBaker/AssetPackBaker.csproj --configuration Release -- .
+```
+
+Delete every `Assets.zip` it wrote when done. The mods' `.gitignore` files don't list them, and a leftover pack hides later edits to the loose files. After replacing a texture in a downloaded release, delete that load folder's `Assets.zip` to see the change.
+
+**Why:** an asset pack is an `Assets.zip` in a load folder (`Common/Assets.zip`, `1.7/Assets.zip`), holding that folder's `Textures/`, already compressed and with mip maps, and its `Sounds/`. RimWorld 1.7 and later read it; earlier versions ignore it.
 
 | Build | Has packs |
 | --- | --- |
 | CI and releases (`build_mod.yml`), for a mod that supports 1.7 or later | Yes, next to the loose files, unless the workflow passes `bake_asset_packs: false` |
-| `scripts/build.sh`, and so `run_tests.sh` and GABS launches | No |
+| `scripts/build.sh`, and so `run_tests.sh` and GABS launches | No, so tests never load one |
 
-For a file that is in the pack, the game uses the packed version even if the loose file is different or missing. The exception is a pack with an `Assets.zip.stamps` file next to it, which the game writes when it bakes one itself (`-BakeModAssetPacks=<mod folder>`, or an upload from the in-game mod list): there, a loose file that was edited after the bake is used instead. AssetPackBaker, which CI uses, writes no stamps. So after replacing a texture in a downloaded release, delete that load folder's `Assets.zip` to see the change.
-
-**To reproduce a release's textures and sounds locally**, run this in the mod's root, then build or launch as usual, which copies the packs with the load folders:
-
-```
-dotnet run --project ../rimworld-utils/AssetPackBaker/AssetPackBaker.csproj --configuration Release -- .
-```
-
-Delete every `Assets.zip` it wrote when done. The mods' `.gitignore` files don't list them, and a leftover pack hides later edits to the loose files.
+For a file that is in the pack, the game uses the packed version even if the loose file is different or missing. The exception is a pack with an `Assets.zip.stamps` file next to it, which the game writes when it bakes one itself (`-BakeModAssetPacks=<mod folder>`, or an upload from the in-game mod list): there, a loose file that was edited after the bake is used instead. AssetPackBaker, which CI uses, writes no stamps.
 
 What the pack can change:
 
@@ -86,21 +88,16 @@ What the pack can change:
 - `<borderMipMaps>` or `<uncompressed>` in a def applies to a packed texture only if the def is in the `Defs` folder of the same load folder and has the `<texPath>` next to it. Defs added or changed by XML patches don't count.
 - Baking fails if a `.png`, `.jpg` or `.psd` file holds another format, and skips symbolic links under `Textures/`.
 
-*Why it's tricky:* the tests and local launches never load a pack, so a problem with one first shows in the release.
-
-## RimWorld auto-loads mod AssetBundles — don't AssetBundle.LoadFromFile them yourself
+## Get assets from the AssetBundles that RimWorld already loaded, not with `AssetBundle.LoadFromFile`
 <!-- hint cs: \bAssetBundle\.LoadFrom -->
 
-On 1.6 and earlier, loading a bundle a second time returns null, as described below. On 1.7 it opens a second copy of the bundle instead (read in the decompiler, not run). The recipe is the same on every version.
+**Symptom:** on 1.6 and earlier, `AssetBundle.LoadFromFile` returns null for a valid bundle, as if it were corrupt or from another Unity version.
 
-RimWorld's `ModAssetBundlesHandler.ReloadAll` (called during mod load) scans `<mod>/AssetBundles/**` and `AssetBundle.LoadFromFile`s **every extensionless file** it finds (recursively, including platform subfolders like `AssetBundles/StandaloneWindows64/rcgi`). The loaded bundles land in `content.assetBundles.loadedAssetBundles` (a `List<AssetBundle>`, public field on `ModContentPack`).
+**Do:** go through `myMod.Content.assetBundles.loadedAssetBundles` (a public `List<AssetBundle>`) and call `LoadAsset<T>("AssetName")` or `LoadAllAssets<T>()` on each. Keep `LoadFromFile` at most as a fallback.
 
-So if your C# then calls `AssetBundle.LoadFromFile(path)` on that same file, Unity returns **null** — you cannot load one bundle file into memory twice. The symptom looks exactly like a corrupt/version-mismatched bundle even though the file is valid (header reads `UnityFS...2022.3.35f1`).
+- Name the bundle file without an extension: `IsAcceptableExtension` accepts no others. The `.manifest` file next to it is ignored.
+- For several platforms, put `mybundle_win`, `mybundle_mac` and `mybundle_linux` directly under `AssetBundles/`. A bundle without such a suffix is loaded on every platform, also from a folder named after one, and logs `Could not load asset bundle` on the others.
 
-**Recipe:** retrieve RimWorld's already-loaded copy instead. Iterate `myMod.Content.assetBundles.loadedAssetBundles` and `ab.LoadAsset<T>("AssetName")` (or `ab.LoadAllAssets<ComputeShader>()`) to find your shader/compute/etc. Keep `LoadFromFile` only as a fallback for the (rare) case RimWorld didn't pick it up.
+**Why:** when mods load, `ModAssetBundlesHandler.ReloadAll` loads every file without an extension under `<mod>/AssetBundles/`, subfolders included. Unity can't load the same file twice on 1.6 and earlier. On 1.7, it opens a second copy.
 
-Two related facts from the same code:
-- `IsAcceptableExtension` accepts files **with no extension only** — so the bundle file must be named e.g. `rcgi` (no `.bundle`/`.assetbundle` suffix) to be auto-loaded. The `.manifest` sidecar (has an extension) is ignored, which is correct.
-- OS targeting uses **name suffixes** `_win` / `_mac` / `_linux` on the bundle filename (`GetBundleNameWithoutOsSpecifier`). A bundle with NO suffix loads on every platform. So for multi-platform shipping, name them `mybundle_win` / `_mac` / `_linux` directly under `AssetBundles/` rather than per-platform subfolders — otherwise RimWorld tries to load all platforms' bundles on every OS (the non-native ones just fail with a logged "Could not load asset bundle").
-
-*Why it's tricky:* nothing tells you RimWorld pre-loaded your bundle; you only see your own `LoadFromFile` returning null and assume the bake/version is wrong. The bundle is fine — you're just loading it a second time.
+**Unverified:** the behavior on 1.7 was read in the decompiler, not run.

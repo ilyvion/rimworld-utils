@@ -81,7 +81,7 @@ Many other mods and libraries have aliases too.
 
 ## RimWorld modding lore (`lore/`)
 
-Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole directory. Before working in an area below, or when an error or unexpected behavior shows up in one, read the matching file, or `rg '^## ' lore/<file>.md` and read only the relevant sections.
+Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole directory. Before working in an area below, or when an error or unexpected behavior shows up in one, read the matching file, or `rg '^## ' lore/<file>.md` and read only the relevant sections. For an error, search `lore/` for part of its text: an entry's `**Symptom:**` has the message, and its `**Do:**` what to do.
 
 | File | Area |
 | --- | --- |
@@ -108,9 +108,11 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | `lore/test-loop.md` | `Player.log` errors, time-advance debug actions in tests |
 | `lore/misc.md` | 1.5 → 1.6 porting, `LookTargets`/`CellRect` defaults, second camera, stray right-click |
 
-A hook (`~/.claude/hooks/suggest-lore.py`) points out entries that match an edit or a decompiler search; it matches by pattern, so no hint doesn't mean there is no entry. An entry's patterns are in `<!-- hint cs,search: <regex> -->` comments directly below its heading; the hook's header lists the kinds. Give a new entry a hint if a specific API name or tag reveals that it applies.
+A hook (`~/.claude/hooks/suggest-lore.py`) points out entries that match an edit or a decompiler search; it matches by pattern, so no hint doesn't mean there is no entry.
 
-Verify entries marked `> **Unverified:**` with the decompiler MCP or vanilla defs before relying on them, on 1.6 and 1.7. Then record the result in the entry: correct what is wrong, say where the versions differ, and remove the marker, or narrow it to what is still unchecked (such as behavior that only a test in the game can show).
+`<!-- checked: 1.6, 1.7 -->` below a heading names the versions on which the entry was checked. Before relying on an entry without it, or on what its `**Unverified:**` lists, check the claim with the decompiler MCP or vanilla defs, on 1.6 and 1.7, and record the result in the entry.
+
+Before adding, changing or deleting an entry, read [lore-format.md](lore-format.md): when something deserves an entry, the format, the rules for samples, and when to retire one.
 
 ## Generating game art
 

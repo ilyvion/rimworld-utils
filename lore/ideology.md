@@ -1,27 +1,26 @@
-## PreceptDef random-generation uses defaultSelectionWeight, NOT selectionWeight — defaults to 0
+## Set `defaultSelectionWeight` on a PreceptDef that random ideoligions should get: its default is 0
 <!-- hint defs: <PreceptDef\b|<selectionWeight> -->
+<!-- checked: 1.6, 1.7 -->
 
-PreceptDef has TWO weight fields and they do different things:
+**Symptom:** the precept can be added in the ideoligion editor, but generated ideoligions never have it.
 
-- `selectionWeight` (default 1f) — used when a precept is picked because of the ideoligion's memes: those with one of its memes in `associatedMemes`, and those in a meme's `requireOne` or `selectOneOrNone`.
-- `defaultSelectionWeight` (default **0f**) — used by `IdeoFoundation.RandomizePrecepts` for picking ONE precept per IssueDef during random ideoligion generation, and when a removed precept is replaced by its issue's default.
+**Do:** give the precept `<defaultSelectionWeight>1</defaultSelectionWeight>`, or more. `selectionWeight` doesn't do it.
 
-If your custom precept omits `defaultSelectionWeight` and no meme brings it in, `TryRandomElementByWeight` skips it — your precept is **never picked** in random ideo generation. The player can still add it manually in the ideoligion editor, which is why this bug looks like "works in the editor, missing from generated ideos."
+**Why:**
 
-Fix: give every PreceptDef that should appear in random ideos regardless of their memes `<defaultSelectionWeight>1</defaultSelectionWeight>` (or higher to weight it more).
+- `defaultSelectionWeight` (default 0) is used by `IdeoFoundation.RandomizePrecepts` to pick one precept for each IssueDef, and when a removed precept is replaced by its issue's default.
+- `selectionWeight` (default 1) is used when a precept is picked because of a meme: one in the precept's `associatedMemes`, or one that has the precept in `requireOne` or `selectOneOrNone`.
 
-Precepts with `canGenerateAsSpecialPrecept` that don't count towards the precept limit are added separately, whatever these weights are.
+Precepts with `canGenerateAsSpecialPrecept` that don't count towards the precept limit are added separately, whatever the weights are.
 
-*Why it's tricky:* the field name `selectionWeight` is the obvious one to set, and it's the one that exists by default value 1f, so things "look right." The generator quietly skips your precept and the player only notices "this precept never shows up in random ideos." The smoking gun is in `IdeoFoundation.RandomizePrecepts`: its `TryRandomElementByWeight` call weights by `defaultSelectionWeight`.
-
-## Hide a ritual QualityFactor row when it doesn't apply: override Applies AND GetQualityFactor
+## Hide a ritual quality factor that doesn't apply by overriding `Applies` and `GetQualityFactor`
 <!-- hint cs,search: \bGetQualityFactor\b -->
 
-A `RitualOutcomeComp_Quality` subclass needs TWO methods to fully hide itself from both the runtime quality math AND the ritual-preview UI when its precondition isn't met:
+**Symptom:** a subclass of `RitualOutcomeComp_Quality` is left out of the result, but still has a row with 0 in the preview, or the other way round.
 
-- `public override bool Applies(LordJob_Ritual ritual)` — return false to skip the comp during ritual execution. `RitualOutcomeEffectWorker_FromQuality` (and Bestowing) guards every comp use with `comp is RitualOutcomeComp_Quality && comp.Applies(jobRitual)`.
-- `public override QualityFactor GetQualityFactor(Precept_Ritual ritual, ...)` — return null to omit the row from the dialog that previews the ritual (e.g. `Dialog_BeginLordJob` filters with `if (qualityFactor == null) continue;`).
+**Do:** override both:
 
-If you only override one, you get a half-fix: the comp still influences quality at runtime OR the preview still lists the row with a 0 value.
+- `public override bool Applies(LordJob_Ritual ritual)`: return `false` to leave the comp out when the ritual runs.
+- `public override QualityFactor GetQualityFactor(Precept_Ritual ritual, ...)`: return null to leave its row out of the preview, as `RitualOutcomeComp_PawnAge` does.
 
-*Why it's tricky:* the base `Applies` returns `true` unconditionally on `RitualOutcomeComp_Quality`, and `QualityOffset` is called without consulting `Applies` from inside the base class — `Applies` is a higher-level gate the worker uses to decide whether to call this comp at all. Returning null from `Count` doesn't help (it's a float). Returning null from `GetQualityFactor` is safe and is the vanilla pattern (`RitualOutcomeComp_PawnAge` does this).
+**Why:** `RitualOutcomeEffectWorker_FromQuality` (and Bestowing) checks `comp is RitualOutcomeComp_Quality && comp.Applies(jobRitual)` before it uses a comp, and the base `Applies` returns `true`. `QualityOffset` doesn't check it. Previews such as `Dialog_BeginLordJob` skip only null factors.

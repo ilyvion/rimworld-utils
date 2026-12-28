@@ -1,95 +1,103 @@
-## SubSoundDef volumeRange is on a 0–100 scale, not 0–1
+## `<volumeRange>` of a SubSoundDef goes from 0 to 100, not 0 to 1
 <!-- hint defs: <volumeRange> -->
 
-Use `<volumeRange><min>85</min><max>100</max></volumeRange>` — `SubSoundDef.RandomizedVolume()` divides by 100f internally. Most other RimWorld float fields are 0–1, so this is easy to get wrong.
+**Symptom:** a sound can't be heard, without an error.
 
-*Why it's tricky:* using 0–1 values produces audible-but-near-silent playback with NO log error. The only signal is "I hear nothing." The `/100f` is in `SubSoundDef.RandomizedVolume()`.
+**Do:** write, for example, `<volumeRange><min>85</min><max>100</max></volumeRange>`.
 
-## Camera/UI sounds need `<onCamera>true</onCamera>` on every subSound
+**Why:** `SubSoundDef.RandomizedVolume()` divides the value by 100.
+
+## Sounds for the camera or UI need `<onCamera>true</onCamera>` on every subSound
 <!-- hint defs: <SoundDef\b -->
 
-For SoundDefs played via `PlayOneShotOnCamera` or sustainers spawned from `SoundInfo.OnCamera(...)`, every `<li>` under `<subSounds>` must contain `<onCamera>true</onCamera>`.
+**Symptom:** `Tried to play <Def> on camera but it has no on-camera subSounds.`, and nothing plays.
 
-*Why it's tricky:* without it the engine logs `Tried to play <Def> on camera but it has no on-camera subSounds.` and nothing plays. Sustainer templates copied from vanilla often have it; one-shot defs copy-pasted from worldspace examples often don't.
+**Do:** set it on every `<li>` in `<subSounds>` of a SoundDef that is played with `PlayOneShotOnCamera`, or as a sustainer with `SoundInfo.OnCamera(...)`.
 
-## SoundDef `<clipPath>` is relative to `Sounds/`, no extension, no leading slash
+## `<clipPath>` is relative to `Sounds/`, without the extension or a leading slash
 <!-- hint defs: <clipPath> -->
 
-`<clipPath>Emission/emission_warning</clipPath>` resolves to `Sounds/Emission/emission_warning.ogg`. Writing `Sounds/Emission/...` or including `.ogg` resolves to nothing.
+**Symptom:** `Could not load AudioClip at '...' in any active mod`, although the file is there.
 
-*Why it's tricky:* the failure mode is `Could not load AudioClip at '...' in any active mod` — looks like a missing-file error but is almost always a path-shape error.
+**Do:** write `<clipPath>Emission/emission_warning</clipPath>` for `Sounds/Emission/emission_warning.ogg`.
 
-## Play a one-shot SoundDef from C# with `PlayOneShotOnCamera()` — the optional Map argument is only a filter
+## Play a one-shot sound with `PlayOneShotOnCamera()`; its Map argument only suppresses it
 <!-- hint cs,search: \bPlayOneShotOnCamera\b -->
 
-`mySoundDef.PlayOneShotOnCamera()` plays the sound on the camera. Its optional `Map onlyThisMap` parameter is a guard, not a target: the sound is skipped unless `Find.CurrentMap == onlyThisMap` and `WorldRendererUtility.DrawingMap` is true, so it plays nothing when a different map is current or the world view is showing. Omit it unless you want that filter. The method also returns silently when called off the main thread (`!UnityData.IsInMainThread`).
+**Symptom:** the sound doesn't play, without an error.
 
-*Why it's tricky:* the Map parameter reads like it routes the sound to a map, but it only suppresses playback, with no log line. A sound that "does nothing" is often one of these silent guards.
+**Do:** call `mySoundDef.PlayOneShotOnCamera()` without the argument, unless the sound should play only while the player looks at that map. Call it on the main thread.
 
-## Spawn a sustainer with `MaintenanceType.None`, store the handle, call `.End()` later
+**Why:** with `onlyThisMap`, the sound is skipped unless `Find.CurrentMap` is that map and `WorldRendererUtility.DrawingMap` is true. The method also returns silently if `UnityData.IsInMainThread` is false.
+
+## Start a looping sound with `MaintenanceType.None`, and end it yourself
 <!-- hint cs,search: \bTrySpawnSustainer\b -->
+
+**Symptom:** the sound stops right after it starts, without an error.
+
+**Do:**
 
 ```csharp
 var sustainer = mySoundDef.TrySpawnSustainer(SoundInfo.OnCamera(MaintenanceType.None));
-// ...later...
-sustainer.End();
+// later
+sustainer?.End();
 ```
 
-Do NOT use `MaintenanceType.PerTick` unless you call `.Maintain()` on the sustainer every single tick — otherwise it self-destructs after one tick.
+Use `MaintenanceType.PerTick` only if you call `sustainer.Maintain()` on every tick.
 
-*Why it's tricky:* the sound plays for one frame then dies, with no log error. The `PerTick` name suggests "ticks while playing"; it actually means "requires per-tick maintenance from you."
+**Why:** a `PerTick` sustainer ends itself after a tick without that call.
 
-## Sound starter extension methods live in `Verse.Sound`, not `Verse`
+## Add `using Verse.Sound;` for `PlayOneShotOnCamera`, `TrySpawnSustainer` and the like
 
-Add `using Verse.Sound;` to use `PlayOneShotOnCamera`, `TrySpawnSustainer`, etc. The static `SoundStarter` class is in that namespace.
+**Symptom:** the compiler doesn't find the methods on a `SoundDef`.
 
-*Why it's tricky:* `SoundDef` itself lives in `Verse`, so `using Verse;` looks sufficient and the methods just appear missing.
+**Do:** add the `using`. `SoundDef` is in `Verse`, but its extension methods are in `Verse.Sound.SoundStarter`.
 
-## TrySpawnSustainer requires SoundDef.sustain=true — pre-flight check or you spam the log every tick
+## Check `SoundDef.sustain` before `TrySpawnSustainer`
 <!-- hint cs,search: \bTrySpawnSustainer\b -->
 
-`SoundDef.TrySpawnSustainer(SoundInfo)` only works on defs with `<sustain>True</sustain>` in their XML. Calling it on a one-shot def (`PsychicSootheGlobal`, `PsychicPulseGlobal`, `LetterArrive_*`, all combat/impact sounds, etc.) fires `Log.Error("Tried to spawn a sustainer from non-sustainer sound X.")` and returns null — NOT a thrown exception, so a `try/catch` around the call doesn't help.
+**Symptom:** `Tried to spawn a sustainer from non-sustainer sound X.`, possibly on every tick.
 
-If you also Maintain() the (null) sustainer in a per-tick path, the error fires every tick — 60/s, 600+ in 10 seconds.
+**Do:**
 
-Pattern:
 ```csharp
-if (snd != null && snd.sustain)
+if (!triedToStart)
 {
-    sustainer = snd.TrySpawnSustainer(SoundInfo.InMap(pawn, MaintenanceType.PerTick));
+    triedToStart = true;
+    if (sound is { sustain: true })
+        sustainer = sound.TrySpawnSustainer(SoundInfo.InMap(pawn, MaintenanceType.PerTick));
 }
 ```
-And cache "I tried" with a bool latch so a missing/wrong def doesn't retry on every tick either.
 
-Vanilla sustainer SoundDefs (base game, no DLC needed) — see `Data/Core/Defs/SoundDefs/Building_Sustainers_Ambiences.xml`:
-- `CrashedShipPart_Ambience` — ominous drone
-- `GeothermalPlant_Ambience` — low industrial hum
-- `WindTurbine_Ambience` / `WaterMill_Ambience` — gentler hums
-- `Television_Ambience` — domestic-noise drone
-- `WoodFiredGenerator_Ambience` / `ChemfuelFiredGenerator_Ambience` — combustion hums
+These vanilla sounds are sustainers (`Data/Core/Defs/SoundDefs/Building_Sustainers_Ambiences.xml`):
 
-*Why it's tricky:* the name doesn't tell you. `PsychicSootheGlobal` SOUNDS like a sustained-feel global hum (and is — when played as a one-shot it has a long tail). But its def has no `<sustain>True</sustain>`, so the engine refuses to drive it as a Sustainer. Always check the def XML, don't go by the name.
+- `CrashedShipPart_Ambience`: ominous drone
+- `GeothermalPlant_Ambience`: low industrial hum
+- `WindTurbine_Ambience`, `WaterMill_Ambience`: gentler hums
+- `Television_Ambience`: household drone
+- `WoodFiredGenerator_Ambience`, `ChemfuelFiredGenerator_Ambience`: combustion hums
 
-## Positional SoundDef distRange must account for camera altitude (min 15, max 65)
+**Why:** without `<sustain>True</sustain>` in the def, the method logs the error and returns null. It doesn't throw. Names don't tell: `PsychicSootheGlobal` and `PsychicPulseGlobal` are one-shot sounds, as are `LetterArrive_*` and all sounds of combat and impacts.
+
+## Start a positional sound's `<distRange>` at 15 or more, or it is silent at every zoom level
 <!-- hint defs: <distRange> -->
 
-RimWorld's `CameraDriver.MinAltitude = 15f` and `MaxAltitude = 65f` — the camera (and AudioListener) is **never closer than 15 units to the map surface**, even fully zoomed in. A worldspace SoundDef with `<distRange>4~14</distRange>` is **silent at every zoom level** because the listener is always farther than `maxDistance`. There is no log error — the sound plays into the void.
+**Symptom:** a sound on the map can't be heard, without an error.
 
-For audible-only-when-zoomed-in proximity sounds, use `<distRange>15~30</distRange>` (or similar starting at 15+). For "always audible on-map" use vanilla's typical `<distRange>0~50</distRange>`. Confirm with `PlayOneShot(SoundInfo.InMap(new TargetInfo(thing.Position, thing.Map)))`.
+**Do:** use `<distRange>15~30</distRange>` or similar for a sound that is only heard when zoomed in, and vanilla's usual `<distRange>0~50</distRange>` for one that is always heard. Try it with `PlayOneShot(SoundInfo.InMap(new TargetInfo(thing.Position, thing.Map)))`.
 
-*Why it's tricky:* every reference (vanilla sounds mostly use `0~50`) just covers the whole altitude range, so you never see the constraint stated. The default `distRange` of `25~70` works by accident. Setting a "tight, intimate" range under 15 produces the exact symptom of "code fires, no error, no sound" — indistinguishable from a broken `.ogg`. Look at `Verse.CameraDriver.MinAltitude` if you suspect this.
+**Why:** the listener is at the camera, whose height is between `CameraDriver.MinAltitude` (15) and `MaxAltitude` (65). With a range such as `4~14`, it is always too far away. The default is `25~70`.
 
-## When you need a chained-clip Sustainer to play its current clip in full and then stop
+## To let a Sustainer finish its current clip before it stops, move the clip's scheduled end
 <!-- hint cs: \b[sS]ustainer\??\.End\( -->
 
-RimWorld's `SampleSustainer.Volume` formula bakes a per-clip volume ramp into the **last `sustainRelease` seconds** of every clip (typically 0.5s). During normal chaining this is masked by the next clip's `sustainAttack`. But if you "freeze" new clips (so the current one can finish in isolation when a job ends), the release ramp fades **the music itself** instead of silence — sounds like the song is mid-fading even though scheduledEndTime hasn't been reached.
+**Symptom:** music fades out before its clip has ended, when the sustainer is kept from starting the next clip.
 
-Recipe (when you want "let the current clip finish naturally, then stop"):
-1. Publicize `Sustainer.subSustainers` (private `List<SubSustainer>`), `SubSustainer.nextSampleStartTime` and `SubSustainer.samples`, then for each sub-sustainer:
-   - Set `SubSustainer.nextSampleStartTime` (private float) to `float.MaxValue` — prevents new clips chaining.
-   - For each item in `SubSustainer.samples` (private List<SampleSustainer>), do `ss.scheduledEndTime += subDef.sustainRelease + 0.1f`. This pushes the release-ramp window past the audible content, so the fade happens during the silence after the clip rather than at its tail.
-2. **Keep calling `sustainer.Maintain()`** every tick during the grace period. Skipping Maintain() triggers `Sustainer.End()` after 1 tick, which schedules `Cleanup()` after `sustainFadeoutTime` (0.3s default) — forcibly destroying all active samples mid-play.
-3. When `samples.Count == 0` on every SubSustainer, call `sustainer.End()` yourself.
-4. Use a **real-time** safety timeout (`Time.realtimeSinceStartup`), not tick-based — at 3x game speed tick-based timeouts shrink to a third of their wall-clock duration. Long music clips (30–70s) will be cut short.
+**Do:** publicize `Sustainer.subSustainers`, `SubSustainer.nextSampleStartTime` and `SubSustainer.samples`. Then:
 
-*Why it's tricky:* `sustainRelease` looks like a Sustainer-end fadeout but is actually a per-clip property. `Sustainer.End()` and per-clip release ramps are two completely separate fade mechanisms in RimWorld's audio system. `SampleSustainer` and `SubSustainer` are both public classes in `Verse.Sound`, and `SampleSustainer.scheduledEndTime` is a public field, but the lists hooking them together are private — publicize `Sustainer.subSustainers` and `SubSustainer.samples`/`nextSampleStartTime`.
+1. For each sub-sustainer, set `nextSampleStartTime` to `float.MaxValue`, so that no new clip starts, and for each of its `samples`, add `subDef.sustainRelease + 0.1f` to the public `scheduledEndTime`.
+2. Keep calling `sustainer.Maintain()` on every tick. Without it, the sustainer ends after one tick, and destroys its samples after `sustainFadeoutTime` (0.3 s by default).
+3. When all `samples` are empty, call `sustainer.End()`.
+4. For a limit on the wait, use `Time.realtimeSinceStartup`. Ticks run three times as fast at speed 3, which would cut off long clips.
+
+**Why:** `SampleSustainer.Volume` fades every clip during its last `sustainRelease` seconds (usually 0.5), which the start of the next clip (`sustainAttack`) normally covers. Moving the end puts the fade after the audible part. It is separate from the fade of `Sustainer.End()`.

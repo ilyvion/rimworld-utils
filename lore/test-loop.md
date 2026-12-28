@@ -1,48 +1,46 @@
-## Triage Player.log errors before fixing — many are from OTHER mods
+## Before fixing an error in `Player.log`, find out which mod it is from
 
-Cross-reference errors like `Could not resolve cross-reference: No Verse.ThingDef named X found` name the *target* def, not the source mod. Search your active mod's source for that defName with `rg` — if zero hits, the error belongs to another loaded mod and is noise. Tell the user explicitly ("these are from <other mod>, your mod is clean") rather than triaging them.
+**Symptom:** `Could not resolve cross-reference: No Verse.ThingDef named X found`, or another XML error, in a log with several mods.
 
-*Why it's tricky:* the log mixes all loaded mods together and a freshly-loaded mod easily produces a wall of unrelated XML errors that look damning at first glance. Reflex: debug the first error you see. Right reflex: search your own source first. Wasted hours come from chasing other people's bugs.
+**Do:** search the mod's source for the name with `rg`. If it isn't there, the error is from another mod: tell the user which one it is, or that this mod isn't the cause, and don't work on it.
 
-## Dev-menu "advance time" jumps TicksGame and bypasses MakeIntervalIncidents — drive once-per-day work from GameComponentUpdate with a catch-up loop
+**Why:** the message names the def that is missing, not the mod that refers to it.
+
+## Do once-per-day work in `GameComponentUpdate` with a loop that catches up on skipped days
 <!-- hint cs,search: \bMakeIntervalIncidents\b -->
+<!-- checked: 1.6, 1.7 -->
 
-RimWorld's dev action "Increment time" calls `Find.TickManager.DebugSetTicksGame(TicksGame + duration)`. This only sets the tick counter, **without running simulation**, so:
+**Symptom:** after a tester advances the time by some days with the dev action 'Increment time', nothing has happened in the mod.
 
-- `StorytellerComp.MakeIntervalIncidents` never fires for the skipped time.
-- `GameComponent.GameComponentTick` never fires either.
-- Anything you've gated on a per-tick or per-interval cadence (periodic recomputes, world simulation steps, raid generation, once-per-day housekeeping) **silently skips the entire skipped window.**
-
-When a tester reports "I advanced 15 days and nothing in my mod changed," this is almost always the cause.
-
-The dev action "Storywatcher tick 1 day" doesn't help either: it ticks only the `StoryWatcher`, 60000 times.
-
-(Vanilla has no "daily tick" hook; "once per day" work here means logic you write yourself that should run once for each in-game day.)
-
-Fix has two parts:
-
-1. **Drive once-per-day work from `GameComponent.GameComponentUpdate`**, not from a storyteller comp. `GameComponentUpdate` fires every Unity frame regardless of pause/tick state, so after a `DebugSetTicksGame` jump the next frame runs your check. Cache the last day you checked so repeated calls within the same in-game day are cheap.
-
-2. **Make the per-day work a catch-up loop.** If your handler stores the last day it processed and early-outs when `GenDate.DaysPassed` equals it, a 15-day jump only runs it ONCE — losing 14 days of chance-based work and modulo-N cadence windows like `day % 5 == 0`. Instead, keep a scribed `lastProcessedDay` and process every day in between:
+**Do:** save the last day that was handled, and handle every day since:
 
 ```csharp
-// In a GameComponent: lastProcessedDay is a scribed int, initialised to -1.
-const int MaxCatchUpDays = 60;
+// In a GameComponent; lastProcessedDay is saved, and starts at -1
+private const int MaxCatchUpDays = 60;
 
-void CatchUpDays() {
+public override void GameComponentUpdate()
+{
     int today = GenDate.DaysPassed;
-    if (lastProcessedDay < 0) lastProcessedDay = today - 1; // fresh save guard
-    int processed = 0;
-    while (lastProcessedDay < today && processed < MaxCatchUpDays) {
+    if (lastProcessedDay < 0)
+        lastProcessedDay = today - 1;
+    // Beyond the limit, skip the oldest days
+    lastProcessedDay = Math.Max(lastProcessedDay, today - MaxCatchUpDays);
+    while (lastProcessedDay < today)
+    {
         lastProcessedDay++;
-        try { ProcessDay(lastProcessedDay); }
-        catch (Exception e) { Log.Error($"ProcessDay({lastProcessedDay}): {e}"); }
-        processed++;
+        try
+        {
+            ProcessDay(lastProcessedDay);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"[MyMod] ProcessDay({lastProcessedDay}): {ex}");
+        }
     }
-    if (lastProcessedDay < today) lastProcessedDay = today; // beyond the cap, skip the rest
 }
 ```
 
-The cap matters — without it, loading a 5-year-old save would lock the game for minutes replaying every day.
+- Without the loop, a jump of 15 days counts as one, which loses the other days' random events and conditions such as `day % 5 == 0`.
+- Without the limit, adding the mod to a save of several years, or a long jump, can block the game for minutes.
 
-*Why it's tricky:* the storyteller-comp interval path is the documented place to put periodic work, and it works fine for normal play. The bug only surfaces when a dev-tester (or a save loaded after a long break) advances time non-incrementally. Your code looks correct, your save scribes correctly, and on a fresh natural-play test everything fires; but a tester who fast-forwards sees nothing.
+**Why:** 'Increment time' calls `Find.TickManager.DebugSetTicksGame(TicksGame + duration)`, which changes the counter without running ticks. `StorytellerComp.MakeIntervalIncidents` and `GameComponent.GameComponentTick` don't run for the time in between, while `GameComponentUpdate` runs every frame. Vanilla has no daily event of its own. The dev action 'Storywatcher tick 1 day' doesn't help: it ticks only the `StoryWatcher`, 60000 times.

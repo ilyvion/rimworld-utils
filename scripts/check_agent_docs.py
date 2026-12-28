@@ -12,6 +12,7 @@ Reports each:
   --option after a script's name, in the same command, that the script doesn't contain
   skill, named as `name` skill or `/name`, that doesn't exist
   lore hint that ~/.claude/hooks/suggest-lore.py can't use
+  lore entry that doesn't have the format that lore-format.md describes
 
 Paths with placeholders (<version>, *, $VAR) aren't checked, nor are those in a mod, unless their first
 folder is also one here. Paths outside this repository are checked where the folder they are in exists,
@@ -53,6 +54,12 @@ CANONICAL_PARENT = "/home/alex/Documents/Projects/RimWorld/"
 # Keep these the same as in suggest-lore.py.
 HINT_RE = re.compile(r"<!-- hint ([a-z,]+): (.+) -->\s*$")
 HINT_KINDS = {"cs", "csproj", "defs", "patches", "lang", "about", "search"}
+
+# The format of an entry in lore/, which lore-format.md describes.
+CHECKED_RE = re.compile(r"<!-- checked: \d+\.\d+(, \d+\.\d+)* -->\s*$")
+LORE_FIELDS = ("Symptom", "Do", "Why", "Unverified")
+LORE_LABEL_RE = re.compile(r"(> )?(\*\*[A-Z][^*]*(:\*\*|\*\*:)|\*[A-Z][^*]*(:\*(?!\*)|\*:))")
+MAX_LORE_HEADING = 120
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*(\S*)")
 SHELL_LANGUAGES = {"", "bash", "console", "sh", "shell"}
@@ -110,7 +117,7 @@ class Checker:
 
         lines = text.splitlines()
         if os.path.dirname(doc) == "lore":
-            self.check_hints(lines, report)
+            self.check_lore(lines, report)
 
         fence = None
         shell = False
@@ -150,18 +157,71 @@ class Checker:
                 if path not in self.files and path not in self.folders:
                     report(number, f"the link's target {target} doesn't exist")
 
-    def check_hints(self, lines, report):
-        usable = False
+    def check_lore(self, lines, report):
+        heading = None
+        fields = []
+        below_heading = False
+        fence = None
+
+        def end_entry():
+            if heading and "Do" not in fields:
+                report(heading, "the entry has no **Do:** field")
+
         for number, line in enumerate(lines, start=1):
-            if "<!-- hint" not in line:
-                usable = line.startswith("## ")
+            marker = FENCE_RE.match(line)
+            if fence:
+                if marker and marker[1].startswith(fence) and not marker[2]:
+                    fence = None
                 continue
-            hint = HINT_RE.match(line)
-            if not hint:
-                report(number, "the hint doesn't have the form '<!-- hint cs,search: <regex> -->'")
+            if marker:
+                fence = marker[1]
+
+            if line.startswith("## "):
+                end_entry()
+                heading = number
+                fields = []
+                below_heading = True
+                length = len(line) - len("## ")
+                if length > MAX_LORE_HEADING:
+                    report(number, f"the heading has {length} characters, and at most {MAX_LORE_HEADING} are allowed")
                 continue
-            if not usable:
-                report(number, "the hint isn't directly below a '## ' heading or another hint")
+            if line.startswith(("<!-- hint", "<!-- checked")):
+                if not below_heading:
+                    report(number, "the comment isn't directly below a '## ' heading or its other comments")
+                if line.startswith("<!-- hint"):
+                    self.check_hint(number, line, report)
+                elif not CHECKED_RE.match(line):
+                    report(number, "the comment doesn't have the form '<!-- checked: 1.6, 1.7 -->'")
+                continue
+            below_heading = False
+            if not heading or not line.strip():
+                continue
+
+            label = LORE_LABEL_RE.match(line)
+            if not label:
+                if not fields:
+                    report(number, "there is text before the first field")
+                    fields.append(None)
+                continue
+            field = label[0][2:-3]
+            if label[0] != f"**{field}:**" or field not in LORE_FIELDS:
+                known = ", ".join(f"**{name}:**" for name in LORE_FIELDS)
+                report(number, f"{label[0].lstrip('> ')} isn't a field; the fields are {known}")
+                continue
+            position = LORE_FIELDS.index(field)
+            later = [name for name in fields if name and LORE_FIELDS.index(name) > position]
+            if field in fields:
+                report(number, f"**{field}:** is there twice")
+            elif later:
+                report(number, f"**{field}:** has to come before **{later[0]}:**")
+            fields.append(field)
+        end_entry()
+
+    def check_hint(self, number, line, report):
+        hint = HINT_RE.match(line)
+        if not hint:
+            report(number, "the hint doesn't have the form '<!-- hint cs,search: <regex> -->'")
+        else:
             for kind in hint[1].split(","):
                 if kind not in HINT_KINDS:
                     report(number, f"the hint kind '{kind}' doesn't exist")

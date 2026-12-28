@@ -148,10 +148,10 @@ class CheckAgentDocsTests(unittest.TestCase):
 
     def test_reports_unusable_lore_hints(self):
         def lore(hint):
-            return f"# Lore\n\n## Entry\n\n<!-- hint cs: A -->\n{hint}\n"
+            return f"# Lore\n\n## Entry\n\n<!-- hint cs: A -->\n\n**Do:** {hint}\n"
 
         def entry(hint):
-            return f"# Lore\n\n## Entry\n{hint}\nText.\n"
+            return f"# Lore\n\n## Entry\n{hint}\n\n**Do:** Text.\n"
 
         name = "lore/things.md"
         self.assert_accepted(entry("<!-- hint cs,search: A\\( -->\n<!-- hint defs: B -->"), name=name)
@@ -159,6 +159,36 @@ class CheckAgentDocsTests(unittest.TestCase):
         self.assert_problem(entry("<!-- hint cs,xml: A -->"), "'xml'", line=4, name=name)
         self.assert_problem(entry("<!-- hint: A -->"), "form", line=4, name=name)
         self.assert_problem(lore("Text."), "directly below", line=5, name=name)
+
+    def test_accepts_lore_entries_in_the_documented_format(self):
+        name = "lore/things.md"
+        self.assert_accepted(
+            "## Entry\n\n**Do:** Text.\n",
+            "## Entry\n<!-- hint cs: A -->\n<!-- checked: 1.6, 1.7 -->\n\n"
+            "**Symptom:** Text.\n\n**Do:**\n\n- **Bold:** text.\n\n```md\n## Code\n**Fix:** x\n```\n\n"
+            "**Why:** Text.\n\n**Unverified:** Text.\n\n## Next\n<!-- checked: 1.7 -->\n<!-- hint cs: A -->\n\n**Do:** Text.\n",
+            f"## {'a' * 120}\n\n**Do:** Text.\n",
+            name=name,
+        )
+        self.assert_accepted("## Heading\n\nText.\n\n**Fix:** Text.\n")
+
+    def test_reports_lore_entries_that_break_the_format(self):
+        name = "lore/things.md"
+        for text, message, line in (
+            ("## Entry\n\n**Why:** Text.\n", "has no **Do:** field", 1),
+            ("## Entry\n\n**Why:** Text.\n\n## Next\n\n**Do:** Text.\n", "has no **Do:** field", 1),
+            ("## Entry\n\nText.\n\n**Do:** Text.\n", "before the first field", 3),
+            ("## Entry\n\n**Why:** Text.\n\n**Do:** Text.\n", "**Do:** has to come before **Why:**", 5),
+            ("## Entry\n\n**Do:** Text.\n\n**Do:** Text.\n", "**Do:** is there twice", 5),
+            ("## Entry\n\n**Do:** Text.\n\n**Fix:** Text.\n", "**Fix:** isn't a field", 5),
+            ("## Entry\n\n**Do:** Text.\n\n**Fix**: Text.\n", "**Fix**: isn't a field", 5),
+            ("## Entry\n\n**Do:** Text.\n\n*Why it's tricky:* Text.\n", "*Why it's tricky:* isn't a field", 5),
+            ("## Entry\n\n**Do:** Text.\n\n> **Unverified:** Text.\n", "**Unverified:** isn't a field", 5),
+            (f"## {'a' * 121}\n\n**Do:** Text.\n", "121 characters", 1),
+            ("## Entry\n<!-- checked: 1.6 and 1.7 -->\n\n**Do:** Text.\n", "'<!-- checked: 1.6, 1.7 -->'", 2),
+            ("## Entry\n\n<!-- checked: 1.7 -->\n\n**Do:** Text.\n", "directly below", 3),
+        ):
+            self.assert_problem(text, message, line=line, name=name)
 
     def test_checks_new_files_only_in_folders(self):
         self.write("repo/REPORT.md", "`gone.md`")

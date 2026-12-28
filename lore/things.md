@@ -1,236 +1,238 @@
-## Plant `<preferability>RawBad</preferability>` requires Nutrition > 0 — use `NeverForNutrition` for inedible plants
+## Give an inedible plant `<preferability>NeverForNutrition</preferability>`, not `RawBad`
 <!-- hint defs: <preferability>RawBad -->
 
-`Config error in Plant_X: Nutrition == 0 but preferability is RawBad instead of NeverForNutrition`. RimWorld validates that any plant whose nutrition is zero must declare `<preferability>NeverForNutrition</preferability>`. `RawBad` is reserved for plants that *are* edible but unappealing. Either set a non-zero `<statBases><Nutrition>...</Nutrition></statBases>` or downgrade preferability.
+**Symptom:** `Config error in Plant_X: Nutrition == 0 but preferability is RawBad instead of NeverForNutrition`.
 
-*Why it's tricky:* `RawBad` reads like "barely food at all" and feels right for a decorative plant — the engine treats it as a stricter contract than the English suggests. The error only fires at game load, never at mod-build time.
+**Do:** use `NeverForNutrition`, or give the plant a `<Nutrition>` above 0 in `<statBases>` if it is edible. `RawBad` is for plants that are edible but unappealing.
 
-## When placing a blueprint programmatically, only pass stuff if def.MadeFromStuff is true
+## Pass `stuff` to `PlaceBlueprintForBuild` only if the def is `MadeFromStuff`
 <!-- hint cs,search: \bPlaceBlueprintForBuild\b -->
 
-`GenConstruct.PlaceBlueprintForBuild(def, cell, map, rot, faction, stuff)` accepts a stuff parameter, but passing a non-null `stuff` to a def that isn't `MadeFromStuff` (e.g. `ThingDefOf.Campfire`, most workbenches that bake their material into the def) makes RimWorld emit two errors and null the stuff internally:
+**Symptom:** two errors from the game, which doesn't name your mod. The blueprint is still placed:
 
 ```
 Got AdjustedCostList for Campfire with stuff WoodLog but is not MadeFromStuff.
 MakeThing error: Frame_Campfire is not madeFromStuff but stuff=WoodLog. Setting to null.
 ```
 
-The blueprint still places, but the log is dirty. Normalize stuff at the helper boundary:
+**Do:** before `GenConstruct.PlaceBlueprintForBuild(def, cell, map, rot, faction, stuff)`:
 
 ```csharp
-if (!def.MadeFromStuff) stuff = null;
-else if (stuff == null) stuff = GenStuff.DefaultStuffFor(def);
+if (!def.MadeFromStuff)
+    stuff = null;
+else
+    stuff ??= GenStuff.DefaultStuffFor(def);
 ```
 
-*Why it's tricky:* the obvious tutorial example is `ThingDefOf.Wall` + `ThingDefOf.WoodLog`, which works because Wall IS MadeFromStuff. A generic helper that just always passes a default stuff (WoodLog) for "wooden things" blows up the moment it hits Campfire / TorchLamp / FueledStove / Hopper etc. The error attribution lands on `[RimWorld]` (because the bad cast happens inside CostListCalculator), not on your mod — easy to miss who caused it.
+**Why:** many buildings have a fixed material, even those that look as if they were made of wood, such as Campfire, TorchLamp, FueledStove, Hopper and most workbenches.
 
-## Zone.AddCell rejects cells where any thing has def.CanOverlapZones=false — pre-filter the cell's ThingList
+## Before `Zone.AddCell`, check that everything in the cell has `def.CanOverlapZones`
 <!-- hint cs,search: \b[zZ]one\w*\.AddCell\b -->
 
-`Zone.AddCell(IntVec3)` walks `Map.thingGrid.ThingsListAt(c)` and errors out (`Log.Error("Added zone over zone-incompatible thing " + thing)`) if any thing in the cell has `def.CanOverlapZones == false`. That includes Blueprints, Frames, Buildings, and most Plants — so checking just `map.zoneManager.ZoneAt(c) == null` and `c.GetEdifice(map) == null` is NOT enough; blueprints and frames are NOT edifices.
+**Symptom:** `Added zone over zone-incompatible thing X`, and the zone has fewer cells than you gave it.
 
-Recipe — replicate the engine's predicate exactly before calling AddCell:
+**Do:**
 
 ```csharp
-var things = c.GetThingList(map);
-for (int i = 0; i < things.Count; i++)
-    if (!things[i].def.CanOverlapZones) return false;
+static bool CanAddZone(IntVec3 cell, Map map)
+{
+    foreach (var thing in cell.GetThingList(map))
+    {
+        if (!thing.def.CanOverlapZones)
+            return false;
+    }
+    return map.zoneManager.ZoneAt(cell) == null;
+}
 ```
 
-*Why it's tricky:* the obvious filters (`Standable`, `ZoneAt(c) == null`, `GetEdifice(map) == null`) cover the visible cases — finished buildings and existing zones. Blueprints look like zones in the sense that they're transient overlays, so it's tempting to assume the engine handles them. It doesn't — AddCell logs an error AND returns without adding the cell, so your zone silently ends up with fewer cells than you placed. Attribution lands on `[RimWorld]` plus your mod because the call stack passes through your AddCell loop.
+**Why:** `AddCell` makes the same check, logs the error and returns without adding the cell. Blueprints, frames, buildings and most plants can't overlap zones, and blueprints and frames aren't edifices, so `c.GetEdifice(map) == null` misses them.
 
-## Zero-cost blueprints get a Frame via PlaceNoCostFrame; a Frame with WorkToBuild=0 causes an endless "Construction botched" loop for low Construction skill
+## A frame with a WorkToBuild of 0 can fail forever for a builder with low Construction skill
 <!-- hint cs,search: \bPlaceNoCostFrame\b|\bWorkToBuild\b -->
 <!-- hint defs: <WorkToBuild>0< -->
+<!-- checked: 1.6, 1.7 -->
 
-When a `Blueprint` has `TotalMaterialCost().Count == 0` (no costList AND not MadeFromStuff), `WorkGiver_ConstructDeliverResourcesToBlueprints.NoCostFrameMakeJobFor` issues `JobDefOf.PlaceNoCostFrame` instead of the material-delivery job. `JobDriver_PlaceNoCostFrame` calls `Toils_Construct.MakeSolidThingFromBlueprintIfNecessary`, which turns the blueprint into a `Frame` straight away (no materials to deliver); the frame is then built by `JobDriver_ConstructFinishFrame` like any other.
+**Symptom:** 'Construction botched' appears over a free building again and again. Nothing is logged.
 
-`JobDriver_ConstructFinishFrame`'s tick action does `Rand.Value < 1f - Mathf.Pow(statValue, num / workToBuild)` for player-faction builders, where `statValue` is `ConstructSuccessChance` (below 1.0 for low Construction skill) and `num` is the work done this tick. For `workToBuild == 0`, `num / 0 == +Infinity` and `Mathf.Pow(statValue < 1, +Infinity) == 0`, so the check is `Rand.Value < 1` — always true. The skill check runs BEFORE `workDone` is incremented, so the frame never completes: `FailConstruction` destroys it, the blueprint respawns, the WorkGiver re-issues `PlaceNoCostFrame`, and the "Construction botched" floating text repeats forever.
-
-Vanilla players don't hit this because they place free buildings with a skilled constructor (`statValue` exactly 1.0 gives `Pow(1, +Inf) == 1`, so the check is never true). Any mod that puts low-skill pawns on 0-WorkToBuild blueprints WILL hit it.
-
-Fix — Harmony prefix `Frame.FailConstruction` and convert it into `CompleteConstruction` when `WorkToBuild <= 0`:
+**Do:** if a mod lets unskilled pawns build such things, complete the frame instead:
 
 ```csharp
 [HarmonyPatch(typeof(Frame), nameof(Frame.FailConstruction))]
-public static class Patch_Frame_FailConstruction_ZeroWork {
-    public static bool Prefix(Frame __instance, Pawn worker) {
-        if (__instance == null || __instance.WorkToBuild > 0f) return true;
+public static class Patch_Frame_FailConstruction_ZeroWork
+{
+    public static bool Prefix(Frame __instance, Pawn worker)
+    {
+        if (__instance.WorkToBuild > 0f)
+            return true;
         __instance.CompleteConstruction(worker);
         return false;
     }
 }
 ```
 
-*Why it's tricky:* the failure path is a `Mathf.Pow` + `Rand.Value` + comparison buried in an anonymous delegate inside `MakeNewToils`, hard to transpile and hard to find by searching. The "Construction botched" mote is a normal in-game mote that isn't attributed to any mod and isn't an exception, so nothing in the log points at it.
+**Why:** the tick action of `JobDriver_ConstructFinishFrame` fails if `Rand.Value < 1f - Mathf.Pow(statValue, num / workToBuild)`, for builders of the player's faction. `statValue` is `ConstructSuccessChance`, below 1 for low skill, and `num` is the work of this tick. With no work to do, the exponent is infinite, the power is 0, and the check always fails, before `workDone` increases. `FailConstruction` destroys the frame, the blueprint comes back, and the job starts over. For a skilled builder, `statValue` is exactly 1 and the power is 1, so it never fails.
 
-Vanilla's `SleepingSpot` and `DoubleSleepingSpot` have `WorkToBuild` 0 (from `SleepingSpotBase` in `Buildings_Furniture.xml`).
+A blueprint without material costs (`TotalMaterialCost().Count == 0`: no cost list, not made from stuff) becomes a frame through `WorkGiver_ConstructDeliverResourcesToBlueprints.NoCostFrameMakeJobFor`, which gives the job `PlaceNoCostFrame`, and `Toils_Construct.MakeSolidThingFromBlueprintIfNecessary`. Vanilla's `SleepingSpot` and `DoubleSleepingSpot` have a `WorkToBuild` of 0 (from `SleepingSpotBase` in `Buildings_Furniture.xml`).
 
-> **Unverified:** The loop follows from the decompiled code, but was not reproduced in game.
+**Unverified:** the loop follows from the decompiled code, but was not reproduced in the game.
 
-## When you want stacking hediffs that escalate label + bonuses, bump severity on existing instead of AddHediff every time
+## To make a hediff stronger with each event, raise its severity instead of adding it again
 <!-- hint cs: \bAddHediff\( -->
+<!-- checked: 1.6, 1.7 -->
 
-For "kill counter" / "rank progression" hediffs where each event should make the hediff stronger AND change its label, do not call `pawn.health.AddHediff(MakeHediff(def))` every time. `HediffSet.AddDirect` calls `TryMergeWith` on each existing hediff, and the result depends on the hediff's class. Instead:
+**Do:** for something like a kill counter that changes its label and bonuses, call `HealthUtility.AdjustSeverity(pawn, def, 1f)`, or:
 
 ```csharp
-var existing = pawn.health.hediffSet.GetFirstHediffOfDef(def);
-if (existing != null) existing.Severity = Mathf.Min(def.maxSeverity, existing.Severity + 1f);
-else { var h = HediffMaker.MakeHediff(def, pawn); h.Severity = 1f; pawn.health.AddHediff(h); }
+var hediff = pawn.health.hediffSet.GetFirstHediffOfDef(def);
+if (hediff != null)
+{
+    hediff.Severity += 1f;
+}
+else
+{
+    hediff = HediffMaker.MakeHediff(def, pawn);
+    hediff.Severity = 1f;
+    pawn.health.AddHediff(hediff);
+}
 ```
 
-Then in the HediffDef XML, define multiple `<stages>` with `<minSeverity>` thresholds (e.g. 0, 3, 7) and per-stage `<label>` overrides — RimWorld auto-picks the right stage label based on current severity. Result: one entry on the health tab whose label transitions ("slayer" → "sworn slayer" → "legendary slayer") and whose statOffsets scale with kill count.
+In the HediffDef, define `<stages>` with a `<minSeverity>` (such as 0, 3, 7), a `<label>` and `statOffsets` each. The health tab then has one entry whose stage follows the severity. The setter of `Severity` keeps it between `def.minSeverity` and `def.maxSeverity`.
 
-`HealthUtility.AdjustSeverity(pawn, def, 1f)` does the same in one call. `Severity`'s setter clamps to `def.minSeverity` and `def.maxSeverity` by itself.
+**Why:** `HediffSet.AddDirect` calls `TryMergeWith` on each hediff that the pawn has. The base method merges one of the same def on the same body part: it adds the new severity (the def's `initialSeverity` unless you set it) and resets `ageTicks` to 0. Some classes, such as `Hediff_Injury` and `Hediff_DarknessExposure`, refuse in some or all cases, which gives an entry for each call.
 
-*Why it's tricky:* repeated `AddHediff` calls often seem to work. The base `Hediff.TryMergeWith` merges a hediff of the same def on the same body part: it adds the new severity (the def's `initialSeverity` unless you set it) and resets `ageTicks` to 0. Some classes override it and refuse in some or all cases (`Hediff_Injury`, `Hediff_DarknessExposure`), and those give one entry for each call.
-
-## Don't mutate a collection you don't own — RimWorld's getters often return internal lists (e.g. listerThings.ThingsOfDef / ThingsInGroup)
+## Don't change a collection that a getter returns: `ThingsOfDef` and `ThingsInGroup` are internal lists
 <!-- hint cs: \b(var|List<Thing>) \w+ =[^;]*\b(ThingsOfDef|ThingsInGroup)\([^()]*\); -->
 
-Assume any list, dictionary or other collection you receive from a property or method is a **reference to someone else's state**, not a fresh copy, unless you've verified otherwise. Only mutate a collection when you know you own it or when mutating it is the intent (a documented API for that purpose); otherwise copy it first.
+**Symptom:** an `InvalidCastException` far away, in pathfinding or alerts, for example for a Blueprint in the group of Corpses. Or an exception or skipped elements while going through the list.
 
-`map.listerThings.ThingsOfDef(def)` and `map.listerThings.ThingsInGroup(group)` are a concrete case: they return **references to the internal lists**. Calling `.Add()`, `.Remove()`, or any other mutation on them **corrupts the group membership system**, causing InvalidCastExceptions when code later tries to cast items from a group to a specific type (e.g., casting a Blueprint as a Corpse because it was wrongly added to the Corpses group).
+**Do:** only read it, or copy it first: `var copy = new List<Thing>(map.listerThings.ThingsOfDef(def));`. For any collection from a property or method, assume the same unless you have checked. Read the getter with the decompiler MCP (`get_decompiled_source`): one that returns a field hands out the game's own list.
 
-**Fix**: Iterate read-only, or make a shallow copy if you need to collect or mutate results: `var copy = new List<Thing>(map.listerThings.ThingsOfDef(def));` then mutate the copy. To check who owns a collection, read the getter with the decompiler MCP (`get_decompiled_source`): a getter that returns a stored field hands out the internal instance.
+**Why:** nothing in a signature shows who owns the collection. Adding to or removing from `listerThings`' lists breaks its groups.
 
-*Why it's tricky:* nothing in the signature signals ownership: a method that returns a list looks the same whether it builds a new one or returns its own field. The corruption is silent until a cast fails deep in pathfinding or alert code, and the error is then attributed to the wrong system. The same applies when iterating: mutating the source collection while enumerating it throws, or worse, skips elements.
-
-## For a custom NPC world-map mover with smooth motion + pawn roster + save/load, subclass Caravan not WorldObject
+## For an NPC group that travels the world map, subclass `Caravan`, not `WorldObject`
 <!-- hint cs: :\s*(Caravan|WorldObject)\b -->
 
-When you need a custom NPC entity that walks tile-to-tile on the world map and carries a pawn roster (a war band, a mercenary company, etc.), **subclass `RimWorld.Planet.Caravan`** and author your own `WorldObjectDef` with `<worldObjectClass>YourSubclass</worldObjectClass>`. Spawning pattern (mirror `CaravanMaker.MakeCaravan` but with your def):
+**Do:** add a `WorldObjectDef` with your subclass in `<worldObjectClass>`, and create it like `CaravanMaker.MakeCaravan` does:
 
 ```csharp
-var def = DefDatabase<WorldObjectDef>.GetNamedSilentFail("YourArmy");
-var army = (YourArmy)WorldObjectMaker.MakeWorldObject(def);
+var army = (YourArmy)WorldObjectMaker.MakeWorldObject(MyDefOf.YourArmy);
 army.Tile = startTile;
 army.SetFaction(faction);
 Find.WorldObjects.Add(army);
-foreach (var p in pawns) {
-    army.AddPawn(p, addCarriedPawnToWorldPawnsIfAny: true);
-    if (!p.IsWorldPawn()) Find.WorldPawns.PassToWorld(p);
+foreach (var pawn in pawns)
+{
+    army.AddPawn(pawn, addCarriedPawnToWorldPawnsIfAny: true);
+    if (!pawn.IsWorldPawn())
+        Find.WorldPawns.PassToWorld(pawn);
 }
 army.SetUniqueId(Find.UniqueIDsManager.GetNextCaravanID());
 army.pather.StartPath(targetTile, new YourArrivalAction(), repathImmediately: true);
 ```
 
-You inherit: `Caravan_Tweener.TweenedPos` for free smooth interpolation (just override `DrawPos` to add a sine bob if you want); the pawn-cluster icon render; faction colouring; the selection inspector tabs (gear/health/social); save/load of every pawn and the pather state.
+**Why:** `Caravan` already has smooth movement (`Caravan_Tweener.TweenedPos`; override `DrawPos` to add to it), the icon with the pawns, faction colors, the tabs for gear, health and social, and saving of the pawns and the path. It also handles inventory and needs, which can't be turned off, but do no harm for caravans that aren't the player's.
 
-*Why it's tricky:* the temptation is to subclass `WorldObject` directly to get full control, but you then have to reimplement smooth motion, the pawn cluster, the inspect tabs, etc. Caravan already has all of that built; the only thing you give up is being able to disable inventory/needs handling, and for an NPC mover that doesn't matter — non-player caravans coexist with the needs system fine.
-
-## Floating/bobbing custom Things must offset Z (screen-vertical), not Y — Y bob flickers via sort-order swaps
+## Move a floating thing on z, not y: y is the draw order
 <!-- hint cs: override void DrawAt\b -->
+<!-- checked: 1.6, 1.7 -->
 
-RimWorld's gameplay camera looks straight down +Y, so **Y is sort order, not screen-vertical**. If you bob a custom Thing's draw position by ±N on Y, you'll sweep through several `AltitudeLayer` slots per second; with `shaderType=Transparent` (or even Cutout against transparent neighbors) the sprite flips between drawing in front of and behind nearby pawns/motes every frame — the visible symptom is **flicker**, not floating. Screen-vertical motion goes on **Z**.
+**Symptom:** a thing that bobs up and down flickers, in front of and behind pawns and motes, instead of floating.
 
-Recipe for a floating decorative Thing:
-- Override `DrawAt`, not `DrawPos`. `DrawPos` is read by labels, selection brackets, culling, holders, etc.; offsetting it leaks into all of them.
-- Put rise/bob on `drawLoc.z`. Leave `drawLoc.y` alone so sort order is stable.
-- Wobble on `drawLoc.x` if you want a little sway.
-- Pick `altitudeLayer` to match where the thing should sort (e.g. `MoteOverhead` for floating debris above pawns), then never modify y at runtime.
-- Avoid `category=Item` for visual-only things — `Thing.TrueCenter` for Items routes through `ItemCenterAt`, which scans the cell's thing list and switches to a multi-item layout if another item briefly shares the cell. Use `Projectile` or `Ethereal` instead.
+**Do:**
 
 ```csharp
 protected override void DrawAt(Vector3 drawLoc, bool flip = false)
 {
-    float lift = 0.6f + Mathf.Sin(bobPhase) * 0.18f;
-    float drift = Mathf.Sin(bobPhase * 0.7f) * 0.12f;
-    Vector3 loc = new Vector3(drawLoc.x + drift, drawLoc.y, drawLoc.z + lift);
-    Graphic.Draw(loc, flip ? Rotation.Opposite : Rotation, this);
+    drawLoc.x += Mathf.Sin(bobPhase * 0.7f) * 0.12f;
+    drawLoc.z += 0.6f + Mathf.Sin(bobPhase) * 0.18f;
+    Graphic.Draw(drawLoc, flip ? Rotation.Opposite : Rotation, this);
 }
 ```
 
-*Why it's tricky:* In 3D-engine intuition, "Y is up". RimWorld's `def.Altitude`, `AltitudeLayer`, and `ToVector3ShiftedWithAltitude` all bake into Y — which reinforces the wrong mental model. The Y-bob looks correct in code until you actually play it and see the flicker; the cause (depth-sort flipping the rock past Pawn/MoteOverhead/Blueprint layers) is invisible in source. `Skyfaller.GetDrawPositionAndRotation` is the in-engine confirmation: skyfallers fall via `zPositionCurve`, not Y.
+- Override `DrawAt`, not `DrawPos`, which labels, selection brackets, culling and holders also use.
+- Choose the `altitudeLayer` that the thing belongs in, such as `MoteOverhead` above pawns, and leave y alone.
+- Don't use `category` `Item` for something that is only visual: `Thing.TrueCenter` then goes through `ItemCenterAt`, which moves it when another item is in the cell. Use `Projectile` or `Ethereal`.
 
-> **Unverified:** That a Y bob causes the flicker through the sort order was not confirmed in game.
+**Why:** the camera looks straight down the y axis, and `def.Altitude`, `AltitudeLayer` and `ToVector3ShiftedWithAltitude` put the draw order into y. Up on the screen is +z. Vanilla's falling things move the same way: `Skyfaller.GetDrawPositionAndRotation` uses `zPositionCurve`.
 
-## TryAttachFire silently no-ops on non-pawns; use FireUtility.TryStartFireIn instead
+**Unverified:** that moving on y causes the flicker through the draw order was not confirmed in the game.
+
+## `TryAttachFire` works only on pawns: use `FireUtility.TryStartFireIn` for anything else
 <!-- hint cs,search: \bTryAttachFire\b -->
 
-`Thing.TryAttachFire(fireSize, instigator)` calls `CanEverAttachFire()` which **requires `ThingCategory.Pawn`**. On any non-pawn (item, plant, building) it silently returns void with no log message — your code looks fine, the item just never catches fire.
+**Symptom:** an item, plant or building doesn't catch fire, without an error.
 
-To set fire to an item or plant, spawn a *free-standing* Fire on its cell:
-```csharp
-FireUtility.TryStartFireIn(item.Position, item.Map, fireSize, instigator);
-```
-The Fire's vanilla `DoComplexCalcs` then iterates `ThingsListAt(Position)` and damages every flammable Thing on the cell. `TryStartFireIn` is idempotent — it returns 0 chance if a Fire is already on the cell, so calling it every tick is safe.
+**Do:** start a fire in its cell: `FireUtility.TryStartFireIn(item.Position, item.Map, fireSize, instigator);`. It does nothing if the cell already has a fire, so it can be called every tick.
 
-*Why it's tricky:* The extension method name and signature look generic ("attach fire to any Thing"), and the silent-failure makes it look like the item is just "fire-resistant". The category check is buried inside `CanEverAttachFire`, which is itself called only from inside `TryAttachFire`. Easy to miss without reading the source.
+**Why:** `Thing.TryAttachFire` returns early if `CanEverAttachFire()` is false, which requires `ThingCategory.Pawn`. A fire in a cell damages every flammable thing there (`Fire.DoComplexCalcs`).
 
-## WorldObject uses ID not loadID; PlanetTile.tileId not .TileID
+## A WorldObject's ID is `ID`, not `loadID`; a PlanetTile's is `tileId`, not `TileID`
 <!-- hint cs,search: \bTileID\b -->
 
-When subclassing `WorldObject` (e.g. a custom world-map entity), the unique-id field is **`public int ID = -1`**, not `loadID`. Key any dictionaries by `obj.ID`. `WorldObjectMaker.MakeWorldObject` sets `ID` from `Find.UniqueIDsManager.GetNextWorldObjectID()` — don't overwrite it.
+**Do:** use `obj.ID` as the key for world objects, and never set it: `WorldObjectMaker.MakeWorldObject` gets it from `Find.UniqueIDsManager.GetNextWorldObjectID()`. For a tile, use `tile.tileId`, or `(int)tile`, and `tile.Valid` (`tileId >= 0`) to check it.
 
-`PlanetTile` is a readonly struct. Its tile index is **`public readonly int tileId`** (lowercase). `PlanetTile.TileID` does not exist. To log it: `tile.tileId`. The struct has an implicit `operator int` so `(int)tile` also works. The `Valid` property is `tile.tileId >= 0`.
+**Why:** some other types do have a `loadID`. From 1.6, a tile is the readonly struct `PlanetTile`, not an int, so older code that treats `settlement.Tile` as an int doesn't apply.
 
-*Why it's tricky:* `loadID` is the ID field name on some other types, so `obj.loadID` feels natural but is a compile error on `WorldObject`. In 1.6 a world tile is a `PlanetTile` struct rather than a plain int, so old examples that treat `settlement.Tile` as an int no longer apply.
-
-## ThingComp.CompTickRare/CompTick won't fire unless the ThingDef sets tickerType
+## Comps don't tick unless the ThingDef has a `<tickerType>`
 <!-- hint cs: override void CompTick(Rare|Long)?\b -->
 
-If your building has comps that override `CompTickRare()` or `CompTick()` and they appear to never run, the ThingDef is almost certainly missing `<tickerType>Rare</tickerType>` (or `Normal`). Default is `Never`, which means the Thing is never added to a tick list and none of its comps tick — silently. Symptoms: comp logs nothing, scans/timers don't progress, no errors.
+**Symptom:** `CompTick()` or `CompTickRare()` never runs, without an error. `PostSpawnSetup` and drawing work.
 
-```xml
-<ThingDef ParentName="BuildingBase">
-  ...
-  <tickerType>Rare</tickerType>  <!-- required for CompTickRare to fire -->
-  ...
-</ThingDef>
-```
+**Do:** set `<tickerType>Rare</tickerType>` on the ThingDef for `CompTickRare`, or `Normal` for `CompTick`.
 
-*Why it's tricky:* there's no error or warning. The comp class loads, `PostSpawnSetup` runs, draw works — everything looks fine except the tick body. `CompPowerTrader`/`CompFlickable` happen to work because their behaviors don't depend on tick callbacks you control.
+**Why:** the default is `Never`, which leaves the thing out of every tick list.
 
-## Filth placementMask vs TerrainDef.filthAcceptanceMask — natural ground rejects Terrain-only filth
+## Natural ground rejects filth whose `<placementMask>` has `Terrain`
 <!-- hint defs: <(filthAcceptanceMask|placementMask)> -->
+<!-- checked: 1.6, 1.7 -->
 
-If `FilthMaker.TryMakeFilth` silently returns false on natural terrain (Sand, Soil, Grass, etc.), the issue is the mask interaction:
+**Symptom:** `FilthMaker.TryMakeFilth` returns false on sand, soil or grass, without an error.
 
-- Filth's `<filth><placementMask>` says what kind of filth it is: `Terrain` (made of terrain, such as dirt), `Natural`, `Unnatural` or `Pawn`. The default is `Unnatural`.
-- TerrainDef's `<filthAcceptanceMask>` says which kinds the terrain accepts. The default is `Any`. Natural terrain has only `Unnatural`, and deep water, lava and space have `None`.
-- The terrain must accept **every** flag of the filth, including any `additionalFlags` passed to `TryMakeFilth`, or the placement is rejected with no error.
+**Do:** for filth that can be on natural ground and on floors, leave `<placementMask>` out, as `Filth_Blood` does. Adding flags only restricts it further: `Terrain` with `Unnatural` is still rejected on natural ground.
 
-Vanilla `Filth_Dirt` is `Terrain` only, so it can't be placed on natural ground.
+**Why:** the mask lists what kind of filth it is, not where it can go, and the terrain has to accept **every** flag, including the `additionalFlags` passed to `TryMakeFilth`:
 
-For filth that can be on natural ground and on floors, omit `<placementMask>`, as `Filth_Blood` does. Adding flags only restricts it further: `Terrain` together with `Unnatural` is rejected on natural ground.
+- `<filth><placementMask>`: `Terrain` (made of terrain, such as dirt), `Natural`, `Unnatural` or `Pawn`. The default is `Unnatural`.
+- `<filthAcceptanceMask>` of the TerrainDef: the default is `Any`. Natural terrain has only `Unnatural`; deep water, lava and space have `None`.
 
-`TryMakeFilth` also fails at random by the terrain's `FilthMultiplier` stat, unless it is told to ignore that stat or the mask has `Natural`.
+Vanilla's `Filth_Dirt` is only `Terrain`, so it can't be placed on natural ground. `TryMakeFilth` also fails at random by the terrain's `FilthMultiplier` stat, unless it is told to ignore the stat or the mask has `Natural`.
 
-*Why it's tricky:* `FilthMaker.TryMakeFilth` returns a bool but no diagnostic. The name `placementMask` suggests a list of places where the filth can go, of which one has to match, but it lists properties of the filth, which all have to be accepted.
-
-## weaponClasses entries must be one of 10 vanilla WeaponClassDefs — `Medieval` is NOT one
+## `<weaponClasses>` takes WeaponClassDefs, and there is no `Medieval` one
 <!-- hint defs: <weaponClasses> -->
 
-`<weaponClasses><li>X</li></weaponClasses>` on a ThingDef takes a `WeaponClassDef` defName, not a free-form tag. The vanilla set is fixed at 10: `Melee`, `MeleeBlunt`, `MeleePiercer`, `Neolithic`, `Ranged`, `LongShots`, `ShortShots`, `RangedLight`, `RangedHeavy`, `Ultratech`. Anything else throws `Could not resolve cross-reference to WeaponClassDef named <X> (wanter=weaponClasses)` at game start.
+**Symptom:** `Could not resolve cross-reference to WeaponClassDef named <X> (wanter=weaponClasses)`.
 
-Specifically: there is NO `Medieval` WeaponClassDef. Medieval-tier melee weapons just use `Neolithic` or `MeleePiercer` and rely on `<techLevel>Medieval</techLevel>` + `<weaponTags><li>MedievalMeleeBasic</li></weaponTags>` for tier identity. Tags are free-form strings used by `PawnGroupMakers` for raid composition; classes are typed defs used by Ideology/role restrictions and weapon-style filters.
+**Do:** use one of the ten vanilla classes: `Melee`, `MeleeBlunt`, `MeleePiercer`, `Neolithic`, `Ranged`, `LongShots`, `ShortShots`, `RangedLight`, `RangedHeavy`, `Ultratech`. For a medieval melee weapon, that is `Neolithic` or `MeleePiercer`, with `<techLevel>Medieval</techLevel>` and `<weaponTags><li>MedievalMeleeBasic</li></weaponTags>` for the tier.
 
-Second gotcha when fixing: XML list inheritance REPLACES by default. A child `<weaponClasses><li>Medieval</li></weaponClasses>` overrides the parent abstract's `<weaponClasses><li>MeleePiercer</li></weaponClasses>` rather than appending — so removing the bad line both clears the error AND restores the inherited `MeleePiercer`. Don't try to "merge" it back by hand.
+If the parent def already has the right class, remove the child's `<weaponClasses>`.
 
-*Why it's tricky:* "Medieval" is a meaningful tier word that shows up everywhere in the codebase (techLevel, weaponTags, faction names), so reaching for it as a weaponClass feels right. The error message names the def by string but doesn't suggest the valid set, and the attribution is `[RimWorld]` (the cross-ref resolver throws) so it doesn't look like a mod-side bug at first glance.
+**Why:** ideology, role restrictions and weapon filters use the classes. `weaponTags`, which `PawnGroupMakers` use, are free text.
 
-## When auto-placing a Cooler in a freezer wall, Rot4 controls which side gets cold — verify against Building_Cooler.TickRare
+## A Cooler with `Rot4.North` cools the cell to its south
 <!-- hint cs,search: \bBuilding_Cooler\b|\bThingDefOf\.Cooler\b -->
 
-`Building_Cooler.TickRare` cools the cell at `Position + IntVec3.South.RotatedBy(Rotation)` and pushes heat to `Position + IntVec3.North.RotatedBy(Rotation)`. So the COLD side is the "south-rotated" cell and HOT exhaust is the "north-rotated" cell.
+**Symptom:** a freezer that a mod builds gets warmer instead of colder.
 
-Recipe for a cooler mounted in a room's NORTH wall (interior is to the south, outside to the north): use **`Rot4.North`** (identity) → cold cell = South (interior gets cold), heat = North (vents outside). Using `Rot4.South` flips it: cold blows OUTSIDE and heat dumps INTO the freezer (the room heats up instead of cooling). General rule: the rotation that makes the *interior* coincide with `Position + South.RotatedBy(Rotation)` is the correct one; for a wall on the room's north edge that's Rot4.North, for the south edge it's Rot4.South, etc.
+**Do:** choose the rotation for which the room's cell is at `Position + IntVec3.South.RotatedBy(Rotation)`: `Rot4.North` for a cooler in the room's north wall, `Rot4.South` for one in its south wall, and so on.
 
-`PlaceWorker_Cooler.AllowsPlacing` separately requires BOTH the N and S cells be free of impassable things/blueprints — so place the cooler blueprint BEFORE the surrounding wall blueprints, and verify acceptance with `GenConstruct.CanPlaceBlueprintAt(coolerDef, cell, rot, map)` (log `.Reason` and bail if rejected, else you build an empty room shell forever).
+Place the cooler's blueprint before those of the walls next to it. Check it with `GenConstruct.CanPlaceBlueprintAt(coolerDef, cell, rot, map)`, and log `.Reason` and stop if it is rejected.
 
-*Why it's tricky:* "facing south so cold goes in" sounds right but is exactly backwards — the rotation names the cell the cold comes OUT of relative to the building's own facing, and RotatedBy composes with it. The only reliable way is to read `Building_Cooler.TickRare` and match the interior cell to the `South.RotatedBy(Rotation)` cell. The symptom of getting it wrong: the "freezer" slowly warms above ambient instead of dropping to the target temp, and food spoils anyway.
+**Why:** `Building_Cooler.TickRare` cools that cell and heats `Position + IntVec3.North.RotatedBy(Rotation)`. `PlaceWorker_Cooler.AllowsPlacing` needs both cells free of impassable things and blueprints.
 
-## Buildings with constructionSkillPrerequisite are never offered to colonists below that skill
+## Colonists below a building's `constructionSkillPrerequisite` are never offered the job
 <!-- hint cs,defs,search: \bconstructionSkillPrerequisite\b -->
 
-Many buildings and some floors carry a `<constructionSkillPrerequisite>` (for example, several power and temperature buildings in `Buildings_Power.xml` / `Buildings_Temperature.xml`, with values from 3 up to 8). If no colonist meets it, the construct job is simply never offered — it's a pre-job gate, not a botch-chance thing. A colony of low-skill builders can finish the skill-0 buildings and then have nothing left it's allowed to build, so it never earns the XP to clear the gate.
+**Symptom:** nobody builds a blueprint, and pawns are idle, without an error or a botched attempt.
 
-*Why it's tricky:* the symptom (a blueprint that nobody builds, pawns idle) looks like a botch loop or a pathing problem, but there's no error and no botch. You won't find it in C#; it's a field on the ThingDef — look for `constructionSkillPrerequisite` in the def's XML under `Data/Core/Defs/`.
+**Do:** when a mod places blueprints, compare the field with the colonists' Construction skill, and choose buildings without it for a colony of low skill. To see which have it, search the defs in `Data/Core/Defs/`: several in `Buildings_Power.xml` and `Buildings_Temperature.xml` need 3 to 8, and so do some floors.
 
-## To run an Effecter from a ThingComp, call EffectTick(parent, parent) every CompTick
+**Why:** the skill is checked before the job is given. A colony that has built everything it may build also gets no more experience to reach the level.
+
+## Call `EffectTick(parent, parent)` every `CompTick` to run an Effecter from a ThingComp
 <!-- hint cs: \bEffecter\b|\bEffectTick\b -->
+<!-- checked: 1.6, 1.7 -->
 
-Store the `Effecter` reference and call `effecter.EffectTick(parent, parent)` (passing the parent Thing as both A and B targets) inside `CompTick()`; this is the pattern vanilla's `CompFireBurst` uses. The parent ThingDef MUST have `<tickerType>Normal</tickerType>` or `CompTick` never runs.
+**Symptom:** the effect isn't visible, without an error.
 
-*Why it's tricky:* sub-effecters such as `SubEffecter_SprayerChance` need the parent's position context to spawn motes/flecks correctly, and nothing in Player.log tells you when an effecter is spawning invisibly.
+**Do:** keep the `Effecter` in a field, and call `effecter.EffectTick(parent, parent)` in `CompTick()`, as vanilla's `CompFireBurst` does. The ThingDef needs `<tickerType>Normal</tickerType>`.
+
+**Why:** effecters such as `SubEffecter_SprayerChance` need the position of the parent to spawn their motes and flecks.

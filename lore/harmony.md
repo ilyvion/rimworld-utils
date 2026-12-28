@@ -1,9 +1,8 @@
-## Harmony is a MOD dependency, not a NuGet runtime dependency
+## Depend on the Harmony mod; never ship `0Harmony.dll`
 <!-- hint csproj: Lib\.Harmony -->
 
-The canonical RimWorld pattern (since ~2020): your mod depends on Brrainz's "Harmony" mod (packageId `brrainz.harmony`, Steam Workshop id 2009463077). That mod loads `0Harmony.dll` once into the AppDomain before any user mod runs. Your mod compiles against the `Lib.Harmony` NuGet package purely for type signatures and DOES NOT ship its own `0Harmony.dll` (`Common.props` references it with `ExcludeAssets=runtime` and picks the version per RimWorld version).
+**Do:** compile against the `Lib.Harmony` NuGet package, which `Common.props` references with `ExcludeAssets=runtime` in the version that fits each RimWorld version, and depend on Brrainz's mod in `About.xml`:
 
-**About.xml:**
 ```xml
 <modDependencies>
   <li>
@@ -18,31 +17,40 @@ The canonical RimWorld pattern (since ~2020): your mod depends on Brrainz's "Har
 </loadAfter>
 ```
 
-*Why not ship `0Harmony.dll` yourself:* if two mods both ship Harmony at slightly different versions (very common — every release of `Lib.Harmony` is a new version token), only one of them is loaded and the other mod's patches die at boot (`TypeLoadException` on Mono; on 1.7 the second DLL fails to load, see `runtime-17.md`, "On 1.7, two mods can't load different builds of a DLL with the same name"). Brrainz's mod centralizes this so there's exactly one Harmony in the AppDomain.
+**Why:** that mod loads one `0Harmony.dll` before any other mod runs. If two mods ship different builds of it, only one is loaded, and the other mod's patches fail at startup: with a `TypeLoadException` on Mono, and on 1.7 because the second DLL doesn't load (see `runtime-17.md`, "On 1.7, two mods can't load different builds of a DLL with the same name").
 
 ## Change specific call sites with a transpiler
 <!-- hint cs: \[HarmonyPrefix\]\s*(\w+ )*static bool\b|\bstatic bool Prefix\( -->
 
-To change part of what a method does (e.g. suppress a few button draws in `Bill.DoInterface` and keep everything else), decompile the target, identify the exact calls to change, and write a `Transpiler` that finds them (`CodeInstruction.Calls(methodInfo)` or `CodeMatcher`) and redirects each to a wrapper method with the same signature. The wrapper forwards to the original call or skips it, based on state such as an ambient flag set by a normal prefix that always returns `true` or `void`.
+**Do:** to change part of what a method does, such as leaving out a few buttons in `Bill.DoInterface`, decompile it, find the calls to change, and redirect each to a wrapper with the same signature (static, same parameter types in order, same return type). The wrapper makes the original call or skips it, depending on state such as a flag that a prefix without a return value sets.
 
 ```csharp
 [HarmonyPatch(typeof(Bill), nameof(Bill.DoInterface))]
 static class Bill_DoInterface_Patch
 {
-    static bool HideButtons; // set by a non-skipping prefix
+    static bool HideButtons; // set by a prefix that doesn't skip the original
 
-    static readonly MethodInfo ButtonImage = AccessTools.Method(
+    static readonly MethodInfo? ButtonImage = AccessTools.Method(
         typeof(Widgets), nameof(Widgets.ButtonImage),
         [typeof(Rect), typeof(Texture2D), typeof(bool), typeof(string)]);
 
+    static readonly MethodInfo Replacement =
+        ((Func<Rect, Texture2D, bool, string?, bool>)ButtonImageIfShown).Method;
+
     static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
     {
+        var replaced = false;
         foreach (var instruction in instructions)
         {
-            if (instruction.Calls(ButtonImage))
-                instruction.operand = AccessTools.Method(typeof(Bill_DoInterface_Patch), nameof(ButtonImageIfShown));
+            if (ButtonImage != null && instruction.Calls(ButtonImage))
+            {
+                instruction.operand = Replacement;
+                replaced = true;
+            }
             yield return instruction;
         }
+        if (!replaced)
+            Log.Error("[MyMod] Bill.DoInterface has no call to Widgets.ButtonImage to replace.");
     }
 
     static bool ButtonImageIfShown(Rect butRect, Texture2D tex, bool doMouseoverSound, string? tooltip) =>
@@ -50,215 +58,221 @@ static class Bill_DoInterface_Patch
 }
 ```
 
-Check the overload against the decompiled call site; the redirected wrapper must match its signature exactly (static, same parameter types in order, same return type).
+Check the overload against the decompiled call.
 
-## Tick-driven map-scoped logic = `MapComponent`, not `GameCondition` or Harmony
+**Why:** the rest of the original runs as before, and so do other mods' transpilers on it, which a prefix that replaces the method turns off.
+
+## For logic that runs every tick on a map, use a `MapComponent`, not a `GameCondition` or a Harmony patch
 <!-- hint cs: :\s*GameCondition\b -->
 
-Subclass `MapComponent`, override `MapComponentTick()`, and RimWorld auto-discovers it — no XML, no DefOf, no Harmony patch needed.
+**Do:** subclass `MapComponent` and override `MapComponentTick()`. RimWorld finds the class by itself, without XML, a DefOf or a patch. That also fits logic that is always on while a setting is.
 
-*Why it's tricky:* docs and examples lean toward `GameCondition` for time-bound effects and toward Harmony for "every tick do X". `MapComponent` is the right answer for "always-on while a settings toggle is true" and is the lowest-friction option.
-
-## When patching a `Thing` base method and you need a comp, cast to `ThingWithComps` first
+## In a patch on a `Thing` method, cast to `ThingWithComps` to get a comp
 <!-- hint cs: [(,]\s*(ref )?Thing __instance\b -->
 
-`Thing.GetComp<T>()` does not exist — comps live on `ThingWithComps`. In a Harmony postfix on a `Thing` base method, pattern-match before calling `TryGetComp`:
+**Symptom:** CS1061: `'Thing' does not contain a definition for 'GetComp'`.
+
+**Do:**
 
 ```csharp
-if (!(__instance is ThingWithComps twc)) yield break;
-var forbid = twc.TryGetComp<CompForbiddable>();
-if (forbid == null) yield break;
+if (__instance is not ThingWithComps thing)
+    yield break;
+var forbiddable = thing.TryGetComp<CompForbiddable>();
+if (forbiddable == null)
+    yield break;
 ```
 
-CS1061 `'Thing' does not contain a definition for 'GetComp'` is the giveaway.
+**Why:** comps are on `ThingWithComps`, and `__instance` has the type that the patch names.
 
-*Why it's tricky:* most tutorials show `thing.GetComp<>()` because the example is already a `ThingWithComps`. When you patch the base `Thing.GetGizmos`, the parameter type is the parent and the extension method silently doesn't apply.
-
-## When computing GUI-space distance in a Harmony prefix, use Event.current.mousePosition — never convert Input.mousePosition manually
+## Compare a rect with the mouse through `Event.current.mousePosition`, not `Input.mousePosition`
 <!-- hint cs: \bInput\.mousePosition\b -->
 
-Inside a Harmony prefix on any method called during `OnGUI()`, `Event.current.mousePosition` gives the mouse position in the correct GUI coordinate space — already accounting for `GUI.matrix`, UI scale, and scroll-view offsets. Computing distance between a `Rect` parameter and `Event.current.mousePosition` in the same prefix is always coordinate-correct.
+**Symptom:** the distance between the mouse and a button is wrong when the UI scale isn't 1.
 
-Do NOT try to reproduce GUI space from `Update()` by flipping `Input.mousePosition` with `Screen.height - y`. That formula breaks whenever RimWorld's UI scale (`Prefs.UIScale`) is not 1.0 — the scaled GUI units don't match raw screen pixels, so button rects and the mouse end up in different spaces and the distance is wrong.
+**Do:** in a patch on a method that runs during `OnGUI`, use `Event.current.mousePosition`, which is in the same space as the method's `Rect` parameters. To use the distance in `Update`:
 
-Pattern for caching GUI-space proximity across the Update/OnGUI boundary:
-1. In the Harmony prefix (during OnGUI), compute the distance and store it in a static field (`float MinDist`).
-2. Reset that field once per Unity frame using a `Time.frameCount` guard in a separate `UIRoot.UIRootOnGUI` prefix.
-3. Read `MinDist` from `GameComponentUpdate()` — it's one frame behind, which is imperceptible.
+1. Compute it in the patch, during OnGUI, and store the smallest in a static field.
+2. Reset the field once per frame, in a prefix on `UIRoot.UIRootOnGUI` that compares `Time.frameCount`.
+3. Read it from `GameComponentUpdate()`, one frame later.
 
-## When patching overloaded methods, list every parameter type — and use TargetMethod for out/ref parameters
+**Why:** `Event.current.mousePosition` takes `GUI.matrix`, the UI scale and scroll views into account. `Screen.height - Input.mousePosition.y` is in screen pixels, which differ from GUI units unless `Prefs.UIScale` is 1.
+
+## When patching an overloaded method, list every parameter type, optional ones included
 <!-- hint cs: \bMakeByRefType\b|\bArgumentType\.|\bTargetMethod\(\) -->
+<!-- checked: 1.6, 1.7 -->
 
-`Widgets.ButtonText` and many other vanilla helpers have multiple overloads. Using `[HarmonyPatch(typeof(Widgets), nameof(Widgets.ButtonText))]` without a `Type[]` argument throws at static-ctor time:
+**Symptom:** at startup, one of these, often inside a `TypeInitializationException` or `TargetInvocationException` that doesn't name the patch; the original method is named near the bottom of the stack trace:
 
 ```
 HarmonyException: Ambiguous match for HarmonyMethod[(class=Verse.Widgets, methodname=ButtonText, type=Normal, args=undefined)]
 ```
-
-Always include the parameter type array for any method that's overloaded:
-
-```csharp
-[HarmonyPatch(typeof(Widgets), nameof(Widgets.ButtonText),
-    new[] { typeof(Rect), typeof(string), typeof(bool), typeof(bool), typeof(Color), typeof(bool), typeof(TextAnchor?) })]
-```
-
-The array must **exactly equal** the overload's parameter list, including optional parameters that have defaults. `LetterStack.ReceiveLetter`'s "letter" overload is `ReceiveLetter(Letter let, string debugInfo = null, int delayTicks = 0, bool playSound = true)`; `new[] { typeof(Letter), typeof(string) }` matches **zero** overloads because the optional `int`/`bool` parameters are still part of the signature. The result is:
 
 ```
 HarmonyLib.HarmonyException: Patching exception in method null
 ---> System.ArgumentException: Undefined target method for patch method static System.Void MyMod::Patch_X(...)
 ```
 
-Find the full signature with the decompiler MCP (`list_members` / `get_member_signature`) and list every parameter type:
+**Do:** get the signature from the decompiler MCP (`list_members`, `get_member_signature`), and list all of its types:
+
+```csharp
+[HarmonyPatch(typeof(Widgets), nameof(Widgets.ButtonText),
+    [typeof(Rect), typeof(string), typeof(bool), typeof(bool), typeof(Color), typeof(bool), typeof(TextAnchor?)])]
+```
 
 ```csharp
 [HarmonyPatch(typeof(LetterStack), nameof(LetterStack.ReceiveLetter),
-    new[] { typeof(Letter), typeof(string), typeof(int), typeof(bool) })]
+    [typeof(Letter), typeof(string), typeof(int), typeof(bool)])]
 ```
 
-Same trap: `IncidentQueue.Add(QueuedIncident)` vs `Add(IncidentDef, int, IncidentParms, int)` — pick the right one AND list all its types.
+`IncidentQueue.Add(QueuedIncident)` and `Add(IncidentDef, int, IncidentParms, int)` are another such pair. After fixing one, expect the next: the first patch that fails stops `PatchAll`, so later mistakes haven't shown yet.
 
-### out / ref parameters
+**Why:** the array has to equal the parameter list exactly. `ReceiveLetter(Letter let, string debugInfo = null, int delayTicks = 0, bool playSound = true)` has four parameters, whatever a call leaves out, so `[typeof(Letter), typeof(string)]` matches nothing.
 
-A plain `typeof(string)` in the attribute's `Type[]` doesn't match an `out string` or `ref string` parameter: patching throws `Undefined target method for patch method ...`. Either pass the `ArgumentType[]` too, with one entry for each parameter:
+## To patch a method with `out` or `ref` parameters, pass `ArgumentType`s or use `TargetMethod`
+<!-- hint cs: \bMakeByRefType\b|\bArgumentType\.|\bTargetMethod\(\) -->
+<!-- checked: 1.6, 1.7 -->
+
+**Symptom:** `Undefined target method for patch method ...`, although the parameter types look right, or CS0182 for `typeof(string).MakeByRefType()` in the attribute.
+
+**Do:** give one `ArgumentType` for each parameter (`Out` or `Ref` for these):
 
 ```csharp
-[HarmonyPatch(typeof(InteractionWorker_RecruitAttempt), "DoRecruit",
-    new[] { typeof(Pawn), typeof(Pawn), typeof(string), typeof(string), typeof(bool), typeof(bool) },
-    new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Out, ArgumentType.Normal, ArgumentType.Normal })]
+[HarmonyPatch(typeof(InteractionWorker_RecruitAttempt), nameof(InteractionWorker_RecruitAttempt.DoRecruit),
+    [typeof(Pawn), typeof(Pawn), typeof(string), typeof(string), typeof(bool), typeof(bool)],
+    [ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Out, ArgumentType.Normal, ArgumentType.Normal])]
 ```
 
-or use `static MethodBase TargetMethod()`, which can build the parameter types at runtime with `MakeByRefType()`:
+or look the method up at runtime, with `MakeByRefType()` for both `out` and `ref`:
 
 ```csharp
 [HarmonyPatch]
 public static class Patch_RecruitSucceed
 {
-    static System.Reflection.MethodBase TargetMethod()
-    {
-        return AccessTools.Method(
+    static MethodBase? TargetMethod() =>
+        AccessTools.Method(
             typeof(InteractionWorker_RecruitAttempt),
-            "DoRecruit",
-            new[] {
+            nameof(InteractionWorker_RecruitAttempt.DoRecruit),
+            [
                 typeof(Pawn), typeof(Pawn),
                 typeof(string).MakeByRefType(), typeof(string).MakeByRefType(),
-                typeof(bool), typeof(bool)
-            });
-    }
+                typeof(bool), typeof(bool),
+            ]);
 
     public static void Postfix(Pawn recruiter, Pawn recruitee) { ... }
 }
 ```
 
-`AccessTools.Method` consumes the by-ref types correctly and resolves the overload unambiguously. Use the same pattern for `ref` params (also `MakeByRefType()`). It also sidesteps `typeof(T).MakeByRefType()` being a non-constant expression (CS0182) inside attribute args.
+**Why:** `typeof(string)` isn't the type of an `out string` or `ref string` parameter, and `MakeByRefType()` isn't a constant, which an attribute needs.
 
-*Why it's tricky:* the patch attribute compiles fine, and the failure is thrown by Harmony during `PatchAll`, before any of your patches run. It kills your entire mod's patch class at load — the user sees a `TypeInitializationException` on your mod's HarmonyPatches static constructor (or a `TargetInvocationException` from the mod constructor) with no clear pointer to which patch is at fault; look near the bottom of the stack for the original method name. One failed patch aborts the WHOLE class's `PatchAll`, so a second wrong signature later in the same class never gets to throw its own error — you fix the first one only to get the second on relaunch.
+## To record rects of a method that calls itself, use a prefix: postfixes run in reverse order
 
-## When recording layout rects of a recursive method, use Prefix not Postfix or order is reversed
+**Symptom:** code that walks back through the recorded rects to find a row's parent finds a sibling, although each rect is right.
 
-If you're patching a method that recurses into itself (or into helpers that re-enter it) — for example `Listing_TreeThingFilter.DoCategory` which calls `DoCategoryChildren` which calls `DoCategory` again for sub-categories — and you record layout/cell rects in a Postfix, the recorded order is REVERSED relative to draw order. The Postfix on the outer call runs AFTER the inner-call Postfixes have already run, so children appear at LOWER indices than their parent in your captured list. Any "walk back to find the enclosing parent" logic then silently finds the wrong sibling instead of the actual parent.
+**Do:** record the position, such as `curY`, in a prefix. Use a postfix only for what is known after the children, such as the final `curY`.
 
-Recipe: record the rect in a Prefix (capture `curY` / whatever positional state you need before the original method draws and recurses). Use a Postfix only for state that must be observed AFTER children — e.g. the final advanced `curY`. Captured rect Y is identical either way (Prefix `curY` IS the row's top-left).
+**Why:** in a method like `Listing_TreeThingFilter.DoCategory`, which reaches itself through `DoCategoryChildren`, the postfix of the outer call runs after those of the inner ones, so children come before their parent.
 
-*Why it's tricky:* the rect's Y coordinate looks correct in both Prefix and Postfix (same `curY` snapshot), so visual highlighting works fine. The bug only surfaces when other code does index-based traversal of the captured list — and the symptom (highlight jumps to a sibling, parent isn't collapsed) doesn't obviously point at "your patch fires in the wrong order".
-
-## GameComponent.GameComponentUpdate does NOT fire in Entry state — patch UIRoot_Entry.UIRootUpdate for new-game / main-menu input
+## `GameComponentUpdate` doesn't run in the main menu or during game setup: patch `UIRoot_Entry.UIRootUpdate`
 <!-- hint cs: \bUIRoot_Entry\b|override void GameComponentUpdate\b -->
 
-`GameComponent.GameComponentUpdate` only fires when `Current.Game != null` — i.e. once you're inside a loaded game (ProgramState.Playing). The entire `ProgramState.Entry` phase (main menu, scenario picker, storyteller picker, Page_CreateWorldParams, Page_ConfigureStartingPawns, etc.) runs WITHOUT GameComponent ticks. Code there must hook `UIRoot_Entry.UIRootUpdate` instead.
+**Symptom:** input handling in a `GameComponent` does nothing in the main menu or on the pages for scenario, storyteller, world parameters (`Page_CreateWorldParams`) and starting pawns (`Page_ConfigureStartingPawns`).
 
-Recipe: Postfix-patch `UIRoot_Entry.UIRootUpdate` and drive your input handlers from there. It's a once-per-frame Update-phase callback in Entry state (parallel to `UIRoot_Play.UIRootUpdate` which handles Playing state).
+**Do:** handle input there from a postfix on `UIRoot_Entry.UIRootUpdate`, which runs once per frame in `ProgramState.Entry`. `UIRoot_Play.UIRootUpdate` is its counterpart in a game.
 
-*Why it's tricky:* Removing the `if (Current.ProgramState != ProgramState.Playing) return;` from `GameComponentUpdate` looks like it should let it run in Entry — it doesn't, because the engine simply never calls it when there's no `Current.Game`. The fix is at the patch site, not the gate.
+**Why:** the game calls `GameComponentUpdate` only when there is a `Current.Game` that is being played, so removing a check of `Current.ProgramState` from it changes nothing.
 
 ## Harmony version mismatch between your build and the runtime kills every def in the mod
 
-On 1.6 and earlier, RimWorld's Mono refuses to bind a typeref like `HarmonyLib.CodeInstruction` compiled against one `0Harmony` version to a loaded `0Harmony` of a different version — even though both are weakly-named. On 1.7, CoreCLR accepts a loaded version that is the same or higher and refuses a lower one (tested on .NET 10 outside the game). The result is a `ReflectionTypeLoadException` on `Assembly.GetTypes()` that kills your entire mod assembly. RimWorld swallows the exception silently and you only see it as a flood of `Type X is not a Def type or could not be found` errors for every def in your Defs/ folder, plus one easy-to-miss `ReflectionTypeLoadException getting types in assembly X` line in Player.log.
+**Symptom:** `Type X is not a Def type or could not be found` for every def of the mod, and one `ReflectionTypeLoadException getting types in assembly X`, which names the cause:
 
-*Why it's tricky:* the mod works until the Lib.Harmony version it was compiled against drifts from the `0Harmony.dll` that `brrainz.harmony` loads, and then **every def in your XML stops loading** with what looks like a totally unrelated XML/type error. `rg -B2 -A30 "ReflectionTypeLoadException getting types" .savedatafolder/<version>/Player.log` is the fastest way to surface the real cause. Don't rely on `PublicKeyToken=null` "weak binding" to paper over version drift. The compiled-against version comes from `Common.props`. `scripts/check_harmony.sh` lists the Harmony API that the built mod uses and the installed Harmony mod lacks.
+```bash
+rg -B2 -A30 "ReflectionTypeLoadException getting types" .savedatafolder/<version>/Player.log
+```
 
-## Patching all overrides of an abstract method (e.g. PawnColumnWorker.DoCell across DLC/mod subclasses)
+**Do:** compile against a version that the Harmony mod's `0Harmony.dll` satisfies. `Common.props` sets it. `scripts/check_harmony.sh` lists the Harmony API that the built mod uses and the installed Harmony mod lacks.
+
+**Why:** on 1.6 and earlier, Mono doesn't bind a type such as `HarmonyLib.CodeInstruction`, compiled against one version of `0Harmony`, to another version, even though the assemblies have no strong name. On 1.7, CoreCLR accepts the same or a higher version and refuses a lower one (tested on .NET 10 outside the game). `Assembly.GetTypes()` then throws, and the game uses no type of the assembly.
+
+## To patch every override of a method, enumerate the subclasses and patch those that declare it
 <!-- hint cs: \bTargetMethods\(\) -->
 
-When you want to intercept calls to an abstract or virtual method across every subclass — including those defined by DLCs and other mods you don't know about at compile time — Harmony's standard `[HarmonyPatch(typeof(BaseClass), nameof(BaseClass.Method))]` does NOT work. Patching the abstract method itself does nothing because virtual dispatch goes directly to the override, never touching the abstract MethodInfo. You have to enumerate the subclasses at runtime and patch each override:
+**Symptom:** a patch on an abstract or virtual method, such as `PawnColumnWorker.DoCell`, never runs for its overrides.
+
+**Do:** at startup, patch each subclass that has an override, those of DLCs and other mods included:
 
 ```csharp
 [StaticConstructorOnStartup]
-static class MyDynamicPatcher
+static class PawnColumnWorkerPatcher
 {
-    static readonly Harmony _harmony = new Harmony("yourmod.dynamic.YourPatchName");
-
-    static MyDynamicPatcher()
+    static PawnColumnWorkerPatcher()
     {
-        var postfix = new HarmonyMethod(typeof(MyDynamicPatcher), nameof(MyPostfix));
+        var harmony = new Harmony("yourmod.PawnColumnWorkers");
+        var postfix = new HarmonyMethod(typeof(PawnColumnWorkerPatcher), nameof(DoCellPostfix));
         foreach (var type in typeof(PawnColumnWorker).AllSubclassesNonAbstract())
         {
             var method = AccessTools.Method(type, nameof(PawnColumnWorker.DoCell),
-                new[] { typeof(Rect), typeof(Pawn), typeof(PawnTable) });
-            if (method == null) continue;
-            // CRITICAL: only patch types that DECLARE their own override.
-            // Harmony refuses to patch an inherited method through the derived type.
-            if (method.DeclaringType != type) continue;
-            try { _harmony.Patch(method, postfix: postfix); }
-            catch (Exception ex) { Log.Warning($"Patch failed for {type.FullName}: {ex.Message}"); }
+                [typeof(Rect), typeof(Pawn), typeof(PawnTable)]);
+            // The type that declares an inherited method gets the patch.
+            if (method == null || method.DeclaringType != type)
+                continue;
+            try
+            {
+                harmony.Patch(method, postfix: postfix);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[MyMod] Could not patch {type.FullName}: {ex}");
+            }
         }
     }
 }
 ```
 
-Key points:
-- `[StaticConstructorOnStartup]` runs AFTER every mod assembly is loaded, so `GenTypes.AllSubclassesNonAbstract` (a.k.a. the extension method on `typeof(T)`) sees subclasses from every active DLC and mod.
-- Use a SEPARATE Harmony instance with a unique ID so you don't conflict with the main `[HarmonyPatch]` attribute-driven patches.
-- Filter on `DeclaringType != type` — for a subclass that inherits the override (rather than redeclaring it), `AccessTools.Method` returns the inherited method, and patching that throws `You can only patch implemented methods/constructors`. The declaring type's own iteration patches it.
-- Wrap each `_harmony.Patch(...)` call in try/catch so one mod's weird subclass (e.g. abstract intermediary, generic type) doesn't break the rest.
-- Wrap the patch body in try/catch and silently swallow — never break vanilla's per-cell drawing for a mod that's just trying to peek.
+- `[StaticConstructorOnStartup]` runs after all mods' assemblies are loaded, so `AllSubclassesNonAbstract` finds every subclass.
+- Use a Harmony ID of its own for these patches.
+- Keep the check of `DeclaringType`. `AccessTools.Method` also returns an inherited method, and patching it through the subclass throws `You can only patch implemented methods/constructors`.
+- Catch exceptions for each type, so that one unusual subclass doesn't stop the rest.
+- If the postfix only observes, catch exceptions in it too and log them once (`Log.ErrorOnce`), so that it can't break the drawing of cells.
 
-*Why it's tricky:* Harmony's documentation makes attribute-driven `[HarmonyPatch(typeof(X), …)]` feel like the only path, and "patch the abstract base method" looks like the obvious approach for catching all overrides. But abstract methods have no body to inject into — they only exist as a method table entry — so the Postfix never runs. The fix is dynamic at startup: iterate subclasses and patch each leaf override, which is also how you reach DLC/mod-added classes you don't reference at compile time.
+**Why:** a virtual call goes straight to the override. An abstract method has no body to patch.
 
-## Don't patch generic methods or methods of generic classes when T is a reference type — shared JIT codegen breaks every other instantiation
+## Don't patch a generic method or a method of a generic class if `T` is a reference type
 <!-- hint cs: \bMakeGenericMethod\b|\[HarmonyPatch\(typeof\(\w+< -->
 
-Harmony cannot patch an open generic method definition such as `typeof(X).GetMethod("Foo")`. Harmony 2 (1.6 and earlier) fails to bind it with "Patch target not found", which looks like version drift; Harmony 3 (1.7) throws `NotSupportedException: Specified method is not supported.` You have to close it first, via `MakeGenericMethod(...)` for a generic method or `AccessTools.Method(typeof(GenericClass<Arg>), "Name")` for a method on a generic class. For reference-type arguments, that is where the real problem starts.
+**Symptom:** thousands of `InvalidCastException: Specified cast is not valid` or `ArrayTypeMismatchException: Attempted to access an element as a type incompatible with the array` in `Exception filling window for X`, often shortened to a `[Ref XXXX]` line. `X` uses another `T` than the one you patched, and nothing fails at startup.
 
-On Mono and CoreCLR alike, generic code instantiated over reference types shares one JIT'd machine-code body across all such instantiations. Harmony attaches the patch to that shared body, so the patched prologue runs for **every** reference-type instantiation, but its parameter capture/cast logic is typed to the one you closed over:
+**Do:** patch a non-generic method that the generic one calls, and limit it with a nesting counter and a check that the window is open. For `TabDrawer.DrawTabs<T>`, patch `TabRecord.Draw` or `Widgets.ButtonInvisible`. For `Dialog_ManagePolicies<T>.DoPolicyListing`, patch `Widgets.BeginScrollView` and `Widgets.EndScrollView`, limited by `IsOpen` and the width, to get the outer rect. If there is no such method, do without the patch.
 
-```csharp
-var m = openGeneric.MakeGenericMethod(typeof(TabRecord));
-harmony.Patch(m, postfix: ...);   // also runs for DrawTabs<ResearchTabRecord>, DrawTabs<InfoCardTab>, ...
-```
+That covers `Widgets.HorizontalSlider<T>`, `Widgets.TextFieldNumeric<T>`, `Window<T>.DoWindowContents` and any other. `Widgets.TextFieldNumeric` with `int`, `float` or `long` happens to work, because callers use only those types.
 
-When the actual call uses `T = ResearchTabRecord`, the cast `List<ResearchTabRecord>` → `List<TabRecord>` throws `InvalidCastException`.
+**Why:** on Mono and CoreCLR alike, all instantiations over reference types share one compiled body. A patch on `MakeGenericMethod(typeof(TabRecord))` also runs for `DrawTabs<ResearchTabRecord>`, where its cast of the parameter to `List<TabRecord>` fails. In the same way, patches on `Dialog_ManagePolicies<DrugPolicy>.DoPolicyListing` and its variants for food and reading policies break the one for `ApparelPolicy`.
 
-The same applies to patching a method on a closed generic class. Patching `Dialog_ManagePolicies<DrugPolicy>.DoPolicyListing` and `Dialog_ManagePolicies<ApparelPolicy>.DoPolicyListing` (four separate `[HarmonyPatch]` classes, each calling `AccessTools.Method(typeof(Dialog_ManagePolicies<TPolicy>), "DoPolicyListing")`) produces thousands per frame of `ArrayTypeMismatchException: Attempted to access an element as a type incompatible with the array` in `Exception filling window for Dialog_ManageApparelPolicies`. The patch on the DrugPolicy / FoodPolicy / ReadingPolicy variants poisons the ApparelPolicy one.
-
-Symptom: every frame, "Exception filling window for X: System.InvalidCastException: Specified cast is not valid" (or the `ArrayTypeMismatchException` above) with thousands of occurrences, deduped to a `[Ref XXXX]` line so you can't see the actual stack. Nothing fails at startup; it only fires when a window using a different T instantiation renders.
-
-**Don't:** patch `Widgets.HorizontalSlider<T>`, `TabDrawer.DrawTabs<T>`, `Widgets.TextFieldNumeric<T>`, `Dialog_ManagePolicies<T>.DoPolicyListing`, `Window<T>.DoWindowContents`, or any other generic method or method of a generic class whose T is a reference type. (`Widgets.TextFieldNumeric<int/float/long>` has the same footgun but happens not to crash because real callers only use those exact types.)
-
-**Do instead:** anchor on a non-generic method that the generic body calls, and scope the capture with a depth/nesting counter plus a window/dialog-open gate. For `DrawTabs`, patch `TabRecord.Draw` or `Widgets.ButtonInvisible`; for `DoPolicyListing`, patch `Widgets.BeginScrollView` / `Widgets.EndScrollView` (with `IsOpen` + width-based gating) to capture the outRect indirectly. Otherwise accept that you can't observe all instantiations and skip the patch.
-
-*Why it's tricky:* it compiles, the patch binds successfully via `PatchAll`, and closing the generic over one concrete type looks safe because the type is fully resolved at IL time. The crash only appears when *some other* part of the game uses a different T, with a stack trace pointing at vanilla code rather than your patch. The exception message names the window that was drawing (e.g. `Dialog_ManageApparelPolicies`), not the variant you patched. The Harmony docs do not warn about this.
+An open generic method can't be patched at all: Harmony 2 (1.6 and earlier) fails with `Patch target not found`, and Harmony 3 (1.7) throws `NotSupportedException: Specified method is not supported.`
 
 ## Before 1.7, a patch has no effect on callers compiled before it was applied, if they inlined the method
 
-The JIT copies small non-virtual methods into their callers. On Mono (1.6 and earlier), Harmony replaces the method, not those copies, so a caller that was compiled earlier keeps running the original. On 1.7, the game's modified .NET runtime makes such callers use the patch. Standard .NET, which runs the unit tests for 1.7, doesn't, once a caller is optimized.
+**Symptom:** a patch on a small non-virtual method is applied without an error, but has no effect for some callers, depending on what ran first.
 
-- Apply the patch before any caller runs for the first time: Mono compiles a method on its first call, and everything it inlines is fixed then.
+**Do:**
+
+- Apply the patch before any caller runs for the first time.
 - For a patch that has to be applied later, call `harmony.Patch(method)` without any patches before the callers first run. That keeps the method from being inlined.
 - To repair a caller that was already compiled, call `harmony.Patch(caller)` without any patches, after patching the method. Before that, it has no effect. A method that inlined the caller has to be patched itself.
 - In a test that patches a method and calls it, apply the patch in setup code, not in the test method, which is already compiled when it applies the patch.
 - Otherwise patch a larger or virtual method that calls the small one.
 
-*Why it's tricky:* the patch binds without an error, and works for every caller compiled later, so the outcome depends on what ran first. Laboratory's injected field accessors failed this way on Mono 6.12 in one test, and only when no other test had applied the patches before it.
+On 1.7, the game needs none of this.
+
+**Why:** the JIT copies small non-virtual methods into their callers. On Mono (1.6 and earlier), which compiles a method on its first call, Harmony replaces the method, not those copies. On 1.7, the game's modified .NET runtime makes such callers use the patch. Standard .NET, which runs the unit tests for 1.7, doesn't, once a caller is optimized.
 
 Laboratory's `InlinedCallersTests` check this: in the game on 1.6 and 1.7, and outside it for every version.
 
 ## Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods
 <!-- hint cs: \bUnpatchAll\( -->
 
-The Harmony versions for RimWorld 1.6 and earlier find the patches to remove by their owner, but then remove them by patch method, whoever owns them. If one assembly's patches are applied under two ids, `UnpatchAll` with either id removes both. On 1.7 it removes only those of the given id.
+**Symptom:** if one assembly's patches are applied under two ids, `UnpatchAll` with either id removes both.
 
-To remove only one id's patches on every version, use the overload of `Unpatch` that takes an id:
+**Do:** to remove only one id's patches on every version, use the overload of `Unpatch` that takes an id:
 
 ```csharp
 foreach (var original in harmony.GetPatchedMethods().ToList())
@@ -269,49 +283,59 @@ foreach (var original in harmony.GetPatchedMethods().ToList())
 
 `Unpatch(original, patchMethod)` ignores the owner on every version, 1.7 included.
 
-*Why it's tricky:* the documentation says that the id restricts unpatching to that Harmony instance, and that holds as long as no two ids share a patch method. When they do, the other id's patches disappear without an error.
+**Why:** the Harmony versions for 1.6 and earlier find the patches to remove by their owner, but then remove them by patch method, whoever owns them.
 
-## When patching an optional mod's methods, keep `typeof(OptionalMod.Type)` out of your main assembly's attributes
+## Keep `typeof` of an optional mod's types out of the main assembly's patches
+<!-- hint cs: \bHasActiveModWithName\b -->
 
-Use `[HarmonyPatch(typeof(X))]` only for types that are guaranteed to be loaded. For optional mods, the `typeof()` call bakes a CLR type token into the IL metadata that the runtime tries to resolve at class-load time — even when the optional mod is absent. This throws `System.TypeLoadException: Could not resolve type with token 010000xx` crashing the entire mod.
+**Symptom:** `System.TypeLoadException: Could not resolve type with token 010000xx` when the optional mod isn't active, which stops the whole mod.
 
-**Sparingly (a single third-party method):** apply the patch manually at startup using `AccessTools.TypeByName("OptionalMod.Type")` inside a guard (`if (!ModLister.HasActiveModWithName(...)) return;`). Use `object __instance` (not the optional type) in the patch method signature — a direct type reference there also causes the same TypeLoadException.
+**Do:** give the integration its own assembly, loaded only with the other mod. Its code uses the other mod's types directly, with `[HarmonyPatch(typeof(X))]` and `Publicize`. `RealisticOrbitalTrade` has a working setup (`Source/RealisticOrbitalTrade.DynamicTradeInterface/` and its `LoadFolders.xml`):
+
+- A `.csproj` for each integration, with `AssemblyName` set to the integration's name and `OutputPath` to `../../Integrations/<Name>/$(RimWorldVersion)/Assemblies`.
+- A `ProjectReference` to the main project and a `Reference` to the other mod's DLL, both with `CopyLocal` False and `Private` false, so that neither is copied to the output.
+- `Integrations/<Name>/<version>` in `LoadFolders.xml` for each game version, with `IfModActive="<other mod's packageId>"`.
+
+For a single method, patch it by hand from the main assembly, with `object` in place of the other mod's types:
 
 ```csharp
-public static void TryApplyHarmonyPatches(Harmony harmony)
+public static void PatchOptionalMod(Harmony harmony)
 {
-    if (!ModLister.HasActiveModWithName("Optional Mod Name")) return;
-    var t = AccessTools.TypeByName("OptionalMod.SomeClass");
-    harmony.Patch(AccessTools.Method(t, "SomeMethod"),
-        postfix: new HarmonyMethod(AccessTools.Method(typeof(MyPatches), nameof(Postfix))));
+    if (!ModsConfig.IsActive("author.optionalmod"))
+        return;
+    var method = AccessTools.Method(AccessTools.TypeByName("OptionalMod.SomeClass"), "SomeMethod");
+    if (method == null)
+    {
+        Log.Error("[MyMod] OptionalMod.SomeClass.SomeMethod was not found.");
+        return;
+    }
+    harmony.Patch(method, postfix: new HarmonyMethod(((Action<object>)Postfix).Method));
 }
-static void Postfix(object __instance) { /* use AccessTools.Field to read/write */ }
+
+static void Postfix(object __instance) { ... }
 ```
 
-**Anything more involved:** give the integration its own assembly, loaded only when the other mod is active. Then the integration code references the other mod's types directly (normal `[HarmonyPatch(typeof(X))]`, full static typing, `Publicize` for its non-public members) and none of the reflection above is needed. See the sibling mod `RealisticOrbitalTrade` (`Source/RealisticOrbitalTrade.DynamicTradeInterface/` and its `LoadFolders.xml`) for a working setup:
+**Why:** `PatchAll` reads the attributes of every type in the assembly, and reading `[HarmonyPatch(typeof(X))]` makes the runtime resolve `X`, before any check that you write. A type in a method signature does the same.
 
-- A separate csproj per integration, with `AssemblyName` set to the integration's name and `OutputPath` set to `../../Integrations/<Name>/$(RimWorldVersion)/Assemblies`.
-- It has a `ProjectReference` to the main mod's project and a `Reference` to the other mod's DLL, both with `CopyLocal` False and `Private` false so neither is copied into the integration's output.
-- `LoadFolders.xml` lists `Integrations/<Name>/<version>` per game version with `IfModActive="<other mod's packageId>"`, so the assembly never loads (and its type references never resolve) when the other mod is absent.
+## Before 1.7, one lambda that uses a missing type breaks the other lambdas of its class
 
-*Why it's tricky:* Harmony's `PatchAll` scans every type in the assembly and reads custom attributes. Reading `[HarmonyPatch(typeof(X))]` forces the CLR to resolve `X` immediately — before any runtime checks. This fails fatally if `X` lives in an unloaded optional mod's DLL. Putting the integration in a separate, conditionally-loaded assembly means that resolution only happens when the mod is present.
-
-## One lambda that uses a missing type breaks the other lambdas of its class on Mono
-
-The compiler caches a class's non-capturing lambdas in static fields of one nested class (`<>c`), typed by their delegates (`Func<OptionalType, bool>`). Mono resolves the types of all those fields when it first uses the class. If one of them is from an assembly that isn't loaded, such as an optional mod's, every method in the outer class that uses a cached lambda fails, including those that have nothing to do with the type:
+**Symptom:** a method that never mentions the missing type throws:
 
 ```
 BadImageFormatException: Could not resolve field token 0x040001cc, due to: Could not load type of field 'MyClass+<>c:<>9__11_0' (1) due to: Could not load file or assembly '...'
 ```
 
-Keep such a lambda in a class of its own, or write it as a loop or a named method. The same code works on 1.7 (CoreCLR), which resolves only what it uses.
+**Do:** put a lambda whose delegate type uses an optional mod's type (`Func<OptionalType, bool>`) in a class of its own, or write it as a loop or a named method.
 
-*Why it's tricky:* the exception names a compiler-generated field, and is thrown from a method that never mentions the missing type. Seen with Mono 6.12 outside the game, where `Assembly-CSharp` was the missing assembly; the game's own fork of Mono wasn't tested.
+**Why:** the compiler caches a class's non-capturing lambdas in static fields of one nested class (`<>c`), typed by their delegates. Mono resolves the types of all those fields when it first uses the class. CoreCLR (1.7) resolves only what it uses.
 
-## When you need to filter what vanilla iterates over, use a Harmony Prefix with `ref IEnumerable<T>` reassignment
+**Unverified:** seen with Mono 6.12 outside the game, where `Assembly-CSharp` was the missing assembly; the game's own fork of Mono wasn't tested.
+
+## Filter what a vanilla method iterates over with a `ref IEnumerable<T>` parameter in a prefix
 <!-- hint cs: \bref IEnumerable<[^\n]+> (?!__result)\w -->
+<!-- checked: 1.6, 1.7 -->
 
-When a vanilla method takes `IEnumerable<T> input` (NOT `ref`) and you want to feed it a filtered subset without rewriting the whole method, declare the parameter as `ref IEnumerable<T>` in your Prefix and reassign it. Harmony writes the modified reference back to the original method's local, and the unmodified vanilla body then iterates your substitute.
+**Do:** declare the parameter as `ref` in the prefix, although the original doesn't, and assign the filtered sequence to it:
 
 ```csharp
 [HarmonyPatch(typeof(GizmoGridDrawer), nameof(GizmoGridDrawer.DrawGizmoGrid))]
@@ -319,145 +343,154 @@ static class Patch_FilterArchitectGizmos
 {
     static void Prefix(ref IEnumerable<Gizmo> gizmos)
     {
-        if (!ShouldFilter()) return;
-        gizmos = gizmos.Where(g => ShouldKeep(g));
+        if (ShouldFilter())
+            gizmos = gizmos.Where(ShouldKeep);
     }
 }
 ```
 
-Confirmed working on `GizmoGridDrawer.DrawGizmoGrid` for filtering the gizmo list. The original C# signature has `IEnumerable<Gizmo> gizmos` (no `ref`); Harmony still injects IL to read back from the local after the prefix returns.
+**Why:** Harmony passes the original's argument by reference, and the whole original body runs after the prefix with the new value, also if it first copies the sequence to a list, as `DrawGizmoGrid` does. No part of the original has to be written again.
 
-*Why it's tricky:* you'd assume reassigning a reference-type parameter in a Prefix can't propagate (C# pass-by-value semantics). Harmony's IL injection makes `ref` on the Prefix side work even when the original is by-value. Without this trick, the only alternative is to Prefix-skip the whole vanilla method and reimplement it — which for `DrawGizmoGrid` means replicating ~300 lines of sort/group/wrap/draw logic plus accessing private statics like `gizmoGroups` and `firstGizmos`. The ref-substitute is 3 lines.
+## A patch's parameters must have the same names as the original's
 
-The whole original body runs after the prefix, so this also works when it copies the enumerable to a list first, as `DrawGizmoGrid` does.
+**Symptom:** `System.Exception: Parameter "rect" not found in method static System.Boolean Verse.Widgets::ButtonInvisible(...)` during `PatchAll`, which leaves the patches after it unapplied. The compiler reports nothing.
 
-## Postfix/Prefix parameter names must match the patched method by name
+**Do:** copy the names from the decompiled method. The rect has a different name in different `Widgets` methods:
 
-Harmony binds Prefix/Postfix parameters to the original method's parameters by **name**, not by position. If your patch declares `Postfix(Rect rect, ...)` but the original is `static bool ButtonInvisible(Rect butRect, bool doMouseoverSound)`, you get `System.Exception: Parameter "rect" not found in method static System.Boolean Verse.Widgets::ButtonInvisible(...)` at `PatchAll` time — which throws inside the `[StaticConstructorOnStartup] HarmonyPatches` cctor and kills every other patch in the assembly via `TypeInitializationException`.
+| Method | Parameters |
+| --- | --- |
+| `ButtonInvisible` | `Rect butRect, ...` |
+| `ButtonImage` | `Rect butRect, Texture2D tex, ...` |
+| `BeginScrollView` | `Rect outRect, ref Vector2 scrollPosition, Rect viewRect, ...` |
+| `ButtonText` | `Rect rect, ...` |
 
-Common RimWorld traps: `Widgets.ButtonInvisible(Rect butRect, ...)`, `Widgets.ButtonImage(Rect butRect, Texture2D tex, ...)`, `Widgets.BeginScrollView(Rect outRect, ref Vector2 scrollPosition, Rect viewRect, ...)`. NOT named `rect`. `Widgets.ButtonText` IS `Rect rect` though, so it's per-method — always cross-check the actual vanilla signature.
+**Why:** Harmony matches the parameters by name, not by position.
 
-Recipe: when patching anything, check the target method first, copy its parameter names verbatim into your Postfix signature. Don't guess. The C# compiler won't catch this — it's a runtime bind failure only.
-
-## Widgets.RadioButton has NO (Rect, bool, bool) overload — patch ButtonInvisible instead
+## `Widgets.RadioButton` has no overload with a `Rect`: patch `ButtonInvisible`
 <!-- hint cs,search: \bRadioButton\b -->
 
-Vanilla `Widgets.RadioButton` only exposes `(Vector2, bool, bool)` and `(float, float, bool, bool)`. Both internally call `Widgets.ButtonInvisible(butRect)` with the 24×24 indicator rect. `Widgets.RadioButtonLabeled(Rect, ...)` also forwards to `ButtonInvisible(rect)`. So a single Postfix on `Widgets.ButtonInvisible` captures every radio-button click — do not try to `HarmonyPatch(typeof(Widgets), nameof(Widgets.RadioButton), new[] { typeof(Rect), typeof(bool), typeof(bool) })`, it'll throw at static-ctor time: `Undefined target method for patch method ...`.
+**Symptom:** `Undefined target method for patch method ...` for a patch on `RadioButton` with `[typeof(Rect), typeof(bool), typeof(bool)]`.
 
-*Why it's tricky:* The name "RadioButton" + a rect parameter sounds like it should exist (every other widget has an overload). It doesn't. Verify signatures before patching by listing the members of `Verse.Widgets` with the decompiler MCP server.
+**Do:** to catch clicks on radio buttons, patch `Widgets.ButtonInvisible`.
 
-## When Harmony-patching a private method, publicize it so `nameof` works
+**Why:** the overloads are `(Vector2, bool, bool)` and `(float, float, bool, bool)`. Both call `Widgets.ButtonInvisible(butRect)` with the 24×24 rect of the indicator, and `RadioButtonLabeled(Rect, ...)` calls `ButtonInvisible(rect)`.
+
+## Publicize a private method that you patch, so that `nameof` works
 <!-- hint cs: \[HarmonyPatch\([^)\n]*\),\s*" -->
 
-`[HarmonyPatch(typeof(Pawn_HealthTracker), nameof(Pawn_HealthTracker.MakeDowned))]` fails to compile with `CS0117: 'Pawn_HealthTracker' does not contain a definition for 'MakeDowned'` when the target method is private — `nameof` requires the symbol to be accessible from the caller. Add `<Publicize Include="Assembly-CSharp:Verse.Pawn_HealthTracker.MakeDowned" />` to the csproj and the attribute compiles. Harmony itself reaches private members via reflection at runtime either way.
+**Symptom:** `CS0117: 'Pawn_HealthTracker' does not contain a definition for 'MakeDowned'`.
 
-*Why it's tricky:* the error message blames the type for not having the definition, not the visibility, so it looks like an API rename when it's just C# accessibility.
+**Do:** add `<Publicize Include="Assembly-CSharp:Verse.Pawn_HealthTracker.MakeDowned" />` to the `.csproj`, and use `[HarmonyPatch(typeof(Pawn_HealthTracker), nameof(Pawn_HealthTracker.MakeDowned))]`.
 
-## HarmonyPatch on a virtual method works only if the named type actually overrides it
+**Why:** `nameof` needs access to the member. Harmony doesn't, so a string would also work, but nothing would report a renamed method until the game starts.
+
+## Patch an inherited method on the type that declares it
 <!-- hint cs: \[HarmonyPatch\([^\n]*\.(GetInspectString|GetGizmos|GetFloatMenuOptions|ExposeData|SpawnSetup|DeSpawn|Destroy|Tick\w*|DrawAt|Print|CompTick\w*)\b -->
+<!-- checked: 1.6, 1.7 -->
 
-`[HarmonyPatch(typeof(Derived), nameof(Derived.SomeMethod))]` requires `Derived` itself to declare or override `SomeMethod`. If it only inherits it, `PatchAll` throws `Undefined target method for patch method ... ::Postfix`. When `PatchAll` runs from a static constructor, that becomes a `TypeInitializationException` and the patches that weren't applied yet are lost.
+**Symptom:** `Undefined target method for patch method ... ::Postfix` from `PatchAll`, and the patches that weren't applied yet are lost. From a static constructor, it is a `TypeInitializationException`. Patching by hand throws `You can only patch implemented methods/constructors. Patch the declared method ... instead.`
 
-Common RimWorld traps: `MainTabWindow_Work` overrides neither `PreOpen` (inherited from a base window) nor `RequestedTabSize` (from `MainTabWindow_PawnTable`). `MainTabWindow_Architect` overrides both, so patching it works.
+**Do:** patch the type that declares the method, take that type as `__instance`, and return early unless `__instance is YourTargetType`. For example, `MainTabWindow_Work` overrides neither `RequestedTabSize` (patch `MainTabWindow_PawnTable`) nor `PreOpen`, while `MainTabWindow_Architect` overrides both.
 
-Fix: patch the type that **declares** the method (`MainTabWindow_PawnTable.RequestedTabSize`), take that type as `__instance`, and return early unless `__instance is YourTargetType`.
+**Why:** `nameof(Derived.SomeMethod)` compiles for an inherited method, but Harmony needs one that the type itself declares or overrides.
 
-Patching by hand doesn't get around it: `AccessTools.Method(typeof(Derived), "SomeMethod")` does search base types, but `harmony.Patch` then throws `You can only patch implemented methods/constructors. Patch the declared method ... instead.`
-
-*Why it's tricky:* `nameof(Derived.SomeMethod)` compiles and the method can be called on a `Derived`, so nothing looks wrong until the game starts.
-
-## When patching frequently-called methods, gate the patch body on settings + early-return on common cases at the very top
+## In a patch on a method that is called often, check the setting and the common cases first
 <!-- hint cs: \[HarmonyPatch\([^\n]*(Tick|OnGUI|DoWindowContents) -->
 
-A Harmony patch on a hot-path method (e.g. `Hediff.Tick`, `DamageWorker.Apply`, `Pawn.Tick`) runs FAR more often than the modder usually pictures. `Hediff.Tick` fires once per hediff per pawn per game tick — easily 5000+ calls/sec mid-game. If your patch body does anything substantive (allocates, calls reflection, dereferences nested optionals), the game stutters.
+**Symptom:** the game stutters without an error.
 
-Recipe:
-1. **First line of the patch body is a `if (!settings.featureEnabled) return;`** — a single bool read costs nothing.
-2. **Second line is the type-narrowing guard** — `if (!(victim is Pawn p) || !p.IsColonistPlayerControlled) return;` etc. — so the bulk of calls (damage to plants, hediffs on raiders) short-circuit before any real work.
-3. **Never** put a Harmony patch on `Hediff.Tick`/`Pawn.Tick`/`ThingWithComps.Tick` unless you've measured the cost. There's almost always a less-hot event you can hook instead — `Pawn_HealthTracker.NotifyPlayerOfKilled` (one fire per pawn death) beats `Hediff.Tick` for reacting to "pawn died" by orders of magnitude.
+**Do:**
 
-*Why it's tricky:* the patch itself looks tiny in source — a reflection call here, a property dereference there. None of those operations are "expensive" in isolation. The cost is the **call count**, which you only learn from a profile. Once a hot-path patch ships, players report inexplicable stutter that no Player.log error explains.
+1. Start with the cheapest check: `if (!settings.featureEnabled) return;`.
+2. Then leave for the bulk of the calls: `if (victim is not Pawn pawn || !pawn.IsColonistPlayerControlled) return;`.
+3. Patch `Hediff.Tick`, `Pawn.Tick` or `ThingWithComps.Tick` only if you measured the cost. Look for an event first: `Pawn_HealthTracker.NotifyPlayerOfKilled` runs once per death.
 
-## Constraining where AI pawns can go: patch Reachability.CanReach, not job/target consumers
+**Why:** the cost is in the number of calls. `Hediff.Tick` runs for each hediff of each pawn on each tick, easily over 5000 times a second in the middle of a game, so an allocation or a reflection call adds up. `DamageWorker.Apply` is another such method.
+
+## To limit where AI pawns go, patch `Reachability.CanReach`, not the code that picks jobs or targets
 <!-- hint cs,search: \bReachability\.CanReach\b|\bBestAttackTarget\b -->
+<!-- checked: 1.6, 1.7 -->
 
-When you need to forbid a class of pawns from going to certain cells (e.g. only roofed cells), do NOT try to filter at the consumer level. RimWorld has dozens of AI subsystems that pick targets/destinations independently — `JobGiver_AIFightEnemy`, `TrashUtility.ShouldTrashBuilding`, `JobGiver_AIGotoNearestHostile`, `JobGiver_AISapper`, `JobGiver_AIDefendPoint`, lord-set duty.focus cells, breaching, infestations, escort, hunt, patrol, etc. Patching them one by one is whack-a-mole — there is always one more.
+**Symptom:** pawns that a patch on one AI class keeps out of an area still go there for another reason.
 
-**Patch `Reachability.CanReach(IntVec3, LocalTargetInfo, PathEndMode, TraverseParms)` instead.** Most AI consumers call it, usually through `pawn.CanReach`: `BestAttackTarget` with its reachability flags, `TrashUtility`, `CastPositionFinder`, `JobGiver_AISapper`, `JobGiver_AIGotoNearestHostile` and others. Return `__result = false` for forbidden destinations and they drop those targets from their candidates. Vanilla AI runs untouched; you only narrow the reachable set.
-
-These don't ask it, or ask it without a pawn:
-
-- `GenClosest.ClosestThingReachable` searches region by region first, and calls `CanReach` only in its global fallback search. Filter its results through its `validator`.
-- A ranged pawn can shoot a target from where it stands without a reachability check of the target.
-- `Pawn_PathFollower.StartPath` calls it with `TraverseParms` that have no pawn, so the example below, which exempts calls without a pawn, lets those through.
+**Do:** return `false` as the result for forbidden destinations (for example, everything that isn't roofed). Most AI code then drops them from its candidates:
 
 ```csharp
+// <Publicize Include="Assembly-CSharp:Verse.Reachability.map" />
 [HarmonyPatch(typeof(Reachability), nameof(Reachability.CanReach),
-    new System.Type[] { typeof(IntVec3), typeof(LocalTargetInfo),
-        typeof(PathEndMode), typeof(TraverseParms) })]
-static class Patch {
-    static bool Prefix(Reachability __instance, IntVec3 start,
-                      LocalTargetInfo dest, TraverseParms traverseParams,
-                      ref bool __result) {
-        if (!ShouldConstrain) return true;
-        Pawn pawn = traverseParams.pawn;
-        if (pawn == null || pawn.IsColonist) return true; // exempt
-        Map map = __instance.map; // needs <Publicize Include="Assembly-CSharp:Verse.Reachability.map" />
-        if (map == null) return true;
-        if (!IsForbiddenZone(map, dest.Cell)) return true;
+    [typeof(IntVec3), typeof(LocalTargetInfo), typeof(PathEndMode), typeof(TraverseParms)])]
+static class Patch_KeepOutOfForbiddenZones
+{
+    static bool Prefix(Reachability __instance, LocalTargetInfo dest, TraverseParms traverseParams, ref bool __result)
+    {
+        var pawn = traverseParams.pawn;
+        if (!ShouldConstrain || pawn == null || pawn.IsColonist)
+            return true;
+        if (__instance.map is not { } map || !IsForbiddenZone(map, dest.Cell))
+            return true;
         __result = false;
         return false;
     }
 }
 ```
 
-*Why it's tricky:* the obvious approach is to patch `AttackTargetFinder.BestAttackTarget` (which has a Predicate<Thing> validator slot, so it looks designed for this). It works for combat but misses building trash, lord focus, escort, etc. — each of those does its own target picking with its own validator. Reachability is what most of them share.
+These don't ask it, or ask it without a pawn:
 
-*Equally important:* avoid denying paths in `Pawn_PathFollower.StartPath` or jobs in `Pawn_JobTracker.StartJob`. By then the AI has already chosen the target, and tends to choose it again. When vanilla's `StartPath` can't reach the destination, it calls `PatherFailed`, which ends the job, unless the job is stale.
+- `GenClosest.ClosestThingReachable` searches region by region first, and calls `CanReach` only in its global fallback search. Filter its results through its `validator`.
+- A ranged pawn can shoot a target from where it stands without checking whether it can reach it.
+- `Pawn_PathFollower.StartPath` passes `TraverseParms` without a pawn, so the sample lets those calls through.
 
-*Also:* if the constrained pawn type ends up in a custom infinite-loop "stay here" job (e.g. a SeekShelter wander loop), the pawn won't start combat by itself while in your job: mid-job, `Pawn_JobTracker.JobTrackerTickInterval` only runs the constant think tree, and `JobGiver_AIFightEnemy` lives in the main think tree. End your custom job once the pawn satisfies your constraint, or call `pawn.jobs.CheckForJobOverride()` from it now and then, which runs the constant tree and then the main one. A job with an `expiryInterval` and `checkOverrideOnExpire` set gets that call when it expires.
+Don't deny paths in `StartPath` or jobs in `Pawn_JobTracker.StartJob` instead. By then the AI has chosen the target, and tends to choose it again. When vanilla's `StartPath` can't reach the destination, it calls `PatherFailed`, which ends the job, unless the job is stale.
 
-> **Unverified:** What happens to pawns in game when a patch denies paths in `StartPath` or jobs in `StartJob` was not tested.
+If a job of your own keeps the pawn in place, such as one that waits in a shelter, end it once the pawn is where it may be, or call `pawn.jobs.CheckForJobOverride()` now and then, which a job with an `expiryInterval` and `checkOverrideOnExpire` does when it expires. Without that, the pawn won't start to fight: during a job, `Pawn_JobTracker.JobTrackerTickInterval` runs only the constant think tree, and `JobGiver_AIFightEnemy` is in the main one.
 
-## When patching RimWorld 1.6 ideology style methods, use these exact signatures
+**Why:** dozens of AI classes choose targets on their own: `JobGiver_AIFightEnemy`, `TrashUtility.ShouldTrashBuilding`, `JobGiver_AIGotoNearestHostile`, `JobGiver_AISapper`, `JobGiver_AIDefendPoint`, lords' duties, breaching, infestations, escorts, hunting. A patch on `AttackTargetFinder.BestAttackTarget` covers only combat. What most of them share is the reachability check, usually through `pawn.CanReach`: `BestAttackTarget` with its reachability flags, `TrashUtility`, `CastPositionFinder`, `JobGiver_AISapper`, `JobGiver_AIGotoNearestHostile` and others.
+
+**Unverified:** what happens to pawns in the game when a patch denies paths in `StartPath` or jobs in `StartJob`.
+
+## On 1.6, patch ideology styles through `IdeoStyleTracker.StyleForThingDef`
 <!-- hint cs,search: \b(Pawn_StyleTracker|IdeoStyleTracker|StyleForThingDef|StyleCategoryPair)\b -->
 
-In RimWorld 1.6, the style API changed significantly from 1.5:
+**Symptom:** code for 1.5 throws `HarmonyException: Patching exception in method null` from `PatchAll`, because a member no longer exists.
 
-- `Pawn_StyleTracker.StyleCategory` **does not exist**. The property was removed entirely.
-- `IdeoStyleTracker.StyleForThingDef` is the correct interception point for both pawn items (hair/beard/tattoos) and thing styles. Its exact signature is: `StyleCategoryPair StyleForThingDef(ThingDef thing, Precept precept)` — note the return type is `StyleCategoryPair` (not `ThingStyleDef`), and the parameter is named `thing` (not `thingDef`). Use a Postfix; `StyleCategoryPair` is a class with public `category` and `styleDef` fields, so assign them directly (null-check `__result` first).
-- `CompStyleable` has a property `StyleCategoryDef` (not `StyleDef`). The backing field is `styleDef` (lowercase).
-- `Faction.ideos` is a **field** (not a property like `ideoTracker`). Its type is `FactionIdeosTracker`, so use its members directly.
-- `Ideo.style` is a field of type `IdeoStyleTracker` (not `StyleCategoryDef`).
-- `StyleCategoryPair` fields: `StyleCategoryDef category` and `ThingStyleDef styleDef`, both public.
+**Do:** use a postfix on `StyleCategoryPair StyleForThingDef(ThingDef thing, Precept precept)`, for items of a pawn (hair, beard, tattoos) and for the styles of things. `__result` can be null.
 
-*Why it's tricky:* Between 1.5 and 1.6 Ludeon restructured the ideology style system, renaming and removing members. `PatchAll` throws `HarmonyException: Patching exception in method null` when any `[HarmonyPatch]` attribute targets a non-existent property getter — crashing the entire mod constructor silently from RimWorld's perspective.
+- `Pawn_StyleTracker.StyleCategory` doesn't exist on 1.6.
+- `StyleCategoryPair` is a class with the public fields `StyleCategoryDef category` and `ThingStyleDef styleDef`.
+- `CompStyleable` has a property `StyleCategoryDef`, not `StyleDef`. Its backing field is `styleDef`.
+- `Faction.ideos` is a field of type `FactionIdeosTracker`.
+- `Ideo.style` is a field of type `IdeoStyleTracker`, not a `StyleCategoryDef`.
 
-## When a Postfix mutates ref __result, handle the null case
+## In a postfix that changes `ref __result`, handle null
 <!-- hint cs: \bref [\w<>.]+\? __result\b -->
 
-If the patched method returns a reference type, `__result` can be null. Check `if (__result == null) __result = new StyleCategoryPair();` before assigning its fields. This bites especially when patching ideology lookup methods like `IdeoStyleTracker.StyleForThingDef`, which return null for any ThingDef the ideology doesn't have a style entry for — extremely common during pawn generation.
+**Do:** if the method returns a reference type, create the object before setting its fields: `__result ??= new StyleCategoryPair();`.
 
-## In RimWorld 1.5+, hide a pawn's rendering by patching DynamicDrawPhaseAt, not DrawAt
+**Why:** lookups often return null in normal cases. `IdeoStyleTracker.StyleForThingDef` does for every ThingDef that the ideoligion has no style for, which is common when pawns are generated.
+
+## From 1.5, hide a pawn by patching `Pawn.DynamicDrawPhaseAt`, not `DrawAt`
 <!-- hint cs: \[HarmonyPatch\([^\n]*\bDrawAt\b|\bDynamicDrawPhaseAt\b -->
 
-A Harmony prefix on `Pawn.DrawAt` returning `false` no longer hides the pawn in 1.5+. Pawn rendering goes through `Pawn.DynamicDrawPhaseAt(DrawPhase, Vector3, bool)`, which dispatches the three phases (PreDraw / ParallelPreDraw / Draw). Patch this instead:
+**Symptom:** a prefix on `Pawn.DrawAt` that returns `false` is applied without an error, but the pawn is still drawn.
+
+**Do:**
 
 ```csharp
 [HarmonyPatch(typeof(Pawn), nameof(Pawn.DynamicDrawPhaseAt))]
-public static class Patch { public static bool Prefix(Pawn __instance) => !ShouldHide(__instance); }
+public static class Patch_HidePawn
+{
+    public static bool Prefix(Pawn __instance) => !ShouldHide(__instance);
+}
 ```
 
-Unlike `DrawAt`, `DynamicDrawPhaseAt` is public so `nameof` works directly (no string overload needed).
+**Why:** pawns are drawn through `DynamicDrawPhaseAt(DrawPhase, Vector3, bool)`, in the phases PreDraw, ParallelPreDraw and Draw. To follow it further, look at `RenderPawnInternal` and `ParallelPreRenderPawnAt` in `PawnRenderer`.
 
-*Why it's tricky:* compile + Harmony patch both succeed silently with `DrawAt`; the pawn just keeps rendering because the new pipeline doesn't go through it. The clue is in the decompiled `Pawn` and `PawnRenderer` types: search them with the decompiler MCP for `DynamicDrawPhaseAt`, `RenderPawnInternal` and `ParallelPreRenderPawnAt` — the pre-1.5 `DrawAt` path is essentially vestigial for pawns.
-
-## 1.4 → 1.6 ritual API renames: OutcomeChance → RitualOutcomePossibility, ExpectedOutcomeDesc → QualityFactor
+## From 1.5, `OutcomeChance` is `RitualOutcomePossibility` and `ExpectedOutcomeDesc` is `QualityFactor`
 <!-- hint cs,search: \b(OutcomeChance|ExpectedOutcomeDesc)\b -->
 
-When porting Ideology ritual code from 1.4 to 1.5/1.6, four overrides shifted:
+**Symptom:** CS0115 (no suitable method found to override) in ritual code from 1.4. Harmony patches that find `ApplyExtraOutcome` by name still work.
 
-- `RitualOutcomeEffectWorker_FromQuality.ApplyExtraOutcome(..., OutcomeChance outcome, ...)` → `..., RitualOutcomePossibility outcome, ...`. Same shape, just renamed.
-- `RitualOutcomeComp_Quality.GetExpectedOutcomeDesc(...)` returning `ExpectedOutcomeDesc` → `RitualOutcomeComp.GetQualityFactor(...)` returning `QualityFactor`. The field `effect` on the return value was renamed to `qualityChange`; other fields (label/count/quality/positive/priority) carry over.
+**Do:** rename them. The logic is the same:
 
-*Why it's tricky:* Harmony patches against `ApplyExtraOutcome` by name still work because Harmony resolves the method by `MethodInfo` after the type change, but **subclass overrides** silently no-op (CS0115: no suitable method found to override) — the only signal is a build error pointing at the old return type. Both renames are pure renames with no logic change, so the fix is mechanical once you know what to search for.
+- `RitualOutcomeEffectWorker_FromQuality.ApplyExtraOutcome(..., OutcomeChance outcome, ...)` → `..., RitualOutcomePossibility outcome, ...`
+- `RitualOutcomeComp_Quality.GetExpectedOutcomeDesc(...)`, which returned `ExpectedOutcomeDesc` → `RitualOutcomeComp.GetQualityFactor(...)`, which returns `QualityFactor`. Its field `effect` is now `qualityChange`; `label`, `count`, `quality`, `positive` and `priority` are as before.

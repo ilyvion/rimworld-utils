@@ -1,68 +1,78 @@
-## "Leak suspected in object pool for PawnPaths" — a path that was never disposed
+## 'Leak suspected in object pool for PawnPaths': dispose every path that you ask for
 <!-- hint search: PawnPathPool -->
+<!-- checked: 1.6, 1.7 -->
 
-`Leak suspected in object pool for PawnPaths, created: 40, expected less than 39. Dispose them so they can be reused by the pool.` means that the map's `PawnPathPool` had to create more paths than `map.mapPawns.AllPawnsSpawnedCount * 2 + 5` (39 with 17 spawned pawns). Paths go back to the pool only when they are disposed. It is an error, but logged only once (`Log.ErrorOnce`), and the game keeps working.
+**Symptom:** `Leak suspected in object pool for PawnPaths, created: 40, expected less than 39. Dispose them so they can be reused by the pool.`, logged once (`Log.ErrorOnce`). The game keeps working.
 
-Look for code that asks for a path and doesn't dispose it on every way out, including early returns:
+**Do:** look for code that asks for a path and doesn't dispose it on every way out, early returns included:
 
 ```csharp
 using (PawnPath path = map.pathFinder.FindPathNow(...))
 {
-    if (!path.Found) return null;
+    if (!path.Found)
+        return null;
     // ...
 }
 ```
 
 Vanilla's `JobGiver_AISapper` does it this way.
 
-*Why it's tricky:* the error appears where the pool runs out, not where the path was leaked. Spawning many pawns at once isn't a cause by itself, since the limit grows with the number of spawned pawns. Vanilla's `PawnsArrivalModeWorker_EdgeWalkIn` spawns a whole raid in one loop. The limit also drops when pawns leave or die, while the number of created paths doesn't.
+**Why:** a path goes back to the map's `PawnPathPool` only when it is disposed. The error appears where the pool has to create more than `map.mapPawns.AllPawnsSpawnedCount * 2 + 5` paths (39 with 17 pawns), not where one was leaked. Spawning many pawns at once isn't a cause, since the limit grows with them. It also drops when pawns leave or die, while the number of created paths doesn't.
 
-## C# performance work — patch the right method, not the obvious one
+## To make pawns cheaper, patch the trackers that `Pawn.Tick` calls, not `Pawn.Tick`
+<!-- checked: 1.6, 1.7 -->
 
-When optimizing pawn behavior at scale (100+ pawns), the bottleneck is usually not the obvious one. The expensive paths in `Pawn` ticking, in order:
+**Do:** with 100 or more pawns, look at these first:
 
-1. `Pawn_NeedsTracker.NeedsTrackerTickInterval` (every need updates every 150 ticks)
-2. Think tree evaluation (`Pawn_JobTracker` / `ThinkNode`)
-3. `Pawn_PathFollower.PatherTick` (moving pawns only)
-4. `Pawn_HealthTracker.HealthTick` / `HealthTickInterval` (only matters if Hediffs are stacked deep)
+1. `Pawn_NeedsTracker.NeedsTrackerTickInterval`: every need, every 150 ticks.
+2. The think tree (`Pawn_JobTracker`, `ThinkNode`).
+3. `Pawn_PathFollower.PatherTick`, for pawns that move.
+4. `Pawn_HealthTracker.HealthTick` and `HealthTickInterval`, for pawns with many hediffs.
 
-If your design lets pawns skip needs entirely (mechs, custom races with `<race><needsRest>false</needsRest>` etc.), patching `Pawn_NeedsTracker.ShouldHaveNeed` to short-circuit on your kind is usually the single biggest win. A Harmony postfix returning `false` for any of `Food`/`Rest`/`Joy`/`Beauty`/`Comfort` skips that need's ticking entirely.
+If a kind of pawn can do without needs, as mechs or custom races with `<needsRest>false</needsRest>` in `<race>`, set `__result` to `false` in a postfix on `Pawn_NeedsTracker.ShouldHaveNeed` for its `Food`, `Rest`, `Joy`, `Beauty` or `Comfort`. The pawn then doesn't have the need, and it doesn't tick.
 
-*Why it's tricky:* the obvious target (`Pawn.Tick`) is mostly dispatching to subsystems; patching it doesn't help. The expensive work is in the trackers it calls.
+**Why:** `Pawn.Tick` itself mostly calls the trackers.
 
-> **Unverified:** The cost ranking of the trackers and the claim that skipping needs is the biggest win were not measured. Profile a colony with 100+ pawns before relying on them.
+**Unverified:** the order of the list, and that skipping needs gains the most, were not measured. Profile a colony with 100 or more pawns before relying on them.
 
-## MapComponentTick freezes during pause — use MapComponentUpdate for player-facing work
+## `MapComponentTick` stops while the game is paused: use `MapComponentUpdate` for what the player waits for
 <!-- hint cs: override void MapComponentTick\b -->
 
-`MapComponent.MapComponentTick()` only fires while the game is ticking — it does NOT fire while paused. `Find.TickManager.TicksGame` is frozen during pause too. Any system that the player triggers during pause (dev-mode spawns, inspect-pane clicks, watching the colonist bar before unpause, mod-options actions) will see its tick-based dispatch HANG indefinitely. UI animations using `Time.realtimeSinceStartup` keep going so the user sees spinners / loading indicators / etc., but the actual work behind them never advances. Symptom: "the spinner spins forever but nothing happens, until I unpause and then it works".
+**Symptom:** a loading indicator keeps turning, but the work behind it goes on only when the game is unpaused.
 
-**Fix:** override `MapComponentUpdate()` instead — fires every Unity frame regardless of pause. Replace tick-count throttling (`nextTick = TicksGame + DelayTicks`) with realtime throttling (`nextProcessRealtime = Time.realtimeSinceStartup + DelayRealSeconds`). Use `MapComponentTick` only when the work IS meant to be gated by in-game time (mood ticks, hediff progression, plant growth, etc.).
+**Do:** override `MapComponentUpdate()`, which runs every frame, and limit how often it works with `Time.realtimeSinceStartup`, not `TicksGame`. Keep `MapComponentTick` for what depends on game time, such as moods, hediffs or growth.
 
-*Why it's tricky:* every example in the wild uses `MapComponentTick`, so it feels like the canonical choice. The pause failure mode only surfaces when a real user starts hammering dev tools during testing — which is exactly when you don't notice it because the right-click → manual-trigger path works fine and you blame your queue logic. The actual culprit is the framework method choice. The diagnosis tell: "manual path works, queue/background path hangs, spinners run".
+**Why:** a player can start things while paused, from dev mode, the inspect pane or the mod options. No tick runs then, and `Find.TickManager.TicksGame` stands still.
 
-## When caching an AccessTools.TypeByName result that can be null, use a separate _searched bool
+## Cache an `AccessTools.TypeByName` that can be null with a separate 'searched' flag
 <!-- hint cs: \bAccessTools\.TypeByName\b -->
 
-The pattern `if (cached != null) return cached; cached = AccessTools.TypeByName("X"); return cached;` silently breaks when the type is absent: `cached` stays `null` forever and `AccessTools.TypeByName` (a full AppDomain type scan, O(all types in all loaded assemblies)) fires on **every call**, causing severe frame-rate drops when called from per-frame code.
+**Symptom:** the frame rate drops when an optional mod isn't active.
 
-Fix: add a separate `bool _xSearched` sentinel flag:
+**Do:**
+
 ```csharp
-static bool _xSearched;
-static Type? _xType;
-static Type? GetXType() {
-    if (!_xSearched) { _xSearched = true; _xType = AccessTools.TypeByName("Ns.X"); }
-    return _xType;
+static bool optionalTypeSearched;
+static Type? optionalType;
+
+static Type? GetOptionalType()
+{
+    if (!optionalTypeSearched)
+    {
+        optionalTypeSearched = true;
+        optionalType = AccessTools.TypeByName("OptionalMod.SomeClass");
+    }
+    return optionalType;
 }
 ```
 
-*Why it's tricky:* the null-check cache appears correct and the bug only manifests when the optional mod is absent — which usually isn't tested until users remove the dependency.
+**Why:** with only a null check, a missing type is searched again on every call, through all types of all loaded assemblies.
 
-## When prefixing a per-tick engine method like Projectile.Tick, gate on a cached per-map flag before any pawn scan
+## In a patch on `Projectile.Tick` or similar, check a flag that is cached per map before any search
 <!-- hint cs: \[HarmonyPatch\([^\n]*\b(Tick|TickInterval)\b -->
 
-A Harmony prefix on `Projectile.Tick` (or any per-tick, per-instance engine method) runs an enormous number of times — once per projectile per tick. Never do a `map.mapPawns.AllPawnsSpawned` loop or a LINQ `.OfType<T>().FirstOrDefault()` hediff scan inside it. Even gating on a world-level condition (e.g. "any legendary exists anywhere") is wrong, because a distant unrelated entity makes every projectile on the player's map pay the cost.
+**Symptom:** the frame rate drops in large fights late in the game.
 
-Recipe: maintain a cheap per-map boolean on a `MapComponent` (refresh it in `MapComponentTick`, which runs once/tick regardless of projectile count) and have the prefix read that single bool first, bailing instantly when false. Only do the expensive proximity scan once the cheap gate confirms it's relevant on *this* projectile's map.
+**Do:** keep a `bool` on a `MapComponent` that says whether the effect matters on that map, and refresh it in `MapComponentTick`. Read it first in the patch, and return if it is false. Only then look for pawns nearby. Go through `hediffSet.hediffs` with a `for` loop, not `OfType<T>().FirstOrDefault()`, which allocates on every call.
 
-*Why it's tricky:* it compiles fine and works in early-game testing where few projectiles fly; the framerate cliff only appears in late-game firefights (mortar barrage + large raid + the triggering entity present) — exactly the dramatic moment the feature exists for. Also prefer an allocation-free `for` loop over `hediffSet.hediffs` to `OfType<T>().FirstOrDefault()` in any per-frame/per-tick path — the LINQ form allocates an iterator every call.
+**Why:** the patch runs for every projectile on every tick. A loop over `map.mapPawns.AllPawnsSpawned` there multiplies the two numbers. A flag for the whole world isn't enough, since something far away would then cost every map.
