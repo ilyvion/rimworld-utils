@@ -20,6 +20,17 @@ internal static class LanguageDataEmitter
     /// <summary>The member name of a key that also has child keys.</summary>
     public const string SelfName = "Self";
 
+    // A member with one of these names hides object's, which is warning CS0108.
+    private static readonly string[] ObjectMembers =
+    [
+        nameof(Equals),
+        nameof(GetHashCode),
+        nameof(GetType),
+        nameof(MemberwiseClone),
+        nameof(ReferenceEquals),
+        nameof(ToString),
+    ];
+
     // The JIT's own size limit leaves out wrappers with several or labelled arguments.
     private const string AggressiveInlining =
         "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]";
@@ -70,6 +81,9 @@ internal static class LanguageDataEmitter
     {
         public string Name { get; set; } = name;
 
+        /// <summary>The name a params comment gives, as <see cref="Name"/> starts out; or null.</summary>
+        public string? GivenName { get; set; }
+
         /// <summary>The placeholder name the argument is labelled with, for named placeholders.</summary>
         public string? Label { get; } = label;
 
@@ -80,7 +94,7 @@ internal static class LanguageDataEmitter
         IReadOnlyList<LanguageFile> files,
         IReadOnlyList<string> defaultStripPrefixes,
         string? @namespace,
-        IReadOnlyList<EnumModel> enums,
+        IReadOnlyList<EnumResolution> enums,
         List<Diagnostic> diagnostics
     )
     {
@@ -303,19 +317,28 @@ internal static class LanguageDataEmitter
         KeyGroup group,
         IReadOnlyList<string> prefixes,
         Dictionary<string, LanguageEntry> seen,
-        IReadOnlyList<EnumModel> enums,
+        IReadOnlyList<EnumResolution> enums,
         List<Diagnostic> diagnostics
     )
     {
-        var models = new List<EnumModel>();
-        foreach (var hole in group.Holes)
+        var resolutions = group
+            .Holes.Select(h => enums.First(e => e.RequestedName == h.TypeName))
+            .ToList();
+        var models = resolutions.Select(r => r.Model).OfType<EnumModel>().ToList();
+        if (models.Count < resolutions.Count)
         {
-            var model = enums.FirstOrDefault(e => e.RequestedName == hole.TypeName);
-            if (model == null)
+            foreach (var unusable in resolutions.Where(r => r.Model == null).Distinct())
             {
-                return null;
+                diagnostics.Add(
+                    Diagnostic.Create(
+                        Diagnostics.UnusableGroupEnum,
+                        group.Location,
+                        group.Pattern,
+                        unusable.Problem
+                    )
+                );
             }
-            models.Add(model);
+            return null;
         }
         foreach (var (hole, model) in group.Holes.Zip(models, (h, m) => (h, m)))
         {
@@ -384,18 +407,29 @@ internal static class LanguageDataEmitter
             return null;
         }
 
-        var parameters = BuildParameters(plan.Arms[0].Entry, plan.Diagnostics);
-        foreach (var arm in plan.Arms.Skip(1))
+        var firstKey = plan.Arms[0].Entry.Key;
+        var parameters = NamedParameters(plan.Arms[0].Entry, plan.Diagnostics);
+        foreach (var (_, entry) in plan.Arms.Skip(1))
         {
-            if (Signature(BuildParameters(arm.Entry, [])) != Signature(parameters))
+            var others = NamedParameters(entry, plan.Diagnostics);
+            string? mismatch = null;
+            if (!SamePlaceholders(parameters, others))
+            {
+                mismatch = $"'{firstKey}' and '{entry.Key}' have different placeholders";
+            }
+            else if (!TakeGivenNames(parameters, others))
+            {
+                mismatch =
+                    $"the params comments name the placeholders differently at '{entry.Key}' than at the keys before it";
+            }
+            if (mismatch != null)
             {
                 diagnostics.Add(
                     Diagnostic.Create(
                         Diagnostics.GroupPlaceholderMismatch,
                         group.Location,
                         group.Pattern,
-                        plan.Arms[0].Entry.Key,
-                        arm.Entry.Key
+                        mismatch
                     )
                 );
                 diagnostics.AddRange(
@@ -404,22 +438,41 @@ internal static class LanguageDataEmitter
                 return null;
             }
         }
-        var taken = new HashSet<string>(
-            holeNames.Select(n => n.TrimStart('@')),
-            StringComparer.Ordinal
-        );
-        foreach (var parameter in parameters)
-        {
-            var name = Unique(parameter.Name.TrimStart('@'), taken);
-            parameter.Name = IsKeyword(name) ? "@" + name : name;
-        }
+        MakeNamesValid(parameters, holeNames.Select(n => n.TrimStart('@')));
         plan.Parameters = parameters;
         plan.Path = group.Name?.Split('.') ?? DefaultGroupPath(group, prefixes, models);
         return plan;
     }
 
-    private static string Signature(List<Parameter> parameters) =>
-        string.Join("|", parameters.Select(p => $"{p.Name},{p.Label},{p.Placeholder}"));
+    /// <summary>
+    /// Whether two keys take the same arguments. The order of named placeholders doesn't matter,
+    /// since their arguments are labelled.
+    /// </summary>
+    private static bool SamePlaceholders(List<Parameter> first, List<Parameter> second) =>
+        first.Count == second.Count
+        && first.All(p => second.Any(o => o.Placeholder == p.Placeholder));
+
+    /// <summary>
+    /// Adds the names that params comments give in <paramref name="others"/> to
+    /// <paramref name="parameters"/>; false when they contradict the names already there.
+    /// </summary>
+    private static bool TakeGivenNames(List<Parameter> parameters, List<Parameter> others)
+    {
+        foreach (var other in others.Where(o => o.GivenName != null))
+        {
+            var parameter = parameters.First(p => p.Placeholder == other.Placeholder);
+            var sameName = parameters.FirstOrDefault(p => p.GivenName == other.GivenName);
+            if (
+                (parameter.GivenName ?? other.GivenName) != other.GivenName
+                || (sameName ?? parameter) != parameter
+            )
+            {
+                return false;
+            }
+            parameter.Name = parameter.GivenName = other.GivenName!;
+        }
+        return true;
+    }
 
     private static string BuildKey(KeyGroup group, string[] members) =>
         string.Concat(group.Parts.Select(p => p.Text ?? members[p.Hole]));
@@ -483,7 +536,7 @@ internal static class LanguageDataEmitter
 
     private static void AssignIdentifiers(Node node, IEnumerable<string> reserved)
     {
-        var taken = new HashSet<string>(reserved, StringComparer.Ordinal);
+        var taken = new HashSet<string>(reserved.Concat(ObjectMembers), StringComparer.Ordinal);
         if ((node.Entry != null || node.Group != null) && node.Children.Count > 0)
         {
             node.SelfIdentifier = Unique(SelfName, taken);
@@ -709,7 +762,8 @@ internal static class LanguageDataEmitter
         List<Diagnostic> diagnostics
     )
     {
-        var parameters = BuildParameters(entry, diagnostics);
+        var parameters = NamedParameters(entry, diagnostics);
+        MakeNamesValid(parameters, []);
         Summary(sb, indent, entry.Value);
         if (parameters.Count == 0)
         {
@@ -736,9 +790,11 @@ internal static class LanguageDataEmitter
 
     /// <summary>
     /// One parameter per argument slot up to the highest <c>{n}</c>; a slot no <c>{n}</c> uses
-    /// takes the next named placeholder, and named placeholders left over come after.
+    /// takes the next named placeholder, and named placeholders left over come after. Each has the
+    /// name its params comment gives or a default one, which <see cref="MakeNamesValid"/> has to
+    /// make usable in code.
     /// </summary>
-    private static List<Parameter> BuildParameters(
+    private static List<Parameter> NamedParameters(
         LanguageEntry entry,
         List<Diagnostic> diagnostics
     )
@@ -821,23 +877,23 @@ internal static class LanguageDataEmitter
                 );
                 continue;
             }
-            parameter.Name = name;
-        }
-
-        // Defaults can still clash with a given name (a param named 'param2', say).
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var parameter in parameters)
-        {
-            parameter.Name = Unique(parameter.Name, taken);
-        }
-        foreach (var parameter in parameters)
-        {
-            if (IsKeyword(parameter.Name))
-            {
-                parameter.Name = "@" + parameter.Name;
-            }
+            parameter.Name = parameter.GivenName = name;
         }
         return parameters;
+    }
+
+    /// <summary>
+    /// Makes the names differ from each other and from <paramref name="reserved"/>, and escapes
+    /// keywords. Defaults can clash with a given name (a param named 'param2', say).
+    /// </summary>
+    private static void MakeNamesValid(List<Parameter> parameters, IEnumerable<string> reserved)
+    {
+        var taken = new HashSet<string>(reserved, StringComparer.Ordinal);
+        foreach (var parameter in parameters)
+        {
+            var name = Unique(parameter.Name, taken);
+            parameter.Name = IsKeyword(name) ? "@" + name : name;
+        }
     }
 
     /// <summary>The index of a numeric placeholder without leading zeros; a name as it is.</summary>

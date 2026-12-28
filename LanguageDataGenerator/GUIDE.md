@@ -24,7 +24,7 @@ For `ColonyManagerRedux.Common.GoToJob`, with `ColonyManagerRedux.` stripped:
 | `LanguageData.Common.Manage.Self` | `TaggedString` property, for a key without placeholders |
 | `LanguageData.Common.GoToJob(jobName)` | method returning `TaggedString`, for a key with placeholders |
 
-Each dot-separated part of the key becomes a nested class. A key that is also the prefix of other keys (`Common.Manage` next to `Common.Manage.Tip`) is the member `Self` inside its class. A name that isn't a valid or unique C# identifier gets a `_` suffix (`class_`, a `Keys` group becomes `Keys_`). Each member's doc comment holds its English text.
+Each dot-separated part of the key becomes a nested class. A key that is also the prefix of other keys (`Common.Manage` next to `Common.Manage.Tip`) is the member `Self` inside its class. A name that isn't a valid or unique C# identifier, or that is a member of `object`, gets a `_` suffix (`class_`, `Equals_`, a `Keys` group becomes `Keys_`). Each member's doc comment holds its English text.
 
 ## Parameters
 
@@ -62,10 +62,10 @@ Keys that differ only in an enum member's name (`Livestock.MasterMode.All`, `Liv
 
 The group becomes one method that takes the enums, then the keys' placeholder parameters, and picks the key with a `switch`: `LanguageData.Livestock.MasterMode(mode)`, `LanguageData.Pick(first, second)` (one key for each combination of members). Its keys get no members of their own; their `Keys` consts stay. Code that wants one key passes the member: `LanguageData.Livestock.MasterMode(MasterMode.All)`.
 
-- **Enum type**: resolved like a C# name written in the project's root namespace (that namespace, then each enclosing one, then the global one); a nested type is written `Outer.Inner`. A project that can't see the enum (it's in another assembly, or internal there) leaves the group out and keeps its keys as members, so a misspelled type shows up as a missing method where code calls it.
+- **Enum type**: resolved like a C# name written in the project's root namespace (that namespace, then each enclosing one, then the global one); a nested type is written `Outer.Inner`. A project that can't see the enum (it's in another assembly, or internal there) leaves the group out and keeps its keys as members. LD0015 says so and why, also for a misspelled type.
 - **Missing keys**: every member needs a key (LD0008); list the ones that have none on purpose after `except`. A value with no key (an `except` member, or a flags combination that isn't a member) translates the key the pattern spells out, as `$"…{mode}"` would. Members with the same value share one key.
 - **Method name**: the pattern with its prefix stripped, each hole taken out of its segment, and the segments between the first and last hole left out: `Livestock.CullingStrategy.{s}.Tip` gives `Livestock.CullingStrategy.Tip`, `Trading.Add{d}.Tip` gives `Trading.Add.Tip`, `Foo.{x}.Or.{y}.And.{z}` gives `Foo`. A name that also has child members is `Self` in its class (`Livestock.CullingStrategy.Self(s)` next to `.Tip(s)`). A name that is already a key or another group is reported (LD0010); `as Path` names the method instead, e.g. `as Forestry.JobType.Of` next to the `Forestry.JobType` key.
-- **Placeholders**: every key of the group must have the same placeholders, with the same names (LD0009).
+- **Placeholders**: every key of the group must have the same placeholders, in any order. A `params:` comment at one of the keys names them for the whole group; comments at several keys must not contradict each other (LD0009).
 
 ## Diagnostics
 
@@ -79,12 +79,15 @@ The group becomes one method that takes the enums, then the keys' placeholder pa
 | LD0006 | A `params:` comment gives one name to two placeholders |
 | LD0007 | A `group:` comment can't be read; the group is ignored |
 | LD0008 | A key group has no key for an enum member not listed after `except` |
-| LD0009 | A key group's keys have different placeholders; the group is ignored |
+| LD0009 | A key group's keys have different placeholders, or `params:` comments that name them differently; the group is ignored |
 | LD0010 | A key group's name is already a key or another group; the group is ignored |
 | LD0011 | No key was found in any language file, so `LanguageData` is empty: check `LanguageDataDir` and the project's `LanguageDataFile` items |
 | LD0012 | A key group lists a name after `except` that isn't a member of the hole's enum, in the game version being built |
 | LD0013 | A `params:` comment has no key after it |
 | LD0014 | A string literal in the code equals a key; use the key's `LanguageData` member, or its `LanguageData.Keys` const where an API takes a key |
+| LD0015 | A key group's enum wasn't found, isn't an enum or isn't accessible, so this project leaves the group out |
+
+LD0015 is an Info, since leaving a group out can be intended; the others are warnings. `dotnet build` prints it only with `-v:d`, and only when it compiles the project (`--no-incremental`).
 
 LD0014 covers the keys of every language file the project reads, wherever the literal stands (a `Translate` call, a const, an attribute). A key without a dot is reported only where it is passed as a key to `Translate` and the game's other translation methods, or to `TipRegionByKey`, since unrelated text can equal it. A literal that is one piece of a longer string (`$"Prefix.{value}"`, `"Prefix." + value`) isn't reported.
 

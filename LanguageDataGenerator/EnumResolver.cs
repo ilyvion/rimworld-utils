@@ -7,57 +7,65 @@ namespace LanguageDataGenerator;
 internal sealed record EnumMember(string Name, string Value);
 
 /// <summary>An enum type a key group names.</summary>
-/// <param name="RequestedName">The name as a group comment writes it.</param>
 /// <param name="FullName">The fully qualified name, <c>global::</c> included.</param>
 /// <param name="Members">The members in declaration order.</param>
-internal sealed record EnumModel(
-    string RequestedName,
-    string FullName,
-    EquatableArray<EnumMember> Members
-);
+internal sealed record EnumModel(string FullName, EquatableArray<EnumMember> Members);
+
+/// <summary>What a type name in a group comment stands for.</summary>
+/// <param name="RequestedName">The name as a group comment writes it.</param>
+/// <param name="Model">The enum, or null when the compilation can't use one by that name.</param>
+/// <param name="Problem">Why <paramref name="Model"/> is null; otherwise empty.</param>
+internal sealed record EnumResolution(string RequestedName, EnumModel? Model, string Problem);
 
 internal static class EnumResolver
 {
     /// <summary>
-    /// Finds each named enum the way C# would from inside <paramref name="rootNamespace"/>; a name
-    /// that isn't an enum the compilation can use is left out.
+    /// Finds each named enum the way C# would from inside <paramref name="rootNamespace"/>.
     /// </summary>
-    public static EquatableArray<EnumModel> Resolve(
+    public static EquatableArray<EnumResolution> Resolve(
         IEnumerable<string> names,
+        string rootNamespace,
+        Compilation compilation
+    ) => new([.. names.Select(name => Resolve(name, rootNamespace, compilation))]);
+
+    private static EnumResolution Resolve(
+        string name,
         string rootNamespace,
         Compilation compilation
     )
     {
-        var models = new List<EnumModel>();
-        foreach (var name in names)
+        var type = Candidates(name, rootNamespace)
+            .Select(candidate => FindType(compilation, candidate))
+            .FirstOrDefault(t => t != null);
+        if (type == null)
         {
-            var type = Candidates(name, rootNamespace)
-                .Select(candidate => FindType(compilation, candidate))
-                .FirstOrDefault(t => t != null);
-            if (
-                type is not { TypeKind: TypeKind.Enum }
-                || !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly)
-            )
-            {
-                continue;
-            }
-            var members = type.GetMembers()
-                .OfType<IFieldSymbol>()
-                .Where(f => f.HasConstantValue)
-                .Select(f => new EnumMember(
-                    f.Name,
-                    Convert.ToString(f.ConstantValue, CultureInfo.InvariantCulture) ?? ""
-                ))
-                .ToArray();
-            models.Add(
-                new EnumModel(
-                    name,
-                    type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                    new EquatableArray<EnumMember>(members)
-                )
+            return new EnumResolution(name, null, $"no type '{name}' was found");
+        }
+        if (type.TypeKind != TypeKind.Enum)
+        {
+            return new EnumResolution(name, null, $"'{type.ToDisplayString()}' is not an enum");
+        }
+        if (!compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+        {
+            return new EnumResolution(
+                name,
+                null,
+                $"'{type.ToDisplayString()}' is not accessible from this project"
             );
         }
-        return new EquatableArray<EnumModel>([.. models]);
+        var members = type.GetMembers()
+            .OfType<IFieldSymbol>()
+            .Where(f => f.HasConstantValue)
+            .Select(f => new EnumMember(
+                f.Name,
+                Convert.ToString(f.ConstantValue, CultureInfo.InvariantCulture) ?? ""
+            ))
+            .ToArray();
+        var model = new EnumModel(
+            type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            new EquatableArray<EnumMember>(members)
+        );
+        return new EnumResolution(name, model, "");
     }
 
     private static IEnumerable<string> Candidates(string name, string rootNamespace)

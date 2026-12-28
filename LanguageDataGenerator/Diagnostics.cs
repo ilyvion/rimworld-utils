@@ -80,8 +80,8 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor GroupPlaceholderMismatch = new(
         id: "LD0009",
-        title: "Key group's keys have different placeholders",
-        messageFormat: "Key group '{0}' is ignored: '{1}' and '{2}' have different placeholders",
+        title: "Key group's keys have different placeholders or parameter names",
+        messageFormat: "Key group '{0}' is ignored: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
@@ -129,6 +129,16 @@ internal static class Diagnostics
         messageFormat: "'{0}' is a translation key; use its LanguageData member, or its LanguageData.Keys constant where an API takes a key, so that renaming the key is a compile error",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    // Info: a project that can't see the enum leaves the group out on purpose.
+    public static readonly DiagnosticDescriptor UnusableGroupEnum = new(
+        id: "LD0015",
+        title: "Key group's enum can't be used in this project",
+        messageFormat: "Key group '{0}' is left out of this project: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Info,
         isEnabledByDefault: true
     );
 }

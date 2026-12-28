@@ -300,6 +300,40 @@ public class LanguageDataGeneratorTests
         Assert.Equal("My.Self.Tip", Invoke(assembly, "Sample.LanguageData+My+Self", "Tip"));
     }
 
+    [Theory]
+    [InlineData("Equals")]
+    [InlineData("GetHashCode")]
+    [InlineData("GetType")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    [InlineData("ToString")]
+    public void SegmentNamedLikeAnObjectMemberGetsASuffixAndNoWarning(string name)
+    {
+        var run = Run(
+            File(
+                $"""
+                <My.Leaf.{name}>Leaf</My.Leaf.{name}>
+                <My.Group.{name}.Child>Child</My.Group.{name}.Child>
+                """
+            )
+        );
+
+        Assert.Empty(run.CompileDiagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
+        var assembly = run.Load();
+        Assert.Equal(
+            $"My.Leaf.{name}",
+            Invoke(assembly, "Sample.LanguageData+My+Leaf", $"{name}_")
+        );
+        Assert.Equal(
+            $"My.Leaf.{name}",
+            Const(assembly, "Sample.LanguageData+Keys+My+Leaf", $"{name}_")
+        );
+        Assert.Equal(
+            $"My.Group.{name}.Child",
+            Invoke(assembly, $"Sample.LanguageData+My+Group+{name}_", "Child")
+        );
+    }
+
     [Fact]
     public void RemovedKeyIsACompileError()
     {

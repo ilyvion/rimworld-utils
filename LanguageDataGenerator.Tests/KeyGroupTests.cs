@@ -273,6 +273,100 @@ public class KeyGroupTests
         Assert.Equal("My.Mode.Second(3)", Invoke(run.Load(), "Sample.Use", "R0"));
     }
 
+    [Theory]
+    [InlineData("<!-- params: {0}: count, {1}: total -->", "")]
+    [InlineData("", "<!-- params: {0}: count, {1}: total -->")]
+    [InlineData("<!-- params: {1}: total -->", "<!-- params: {0}: count -->")]
+    [InlineData("<!-- params: {0}: count -->", "<!-- params: {0}: count, {1}: total -->")]
+    public void ParamsCommentOfAnyKeyNamesTheGroupsParameters(string first, string second)
+    {
+        var run = Run(
+            File(
+                $$"""
+                <!-- group: My.Mode.{mode: Mode} -->
+                {{first}}
+                <My.Mode.First>{0} of {1}</My.Mode.First>
+                {{second}}
+                <My.Mode.Second>{1}: {0}</My.Mode.Second>
+                """
+            ),
+            stripPrefixes: "My.",
+            consumer: Consumer(Mode, "LanguageData.Mode(Mode.Second, count: 3, total: 4)")
+        );
+
+        Assert.Empty(run.GeneratorDiagnostics);
+        Assert.Equal("My.Mode.Second(3, 4)", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
+    [Fact]
+    public void NamedPlaceholdersCanComeInAnotherOrderInEachKey()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- group: My.Mode.{mode: Mode} -->
+                <My.Mode.First>{PAWN_labelShort} has {ITEM_label}</My.Mode.First>
+                <My.Mode.Second>{ITEM_label} of {PAWN_labelShort}</My.Mode.Second>
+                """
+            ),
+            stripPrefixes: "My.",
+            consumer: Consumer(Mode, "LanguageData.Mode(Mode.Second, pawn: 1, item: 2)")
+        );
+
+        Assert.Empty(run.GeneratorDiagnostics);
+        Assert.Equal("My.Mode.Second(PAWN=1, ITEM=2)", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
+    [Fact]
+    public void ProblemsInTheParamsCommentOfAnyKeyAreReported()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- group: My.Mode.{mode: Mode} -->
+                <My.Mode.First>{0} {1}</My.Mode.First>
+                <!-- params: {0}: same, {1}: same, {7}: gone -->
+                <My.Mode.Second>{0} {1}</My.Mode.Second>
+                """
+            ),
+            stripPrefixes: "My.",
+            consumer: Consumer(Mode, "LanguageData.Mode(Mode.First, same: 1, param2: 2)")
+        );
+
+        Assert.Equal(["LD0004", "LD0006"], Ids(run).Order());
+        Assert.Contains("'My.Mode.Second'", Message(run, "LD0004"), StringComparison.Ordinal);
+        Assert.Contains("'My.Mode.Second'", Message(run, "LD0006"), StringComparison.Ordinal);
+        Assert.Equal("My.Mode.First(1, 2)", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
+    [Theory]
+    [InlineData("{0}: count", "{0}: amount")]
+    [InlineData("{0}: count", "{1}: count")]
+    public void GroupWhoseParamsCommentsDisagreeIsIgnored(string first, string second)
+    {
+        var run = Run(
+            File(
+                $$"""
+                <!-- group: My.Mode.{mode: Mode} -->
+                <!-- params: {{first}} -->
+                <My.Mode.First>{0} {1}</My.Mode.First>
+                <!-- params: {{second}} -->
+                <My.Mode.Second>{0} {1}</My.Mode.Second>
+                """
+            ),
+            stripPrefixes: "My.",
+            consumer: Consumer(Mode, "LanguageData.Mode.Second(1, 2)")
+        );
+
+        Assert.Equal(["LD0009"], Ids(run));
+        Assert.Contains(
+            "params comments name the placeholders differently",
+            Message(run, "LD0009"),
+            StringComparison.Ordinal
+        );
+        Assert.Equal("My.Mode.Second(1, 2)", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
     [Fact]
     public void GroupWithDifferingPlaceholdersIsIgnored()
     {
@@ -292,22 +386,59 @@ public class KeyGroupTests
         Assert.Equal("My.Mode.Second", Invoke(run.Load(), "Sample.Use", "R0"));
     }
 
-    [Fact]
-    public void GroupWhoseEnumIsNotVisibleIsLeftOutQuietly()
+    [Theory]
+    [InlineData("Missing.Mode", "no type 'Missing.Mode' was found")]
+    [InlineData("NotAnEnum", "'Sample.NotAnEnum' is not an enum")]
+    [InlineData("Outer.Hidden", "'Sample.Outer.Hidden' is not accessible")]
+    public void GroupWhoseEnumCannotBeUsedIsLeftOutWithAnInfoSayingWhy(string type, string reason)
     {
         var run = Run(
             File(
-                """
-                <!-- group: My.Mode.{mode: Missing.Mode} -->
+                $$"""
+                <!-- group: My.Mode.{mode: {{type}}} -->
                 <My.Mode.First>First</My.Mode.First>
                 """
             ),
             stripPrefixes: "My.",
-            consumer: Consumer(Mode, "LanguageData.Mode.First")
+            consumer: Consumer(
+                "public class NotAnEnum { } public class Outer { private enum Hidden { First } }",
+                "LanguageData.Mode.First"
+            )
         );
 
-        Assert.Empty(run.GeneratorDiagnostics);
+        Assert.Equal(["LD0015"], Ids(run));
+        var diagnostic = run.GeneratorDiagnostics.Single();
+        // A project that can't see the enum leaves the group out on purpose.
+        Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+        Assert.Equal(2, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
+        Assert.Contains(
+            $"'My.Mode.{{mode: {type}}}'",
+            Message(run, "LD0015"),
+            StringComparison.Ordinal
+        );
+        Assert.Contains(reason, Message(run, "LD0015"), StringComparison.Ordinal);
         Assert.Equal("My.Mode.First", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
+    [Fact]
+    public void EachEnumOfAGroupThatCannotBeUsedIsReportedOnce()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- group: My.{a: Gone}.{b: Mode}.{c: Lost}.{d: Gone} -->
+                <My.A>A</My.A>
+                """
+            ),
+            consumer: Consumer(Mode)
+        );
+
+        Assert.Equal(["LD0015", "LD0015"], Ids(run));
+        var messages = run
+            .GeneratorDiagnostics.Select(d => d.GetMessage(CultureInfo.InvariantCulture))
+            .ToList();
+        Assert.Contains(messages, m => m.Contains("no type 'Gone'", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("no type 'Lost'", StringComparison.Ordinal));
     }
 
     [Fact]
