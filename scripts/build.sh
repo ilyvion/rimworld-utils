@@ -33,8 +33,7 @@
 # - OBJ_DIR: Folder, relative to each project, that holds intermediate output as <OBJ_DIR>/<version>
 #   (optional, default: obj/<version>, from Common.props). Agents use obj/agent, so they never share
 #   a folder with an IDE; a path under obj/ is already excluded from git and from compilation.
-# - REBUILD: If set to true, every project of the mod is recompiled, so warnings in unchanged code
-#   are reported again.
+# - REBUILD: If set to true, every project of the mod is recompiled.
 # - REFS_DIR: Folder other mods' reference assemblies resolve from (optional, default: .deps/refs).
 # - SKIP_LISTED_MODS: If set to true, only mods that this one depends on are installed with it.
 # - SMOKE_SAVE_DIR: Save folder of a smoke run, used in place of .savedatafolder/<version>.

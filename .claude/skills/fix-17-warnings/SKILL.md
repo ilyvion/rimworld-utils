@@ -21,7 +21,7 @@ Ask the user (AskUserQuestion) whenever something is unclear. Do not commit unle
 
 ## 0. Baseline
 
-- Build every supported version with `OBJ_DIR=obj/agent scripts/build_all.sh --rebuild`, so every project reports its warnings.
+- Build every supported version with `OBJ_DIR=obj/agent scripts/build_all.sh`.
 - Every version except 1.7 must already have 0 warnings. If one doesn't, tell the user before going on.
 - Save the 1.7 warning list, grouped by warning code. That's the work list.
 
@@ -131,7 +131,7 @@ Rebuild all versions (`OBJ_DIR=obj/agent scripts/build_all.sh`) before moving on
 
 ## 6. Stop and report
 
-- Run `OBJ_DIR=obj/agent scripts/build_all.sh --rebuild` to get the full warning list, including projects the earlier steps didn't change.
+- Run `OBJ_DIR=obj/agent scripts/build_all.sh` to get the full warning list.
 - At this point, every version except 1.7 has 0 warnings and 0 errors. 1.7 has 0 errors, and its only warnings are ones other than nullability, CA1510, CA1512, IDE0330, CA1305 on `StringBuilder.Append` and CA2263 on `Enum` lookups.
 - Don't fix, suppress or `NoWarn` the remaining warnings. List them for the user grouped by code, with counts and `file:line`, and wait for their instructions.
 

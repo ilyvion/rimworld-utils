@@ -27,7 +27,7 @@ Read `versions/<version>.md`, next to this file, for each version after the sour
 
 ## 1. Baseline
 
-- `OBJ_DIR=obj/agent scripts/build_all.sh --rebuild` (every version in `About/About.xml` `<supportedVersions>`): each must have 0 errors, and 0 warnings before you start, except 1.7, whose known warnings `/fix-17-warnings` handles. Tell the user about any others before going on.
+- `OBJ_DIR=obj/agent scripts/build_all.sh` (every version in `About/About.xml` `<supportedVersions>`): each must have 0 errors, and 0 warnings before you start, except 1.7, whose known warnings `/fix-17-warnings` handles. Tell the user about any others before going on.
 - `OBJ_DIR=obj/agent scripts/build_all.sh <target>` and keep the error list; it's your work list for steps 3-4.
 - **Integration projects** (ones referencing another mod's assembly, usually from `.deps/refs`; see `integrations.md`'s "Other mods' reference assemblies"): `CS0246` for that mod's namespace plus `MSB3245` mean `.deps/refs` has no assembly for it in a folder for the target. If the installed mod ships a folder for the target, run `scripts/generate_refs.sh` and `git add -f` its new DLL (don't commit). Otherwise the build uses the assembly from the target's `RimWorldFallbackVersion` folder, if `Common.props` sets one. A project with `SupportedRimWorldVersions` that lacks the target doesn't build on it at all; add the target to it if the other mod supports that version.
 - An integrated mod's build for the target can change the IL of a method the integration transpiles. Load its source and target DLLs (`load_assembly` with a `contextAlias` for each) and diff each target method with `compare_symbols` `compareMode: "body"`. Look for changes to the instructions the transpiler matches.
@@ -93,7 +93,7 @@ Use the `decompiler-mcp` skill. `Assembly-CSharp` is registered for each version
 
 ## 5. Verify
 
-1. `OBJ_DIR=obj/agent scripts/build_all.sh --format --rebuild` (every version in `<supportedVersions>`, now including the target; `--rebuild` makes every project report its warnings). Every version: 0 errors and 0 warnings, apart from the 1.7 warnings step 3 leaves alone.
+1. `OBJ_DIR=obj/agent scripts/build_all.sh --format` (every version in `<supportedVersions>`, now including the target). Every version: 0 errors and 0 warnings, apart from the 1.7 warnings step 3 leaves alone.
 2. If the mod has a `<Mod>.UnitTests` project: `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`, which covers every supported version.
 3. If the mod has DevTools tests, run them in the game. These runs replace CLAUDE.md's "Run in-game tests on 1.7 only" for this skill:
     - **On the target**, if it's a DevTools version: the whole suite once, unfiltered (`scripts/run_tests.sh <target>`). The port changes what every test runs on, so all of them cover it. Use `--filter` for the runs while fixing failures.

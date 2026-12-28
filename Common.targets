@@ -146,5 +146,58 @@
     >
         <BuildDependsOn></BuildDependsOn>
     </PropertyGroup>
+    <!--
+        MSBuild doesn't compile an up-to-date project, so its warnings would be missing from the build's
+        output. The compiler saves them next to the intermediate assembly, and a build that doesn't
+        compile the project reports the saved ones, which needs python3.
+    -->
+    <PropertyGroup Condition="'$(ErrorLog)'=='' And '$(DesignTimeBuild)'!='true'">
+        <SavedWarningsFile>$(IntermediateOutputPath)$(MSBuildProjectName).warnings.sarif</SavedWarningsFile>
+        <ErrorLog>$(SavedWarningsFile),version=2.1</ErrorLog>
+        <TargetsTriggeredByCompilation>$(TargetsTriggeredByCompilation);MarkProjectCompiled</TargetsTriggeredByCompilation>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(SavedWarningsFile)'!=''">
+        <!-- Compiles a project that has no saved warnings -->
+        <CustomAdditionalCompileOutputs Include="$(SavedWarningsFile)" />
+    </ItemGroup>
+    <Target Name="MarkProjectCompiled">
+        <PropertyGroup>
+            <ProjectWasCompiled>true</ProjectWasCompiled>
+        </PropertyGroup>
+    </Target>
+    <Target
+        Name="RepeatSavedWarnings"
+        AfterTargets="CoreCompile"
+        Condition="'$(ProjectWasCompiled)'!='true' And '$(SavedWarningsFile)'!='' And Exists('$(SavedWarningsFile)')"
+    >
+        <PropertyGroup>
+            <!-- Also true if every warning is suppressed; the script tells them apart -->
+            <HasSavedWarnings
+                >$([System.IO.File]::ReadAllText('$([System.IO.Path]::GetFullPath('$(SavedWarningsFile)', '$(MSBuildProjectDirectory)'))').Contains('"level": "warning"'))</HasSavedWarnings>
+        </PropertyGroup>
+        <!-- Run rather than searched for, since Windows can have a python3 that only opens the Microsoft Store -->
+        <Exec
+            Condition="'$(HasSavedWarnings)'=='True'"
+            Command="python3 --version"
+            IgnoreExitCode="true"
+            IgnoreStandardErrorWarningFormat="true"
+            StandardOutputImportance="low"
+            StandardErrorImportance="low"
+        >
+            <Output TaskParameter="ExitCode" PropertyName="Python3ExitCode" />
+        </Exec>
+        <Message
+            Condition="'$(HasSavedWarnings)'=='True' And '$(Python3ExitCode)'!='0'"
+            Importance="High"
+            Text="$(MSBuildProjectName) has warnings that this build doesn't show (some may be suppressed), because python3 doesn't run. Rebuild the project to see them."
+        />
+        <Exec
+            Condition="'$(HasSavedWarnings)'=='True' And '$(Python3ExitCode)'=='0'"
+            Command="python3 &quot;$(MSBuildThisFileDirectory)scripts/replay_warnings.py&quot; &quot;$(SavedWarningsFile)&quot;"
+            WorkingDirectory="$(MSBuildProjectDirectory)"
+            StandardOutputImportance="low"
+            StdOutEncoding="utf-8"
+        />
+    </Target>
     <!-- <Import Project="Krafs.targets" /> -->
 </Project>

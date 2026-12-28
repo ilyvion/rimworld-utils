@@ -10,8 +10,8 @@
 # - version...: Build only these versions.
 # - --format: Run `csharpier format .` before building and print `git status -s` before the summary.
 #   A formatter failure is printed and makes the script exit non-zero after the builds.
-# - --rebuild: Recompile every project (REBUILD=true for build.sh), so warnings in unchanged code
-#   are reported again.
+# - --rebuild: Recompile every project (REBUILD=true for build.sh), for output that looks stale. Warnings
+#   don't need it: a project that isn't recompiled repeats its warnings (Common.targets).
 # OBJ_DIR is passed on to build.sh. The user's own mods that this one depends on are installed too, but
 # not those that are only in a ModsConfig.xml.
 #
