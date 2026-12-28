@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        Compiles the C# samples in lore/ with the settings and references of a mod.
+        scripts/check_lore_samples.py puts them into the files in Samples/, writes the result to
+        obj/samples/, and builds this project. It isn't in rimworld-utils.slnx, since it needs those files.
+    -->
+    <PropertyGroup>
+        <OutputPath>bin/$(RimWorldVersion)</OutputPath>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <!-- Rules about naming, documentation and style don't fit samples -->
+        <RunAnalyzers>false</RunAnalyzers>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <!-- Fields and variables that a sample leaves for the reader to use, or that a stand-in never sets -->
+        <NoWarn>$(NoWarn);CS0169;CS0219;CS0414;CS0649</NoWarn>
+        <!-- No mod with a VersionCheckDef -->
+        <CheckLaboratoryVersion>false</CheckLaboratoryVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="obj/samples/*.cs" />
+    </ItemGroup>
+    <Import Project="obj/samples/Publicize.props" />
+</Project>

@@ -13,7 +13,7 @@ The general rules still apply, such as writing tests for changes and formatting 
 
 ## Checking a change here
 
-Run only what covers the change, and run independent checks at the same time. `scripts/test_tools.sh` runs every check below except the last row's, or only the groups named: `dotnet`, `scripts`, `lint`, `testkit`. `.github/workflows/ci.yml` runs them on every push to `main` and every pull request. A new test project goes in `rimworld-utils.slnx`; the script finds new test scripts in `scripts/*-tests/` and `.claude/skills/*/test_*.py` by itself.
+Run only what covers the change, and run independent checks at the same time. `scripts/test_tools.sh` runs every check below except the last row's, or only the groups named: `dotnet`, `scripts`, `lint`, `lore`, `testkit`. `.github/workflows/ci.yml` runs them on every push to `main` and every pull request. A new test project goes in `rimworld-utils.slnx`; the script finds new test scripts in `scripts/*-tests/` and `.claude/skills/*/test_*.py` by itself.
 
 | Changed | Check |
 | --- | --- |
@@ -37,6 +37,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
+| A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` leaves out |
+| `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |

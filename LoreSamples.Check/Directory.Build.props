@@ -1,0 +1,10 @@
+<Project>
+    <!-- Imports what a mod's Directory.Build.props does, in place of this repository's own -->
+    <PropertyGroup>
+        <!-- check_lore_samples.py sets this one: UseLaboratory on the command line would also apply to ilyvion.Laboratory, which would then reference itself -->
+        <UseLaboratory>$(LoreSamplesWithLaboratory)</UseLaboratory>
+        <ProjectDependenciesBasePath Condition="'$(ProjectDependenciesBasePath)'==''"
+            >..\..</ProjectDependenciesBasePath>
+    </PropertyGroup>
+    <Import Project="../Common.props" />
+</Project>

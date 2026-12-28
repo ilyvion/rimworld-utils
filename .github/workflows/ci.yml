@@ -48,7 +48,7 @@ jobs:
 
             - name: Run Checks
               shell: bash
-              run: STEAMDOWN_DIR="$(realpath ../steamdown)" scripts/test_tools.sh dotnet scripts lint
+              run: STEAMDOWN_DIR="$(realpath ../steamdown)" scripts/test_tools.sh dotnet scripts lint lore
 
     # The testkit group of test_tools.sh.
     check_testkit:

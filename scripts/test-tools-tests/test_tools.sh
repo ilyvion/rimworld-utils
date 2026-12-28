@@ -23,6 +23,8 @@ export PATH="$base/bin:$PATH" CALLS="$base/calls"
 # shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_agent_docs.py" 'echo "agent-docs" >>"$CALLS"; [ "${FAIL:-}" != agent-docs ]'
 # shellcheck disable=SC2016 # expanded by the fake script
+add_script "$repo/scripts/check_lore_samples.py" 'echo "lore-samples" >>"$CALLS"; [ "${FAIL:-}" != lore-samples ]'
+# shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_testkit.sh" 'echo "testkit" >>"$CALLS"; [ "${FAIL:-}" != testkit ]'
 
 add_script "$repo/scripts/a-tests/passes.sh" 'echo hidden output'
@@ -53,7 +55,7 @@ check() {
 run "$repo/scripts/test_tools.sh"
 exited 0 && printed "ok    scripts/a-tests/passes.sh" && printed "ok    .claude/skills/b/test_b.py" \
     && called "dotnet test" && called " shellcheck " && called "ruff" && called "actionlint" \
-    && called "agent-docs" && called "testkit"
+    && called "agent-docs" && called "lore-samples" && called "testkit"
 check "every group runs without arguments"
 ! printed "common.sh" && ! printed "hidden output"
 check "common.sh isn't run as a test, and a passing check's output isn't printed"
@@ -69,7 +71,7 @@ run "$base/mod/scripts/test_tools.sh" scripts
 exited 0 && printed "ok    .claude/skills/b/test_b.py"
 check "a mod's scripts symlink checks rimworld-utils"
 
-for tool in test shellcheck check actionlint agent-docs testkit; do
+for tool in test shellcheck check actionlint agent-docs lore-samples testkit; do
     FAIL=$tool run "$repo/scripts/test_tools.sh"
     exited 1 && printed "FAIL  "
     check "a failure of the tool called with '$tool' fails the run"

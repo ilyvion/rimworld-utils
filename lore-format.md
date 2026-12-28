@@ -42,6 +42,9 @@ Agents copy samples, so a sample follows the rules for mod code in `CLAUDE.md`:
 - Translate text that the player sees: `"MyMod.Key".Translate()`. A project with `UseLanguageData` uses the generated member for it.
 - If a sample needs ilyvion's Laboratory, say so, and give the version of the feature and what to do without it.
 - Say which game versions a sample is for if it doesn't work on all supported ones.
+- Make it compile on 1.6 and 1.7. The only placeholder in code is `{ ... }` for a body that is left out; use a comment elsewhere. Give types and the statements that use them a block each.
+
+`scripts/check_lore_samples.py` compiles every C# block on 1.6 and 1.7. For a new one, add a `// sample: <file>.md: <part of the heading>` line to a file in `LoreSamples.Check/Samples/`, inside the class or method that the block belongs in, with stand-ins for what it uses but doesn't show. After changing a heading, correct the line that names it.
 
 ## When to add an entry
 
@@ -58,4 +61,4 @@ Check each claim with the decompiler MCP or the vanilla defs, on 1.6 and 1.7, an
 - **No longer needed**: delete an entry when no supported version has the behavior, or when a build error or analyzer reports the mistake with its fix.
 - **Renamed**: search for the old heading with `rg`, since other files refer to entries by file and heading.
 
-Run `scripts/check_agent_docs.py` afterwards.
+Run `scripts/check_agent_docs.py` afterwards, and `scripts/check_lore_samples.py` if the entry has a C# sample.

@@ -66,8 +66,11 @@ public class ChoiceLetter_MyEvent : ChoiceLetter
         Scribe_Values.Look(ref myEntityId, "myEntityId");
     }
 }
+```
 
-// To send it:
+To send it:
+
+```csharp
 var letter = new ChoiceLetter_MyEvent
 {
     def = LetterDefOf.NeutralEvent,
@@ -103,6 +106,7 @@ Find.LetterStack.ReceiveLetter(letter);
 **Do:** to record a rect in a patch on a `Widgets` method, and draw over it later from a postfix on `WindowStack.WindowStackOnGUI`:
 
 ```csharp
+// <Publicize Include="Assembly-CSharp:Verse.Window.Margin" />
 static Rect ToGlobal(Rect local)
 {
     if (Find.WindowStack?.currentlyDrawnWindow is not { } window)

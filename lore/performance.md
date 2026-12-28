@@ -7,7 +7,7 @@
 **Do:** look for code that asks for a path and doesn't dispose it on every way out, early returns included:
 
 ```csharp
-using (PawnPath path = map.pathFinder.FindPathNow(...))
+using (PawnPath path = map.pathFinder.FindPathNow(pawn.Position, target, pawn))
 {
     if (!path.Found)
         return null;

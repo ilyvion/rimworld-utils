@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Tests for check_lore_samples.py, with a fake dotnet command. Run this file directly."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "check_lore_samples.py"
+
+FAKE_DOTNET = """#!/usr/bin/env bash
+echo "$*" >>"$CALLS"
+[[ "$*" != *"${FAIL:-none}"* ]]
+"""
+
+LORE = """## Use `Foo` for a bar
+
+**Do:** add `<Publicize Include="Assembly-CSharp:Verse.Foo.bar" />`.
+
+```csharp
+void Run() { ... }
+```
+
+## Two of them
+
+```csharp
+first();
+```
+
+- in a list:
+
+  ```csharp
+  if (x)
+      second();
+  ```
+
+```xml
+<notCode />
+```
+"""
+
+WRAPPER = """class A
+{
+    // sample: ui.md: Use `Foo`
+    // sample: ui.md: Two of them #1
+    // sample: ui.md: Two of them #2
+}
+"""
+
+
+class CheckLoreSamplesTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = Path(folder.name).resolve()
+        self.repo = self.base / "rimworld-utils"
+        self.write("rimworld-utils/lore/ui.md", LORE)
+        self.write("rimworld-utils/LoreSamples.Check/Samples/Ui.cs", WRAPPER)
+        self.write("bin/dotnet", FAKE_DOTNET)
+        (self.base / "bin/dotnet").chmod(0o755)
+        (self.repo / "scripts").mkdir()
+        shutil.copy(SCRIPT, self.repo / "scripts")
+
+    def write(self, name, text):
+        path = self.base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_check(self, *args, script="rimworld-utils/scripts/check_lore_samples.py", **env):
+        calls = self.base / "calls"
+        calls.write_text("")
+        result = subprocess.run(
+            [sys.executable, self.base / script, *args],
+            env={**os.environ, "PATH": f"{self.base}/bin:{os.environ['PATH']}", "CALLS": str(calls), **env},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+        )
+        self.builds = calls.read_text().splitlines()
+        return result
+
+    def generated(self, name):
+        return (self.repo / "LoreSamples.Check/obj/samples" / name).read_text(encoding="utf-8")
+
+    def assert_problem(self, wrapper, message):
+        self.write("rimworld-utils/LoreSamples.Check/Samples/Ui.cs", wrapper)
+        result = self.run_check()
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn(message, result.stderr)
+
+    def test_samples_replace_their_lines_and_keep_their_line_numbers(self):
+        result = self.run_check()
+        self.assertEqual((0, ""), (result.returncode, result.stderr))
+        lore = self.repo / "lore/ui.md"
+        wrapper = self.repo / "LoreSamples.Check/Samples/Ui.cs"
+        self.assertEqual(
+            f"""#line 1 "{wrapper}"
+class A
+{{
+#line 6 "{lore}"
+void Run() {{ }}
+#line 4 "{wrapper}"
+#line 12 "{lore}"
+first();
+#line 5 "{wrapper}"
+#line 18 "{lore}"
+if (x)
+    second();
+#line 6 "{wrapper}"
+}}
+""",
+            self.generated("Ui.cs"),
+        )
+
+    def test_publicize_items_of_the_entries_are_used(self):
+        self.run_check()
+        self.assertIn('<Publicize Include="Assembly-CSharp:Verse.Foo.bar" />', self.generated("Publicize.props"))
+
+    def test_an_unused_sample_is_reported_at_its_line(self):
+        self.assert_problem(WRAPPER.replace("    // sample: ui.md: Two of them #2\n", ""), "lore/ui.md:18: no file")
+
+    def test_a_sample_used_twice_is_reported(self):
+        self.assert_problem(WRAPPER + "// sample: ui.md: Use `Foo`\n", "Ui.cs:7: the sample is already used in Ui.cs:3")
+
+    def test_a_line_that_names_no_single_sample_is_reported(self):
+        for line, message in (
+            ("ui.md: Renamed", "no entry with a C# sample in lore/ui.md for 'Renamed'"),
+            ("other.md: Use `Foo`", "no entry with a C# sample in lore/other.md"),
+            ("ui.md: o", "2 entries with a C# sample"),
+            ("ui.md: Two of them", "the entry has 2 C# samples"),
+            ("ui.md: Two of them #3", "the entry has no C# sample #3"),
+        ):
+            with self.subTest(line):
+                self.assert_problem(f"{WRAPPER}// sample: {line}\n", f"Ui.cs:7: {message}")
+
+    def test_both_versions_are_built_with_output_folders_of_their_own(self):
+        self.run_check()
+        self.assertEqual(2, len(self.builds))
+        for version in ("1.6", "1.7"):
+            build = next(line for line in self.builds if f"RimWorldVersion={version} " in line)
+            self.assertIn("LoreSamplesWithLaboratory=false", build)
+            self.assertIn(f"BaseIntermediateOutputPath=obj/lore-samples-check/without-laboratory/{version}/", build)
+            self.assertIn(f"OutDir={self.repo}/LoreSamples.Check/bin/without-laboratory/{version}/", build)
+
+    def test_a_failed_build_fails_the_run_and_the_other_version_is_still_built(self):
+        for version in ("1.6", "1.7"):
+            with self.subTest(version):
+                self.assertEqual(1, self.run_check(FAIL=f"RimWorldVersion={version}").returncode)
+                self.assertEqual(2, len(self.builds))
+
+    def test_with_laboratory_needs_its_checkout(self):
+        result = self.run_check("--with-laboratory")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Missing checkout: ../ilyvion.Laboratory/", result.stderr)
+        self.assertEqual([], self.builds)
+
+        self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
+        self.assertEqual(0, self.run_check("--with-laboratory").returncode)
+        self.assertEqual(2, sum("LoreSamplesWithLaboratory=true" in line for line in self.builds))
+
+    def test_a_mods_scripts_symlink_checks_rimworld_utils(self):
+        (self.base / "mod").mkdir()
+        (self.base / "mod/scripts").symlink_to(self.repo / "scripts")
+        self.assertEqual(0, self.run_check(script="mod/scripts/check_lore_samples.py").returncode)
+        self.assertIn("first();", self.generated("Ui.cs"))
+
+    def test_an_unknown_argument_is_rejected(self):
+        self.assertEqual(2, self.run_check("unknown").returncode)
+        self.assertEqual([], self.builds)
+
+
+if __name__ == "__main__":
+    unittest.main()

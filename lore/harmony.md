@@ -207,7 +207,7 @@ static class PawnColumnWorkerPatcher
     static PawnColumnWorkerPatcher()
     {
         var harmony = new Harmony("yourmod.PawnColumnWorkers");
-        var postfix = new HarmonyMethod(typeof(PawnColumnWorkerPatcher), nameof(DoCellPostfix));
+        var postfix = new HarmonyMethod(((Action<Rect, Pawn>)DoCellPostfix).Method);
         foreach (var type in typeof(PawnColumnWorker).AllSubclassesNonAbstract())
         {
             var method = AccessTools.Method(type, nameof(PawnColumnWorker.DoCell),
@@ -225,6 +225,8 @@ static class PawnColumnWorkerPatcher
             }
         }
     }
+
+    static void DoCellPostfix(Rect rect, Pawn pawn) { ... }
 }
 ```
 
