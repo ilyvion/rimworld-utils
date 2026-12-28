@@ -26,15 +26,15 @@ OBJ_DIR=obj/agent scripts/build_all.sh > <scratchpad>/build.log 2>&1; rg 'LAB000
 
 If the mod's `.claude/skills` doesn't have the script, call it in `../rimworld-utils/.claude/skills/laboratory-opportunities/`.
 
-The script checks the def and the Laboratory classes and fields that the mod's XML uses. The build checks the C# code.
+The script checks the def and the Laboratory classes and fields that the mod's XML uses. The build checks the C# code, and the XML more thoroughly, with nested fields and enum values.
 
 **Stop here and report to the user**, without looking for features, if:
 
 - the script exits with 1: there is no `VersionCheckDef` (`LAB0002`), or the XML uses something newer than the declared version;
-- the build reports `LAB0001`: the C# code uses something newer;
+- the build reports `LAB0001` or `LAB0004`: the C# code or the XML uses something newer;
 - the script exits with 2: the mod doesn't use the library.
 
-Say which version the def should ask for, and what needs it. It is the highest of the versions in the script's output and in the `LAB0001` errors; a build can stop before it reaches every project, so say that more may turn up. Without a def there are no `LAB0001` errors to go by. In that case, look up the `[SinceVersion]` of the Laboratory API that the code uses in `../ilyvion.Laboratory/Source/ilyvion.Laboratory`, and name the highest one.
+Say which version the def should ask for, and what needs it. It is the highest of the versions in the script's output and in the `LAB0001` and `LAB0004` errors; a build can stop before it reaches every project, so say that more may turn up. Without a def there are no `LAB0001` errors to go by. In that case, look up the `[SinceVersion]` of the Laboratory API that the code uses in `../ilyvion.Laboratory/Source/ilyvion.Laboratory`, and name the highest one.
 
 If the build fails for another reason, tell the user in the report that the C# code's version couldn't be checked, and go on.
 

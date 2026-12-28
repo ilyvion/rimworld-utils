@@ -95,6 +95,34 @@ public class MissingSinceVersionAnalyzerTests
         Assert.Empty(await Reported(declaration));
     }
 
+    [Theory]
+    [InlineData("private readonly bool f;", true)]
+    [InlineData("internal bool f;", true)]
+    [InlineData("[SinceVersion(0, 1, 0)] private bool f;", false)]
+    [InlineData("[Verse.Unsaved] private bool f;", false)]
+    [InlineData("private static bool f;", false)]
+    [InlineData("private const bool f = true;", false)]
+    [InlineData("private void M() { }", false)]
+    public async Task ReportsNonPublicFieldsThatPatchesCanSet(string member, bool reported)
+    {
+        const string Game =
+            "namespace Verse { [SinceVersion(0, 1, 0)] public class PatchOperation { } internal class UnsavedAttribute : System.Attribute { } }";
+        var diagnostics = await Analyze(
+            Attribute,
+            $"{Game} [SinceVersion(0, 1, 0)] public class Base : Verse.PatchOperation {{ }} [SinceVersion(0, 1, 0)] public class C : Base {{ {member} }}"
+        );
+
+        Assert.Equal(
+            reported
+                ?
+                [
+                    "'C.f' is a field that patches can set without a version; add [SinceVersion(major, minor, build)] with the version that adds it",
+                ]
+                : [],
+            diagnostics.Select(Message)
+        );
+    }
+
     [Fact]
     public async Task ReportsMembersOfExtensionBlocksButNotTheBlock()
     {

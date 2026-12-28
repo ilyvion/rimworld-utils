@@ -45,7 +45,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh` |
-| The `CheckLaboratoryVersion` properties in `Common.props` | `scripts/build-tests/test_laboratory_version_check.sh`, and the "Build Mod" step's check for `BuiltModPath` |
+| The `CheckLaboratoryVersion` and `CheckLaboratoryXml` properties and the XML files of the Laboratory check in `Common.props` | `scripts/build-tests/test_laboratory_version_check.sh`, and the "Build Mod" step's check for `BuiltModPath` |
 | `scripts/replay_warnings.py`, or the saved warnings in `Common.targets` | `scripts/build-tests/test_warning_replay.py`, and the last row |
 | The RimWorld version choices in `Common.props` | `scripts/build-tests/test_rimworld_versions.sh`, and the next row |
 | `Common.props`, `Common.targets` and other files that mods compile or import | `scripts/check_testkit.sh` imports them, but uses only some of their options, so build one mod that uses the changed part, from that mod's root |

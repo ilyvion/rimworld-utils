@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace LaboratoryVersionAnalyzer;
 
 /// <summary>
-/// Reports uses of ilyvion's Laboratory API that is newer than the version the mod's
+/// Reports uses of ilyvion's Laboratory API, in C# and XML, that is newer than the version the mod's
 /// VersionCheckDef asks for, going by the API's <c>[SinceVersion]</c> attributes, and mods that use
 /// the Laboratory without such a def.
 /// </summary>
@@ -26,6 +26,15 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor XmlNewerThanDeclared = new(
+        id: "LAB0004",
+        title: "Laboratory API in XML is newer than the version the mod's VersionCheckDef asks for",
+        messageFormat: NewerThanDeclared.MessageFormat,
+        category: "Laboratory",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     public static readonly DiagnosticDescriptor NoVersionCheckDef = new(
         id: "LAB0002",
         title: "Mod uses ilyvion's Laboratory without a VersionCheckDef",
@@ -37,7 +46,7 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [NewerThanDeclared, NoVersionCheckDef];
+    [NewerThanDeclared, XmlNewerThanDeclared, NoVersionCheckDef];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -60,10 +69,7 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            if (
-                DeclaredVersion.Read(start.Options.AdditionalFiles, start.CancellationToken)
-                is not { } declared
-            )
+            if (DeclaredVersion.Read(start.Options, start.CancellationToken) is not { } declared)
             {
                 start.RegisterCompilationEndAction(static end =>
                     end.ReportDiagnostic(Diagnostic.Create(NoVersionCheckDef, Location.None))
@@ -71,7 +77,7 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            var checker = new Checker(attribute, declared);
+            var checker = new Checker(new SinceVersions(attribute), declared);
             start.RegisterSyntaxNodeAction(
                 checker.CheckName,
                 SyntaxKind.IdentifierName,
@@ -95,10 +101,11 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                 SymbolKind.Property,
                 SymbolKind.Event
             );
+            start.RegisterAdditionalFileAction(new XmlChecker(start.Compilation, declared).Check);
         });
     }
 
-    private sealed class Checker(INamedTypeSymbol attribute, Version declared)
+    private sealed class Checker(SinceVersions versions, Version declared)
     {
         /// <summary>Checks a type or member that the code names.</summary>
         public void CheckName(SyntaxNodeAnalysisContext context)
@@ -124,7 +131,7 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                         or IFieldSymbol
                         or IEventSymbol
                     )
-                || RequiredVersion(symbol) is not { } required
+                || versions.Required(symbol) is not { } required
                 || required <= declared
                 || IsCompiledAway(name, symbol, context)
             )
@@ -141,7 +148,7 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                     model.GetSymbolInfo(access.Expression, context.CancellationToken).Symbol,
                     containingType
                 )
-                && OwnVersion(symbol) is var own
+                && versions.Own(symbol) is var own
                 && (own == null || own <= declared)
             )
             {
@@ -182,8 +189,8 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
             var required =
                 context.Operation.Syntax is ObjectCreationExpressionSyntax
                 && symbol is IMethodSymbol { MethodKind: MethodKind.Constructor }
-                    ? OwnVersion(symbol)
-                    : RequiredVersion(symbol);
+                    ? versions.Own(symbol)
+                    : versions.Required(symbol);
             if (required > declared)
             {
                 Report(
@@ -205,7 +212,11 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                 IEventSymbol @event => @event.OverriddenEvent,
                 _ => null,
             };
-            if (overridden != null && OwnVersion(overridden) is { } required && required > declared)
+            if (
+                overridden != null
+                && versions.Own(overridden) is { } required
+                && required > declared
+            )
             {
                 Report(context.ReportDiagnostic, overridden, required, context.Symbol.Locations[0]);
             }
@@ -226,47 +237,6 @@ public sealed class SinceVersionAnalyzer : DiagnosticAnalyzer
                     declared
                 )
             );
-
-        /// <summary>The version that has the symbol and every type it is nested in.</summary>
-        private Version? RequiredVersion(ISymbol symbol)
-        {
-            Version? required = null;
-            for (
-                var current = Definition(symbol);
-                current != null;
-                current = current.ContainingType
-            )
-            {
-                if (OwnVersion(current) is { } version && (required == null || version > required))
-                {
-                    required = version;
-                }
-            }
-            return required;
-        }
-
-        private Version? OwnVersion(ISymbol symbol)
-        {
-            foreach (var data in Definition(symbol).GetAttributes())
-            {
-                if (
-                    SymbolEqualityComparer.Default.Equals(data.AttributeClass, attribute)
-                    && data.ConstructorArguments is { Length: 3 } arguments
-                    && arguments[0].Value is int major
-                    && arguments[1].Value is int minor
-                    && arguments[2].Value is int build
-                )
-                {
-                    return new Version(major, minor, build);
-                }
-            }
-            return null;
-        }
-
-        private static ISymbol Definition(ISymbol symbol) =>
-            symbol is IMethodSymbol { ReducedFrom: { } extension }
-                ? extension
-                : symbol.OriginalDefinition;
 
         /// <summary>
         /// Whether the compiled mod has no trace of this use: it is inside <c>nameof</c>, or it is

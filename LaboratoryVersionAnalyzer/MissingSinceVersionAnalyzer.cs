@@ -6,17 +6,18 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace LaboratoryVersionAnalyzer;
 
 /// <summary>
-/// Reports public API of ilyvion's Laboratory without a <c>[SinceVersion]</c> attribute, which
-/// <see cref="SinceVersionAnalyzer"/> needs to check the mods that use it. Only acts on the assembly
-/// that declares the attribute.
+/// Reports API of ilyvion's Laboratory without a <c>[SinceVersion]</c> attribute, which
+/// <see cref="SinceVersionAnalyzer"/> needs to check the mods that use it: public members, and
+/// the non-public fields of patch operations, which patches set. Only acts on the assembly that
+/// declares the attribute.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MissingSinceVersionAnalyzer : DiagnosticAnalyzer
 {
     public static readonly DiagnosticDescriptor MissingSinceVersion = new(
         id: "LAB0003",
-        title: "Public Laboratory API has no [SinceVersion]",
-        messageFormat: "'{0}' is public API without a version; add [{1}SinceVersion(major, minor, build)] with the version that adds it",
+        title: "Laboratory API has no [SinceVersion]",
+        messageFormat: "'{0}' is {2} without a version; add [{1}SinceVersion(major, minor, build)] with the version that adds it",
         category: "Laboratory",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
@@ -59,6 +60,7 @@ public sealed class MissingSinceVersionAnalyzer : DiagnosticAnalyzer
     private static void Check(SymbolAnalysisContext context, INamedTypeSymbol attribute)
     {
         var symbol = context.Symbol;
+        var isPatchField = IsNonPublicPatchField(symbol);
         if (
             // Has no place for the attribute
             symbol.IsImplicitlyDeclared
@@ -76,7 +78,7 @@ public sealed class MissingSinceVersionAnalyzer : DiagnosticAnalyzer
                         or MethodKind.Conversion
                     )
                 }
-            || !IsVisibleToMods(symbol)
+            || !(IsVisibleToMods(symbol) || isPatchField)
             || symbol
                 .GetAttributes()
                 .Any(data => SymbolEqualityComparer.Default.Equals(data.AttributeClass, attribute))
@@ -90,9 +92,38 @@ public sealed class MissingSinceVersionAnalyzer : DiagnosticAnalyzer
                 MissingSinceVersion,
                 symbol.Locations[0],
                 symbol.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                AttributeTarget(symbol, context.CancellationToken)
+                AttributeTarget(symbol, context.CancellationToken),
+                isPatchField ? "a field that patches can set" : "public API"
             )
         );
+    }
+
+    /// <summary>
+    /// Whether the symbol is a non-public field that patch XML sets. Defs use public fields for XML
+    /// and non-public ones for state, so theirs don't count.
+    /// </summary>
+    private static bool IsNonPublicPatchField(ISymbol symbol)
+    {
+        if (
+            symbol is not IFieldSymbol { IsStatic: false, ContainingType: { } type }
+            || IsVisibleToMods(symbol)
+            || !IsVisibleToMods(type)
+            || symbol
+                .GetAttributes()
+                .Any(data => data.AttributeClass?.ToDisplayString() == "Verse.UnsavedAttribute")
+        )
+        {
+            return false;
+        }
+
+        for (var current = type.BaseType; current != null; current = current.BaseType)
+        {
+            if (current.ToDisplayString() == "Verse.PatchOperation")
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsVisibleToMods(ISymbol symbol)

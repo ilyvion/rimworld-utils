@@ -1,14 +1,16 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
-using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace LaboratoryVersionAnalyzer;
 
 /// <summary>Reads the oldest ilyvion's Laboratory version a mod's VersionCheckDefs accept.</summary>
 internal static class DeclaredVersion
 {
+    /// <summary>Metadata that marks the AdditionalFiles to search for the defs.</summary>
+    public const string FileMetadata = "build_metadata.AdditionalFiles.LaboratoryVersionCheck";
+
     private const string DefElement = "ilyvion.Laboratory.VersionCheckDef";
     private const string LaboratoryModId = "ilyvion.laboratory";
 
@@ -16,15 +18,17 @@ internal static class DeclaredVersion
     /// The highest version any def asks for, as the game enforces all of them, or null when no
     /// def checks the Laboratory's version.
     /// </summary>
-    public static Version? Read(
-        ImmutableArray<AdditionalText> files,
-        CancellationToken cancellationToken
-    )
+    public static Version? Read(AnalyzerOptions options, CancellationToken cancellationToken)
     {
         Version? highest = null;
-        foreach (var file in files)
+        foreach (var file in options.AdditionalFiles)
         {
-            if (!file.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            if (
+                !options
+                    .AnalyzerConfigOptionsProvider.GetOptions(file)
+                    .TryGetValue(FileMetadata, out var isSearched)
+                || !string.Equals(isSearched, "true", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 continue;
             }

@@ -172,6 +172,14 @@
         <!-- Folder whose *.xml files (recursively) are searched for the VersionCheckDef -->
         <LaboratoryVersionCheckDir Condition="'$(LaboratoryVersionCheckDir)'==''"
             >$(MSBuildProjectDirectory)\..\..\Common\Defs\</LaboratoryVersionCheckDir>
+        <!-- Also checks the mod's Defs and Patches. Only the main project does, so that no warning is repeated: Mod.Other isn't one if there is a project folder Mod next to it. -->
+        <ParentProjectName>$([System.IO.Path]::GetFileNameWithoutExtension('$(MSBuildProjectName)'))</ParentProjectName>
+        <CheckLaboratoryXml
+            Condition="'$(CheckLaboratoryXml)'=='' And '$(ParentProjectName)'!='$(MSBuildProjectName)' And Exists('$(MSBuildProjectDirectory)\..\$(ParentProjectName)')"
+            >false</CheckLaboratoryXml>
+        <CheckLaboratoryXml Condition="'$(CheckLaboratoryXml)'==''">true</CheckLaboratoryXml>
+        <!-- Folders with load folders in them, such as Common, 1.7 and Integrations/OtherMod/Common -->
+        <LaboratoryXmlRoot>$(MSBuildProjectDirectory)\..\..\</LaboratoryXmlRoot>
     </PropertyGroup>
     <ItemGroup Condition="'$(UseLaboratory)'=='true' And '$(CheckLaboratoryVersion)'=='true'">
         <ProjectReference
@@ -179,7 +187,22 @@
             OutputItemType="Analyzer"
             ReferenceOutputAssembly="false"
         />
-        <AdditionalFiles Include="$(LaboratoryVersionCheckDir)**\*.xml" />
+        <CompilerVisibleItemMetadata
+            Include="AdditionalFiles"
+            MetadataName="LaboratoryVersionCheck"
+        />
+        <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LaboratoryXml" />
+        <AdditionalFiles
+            Include="$(LaboratoryVersionCheckDir)**\*.xml"
+            LaboratoryVersionCheck="true"
+            LaboratoryXml="$(CheckLaboratoryXml)"
+        />
+        <AdditionalFiles
+            Condition="'$(CheckLaboratoryXml)'=='true'"
+            Include="$(LaboratoryXmlRoot)Defs\**\*.xml;$(LaboratoryXmlRoot)Patches\**\*.xml;$(LaboratoryXmlRoot)*\Defs\**\*.xml;$(LaboratoryXmlRoot)*\Patches\**\*.xml;$(LaboratoryXmlRoot)Integrations\*\*\Defs\**\*.xml;$(LaboratoryXmlRoot)Integrations\*\*\Patches\**\*.xml"
+            Exclude="$(LaboratoryVersionCheckDir)**\*.xml"
+            LaboratoryXml="true"
+        />
     </ItemGroup>
     <ItemGroup Condition="'$(UseTaggedUnions)'=='true'">
         <ProjectReference
