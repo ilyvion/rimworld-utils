@@ -1,10 +1,17 @@
 # Makes a mod's Steam Workshop description match the SteamDescription.txt of the ref the workflow runs on,
-# without building, releasing or uploading the mod.
+# without building, releasing or uploading the mod. With check_only, it only logs in to Steam and shows how the
+# item's description and version tags differ from the mod's files.
+# Tests: scripts/release-workflow-tests/test_steam_description.py
 name: Update Steam Description Workflow
 
 on:
     workflow_call:
         inputs:
+            check_only:
+                type: "boolean"
+                description: "Log in to Steam and show what differs, without changing the Workshop item"
+                default: false
+                required: false
             steam_session_repo:
                 type: "string"
                 description: "Private repository (owner/name) the encrypted Steam login sessions are kept in, so the update reuses them instead of authorizing a new device; written with the STEAM_SESSION_TOKEN secret"
@@ -52,6 +59,7 @@ jobs:
                   repository: "ilyvion/rimworld-utils"
                   path: "rimworld-utils"
                   sparse-checkout: |
+                      steam_guard.py
                       steam_session.sh
                       steam_workshop_update.py
                   sparse-checkout-cone-mode: false
@@ -88,10 +96,14 @@ jobs:
                   STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
                   STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
                   STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+                  CHECK_ONLY: ${{ inputs.check_only }}
               run: |
                   item_id=$(tr -d '[:space:]' < About/PublishedFileId.txt)
-                  pipx run rimworld-utils/steam_workshop_update.py "$item_id" \
-                    --description-from SteamDescription.txt --session-file "$STEAM_SCRIPT_SESSION"
+                  args=("$item_id" --description-from SteamDescription.txt --session-file "$STEAM_SCRIPT_SESSION")
+                  if [ "$CHECK_ONLY" = "true" ]; then
+                    args+=(--versions-from About/About.xml --check-login)
+                  fi
+                  pipx run rimworld-utils/steam_workshop_update.py "${args[@]}"
 
             - name: Save Steam Login Sessions
               if: ${{ always() && steps.steam_session.outputs.enabled == 'true' }}

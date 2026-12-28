@@ -1,0 +1,104 @@
+# Releasing a mod
+
+The steps of a release, in order. Run the commands from the mod's root. Agents only make or push a release when the user asks for it.
+
+| # | Step | Who |
+| --- | --- | --- |
+| 1 | Commit everything the release should have, including `CHANGELOG.md` | user or agent |
+| 2 | Push `rimworld-utils` if it has unpushed commits: the mods' workflows use its pushed `main` | user, or agent when asked |
+| 3 | `/bump-check-full-suite`, then `/bump-check-rimbridge` | user types them |
+| 4 | `scripts/release_preflight.sh <version>`, and the Steam login check | user or agent; the login check runs on GitHub |
+| 5 | `scripts/bump_version.sh <version>` | user, or agent when asked |
+| 6 | `git push --follow-tags`, and the wiki's push | user, or agent when asked |
+| 7 | The release workflow, which the tag's push starts | GitHub |
+
+## 1. Prepare
+
+- `scripts/doc_check.sh` checks that `About/About.xml` and `Directory.Build.props` have the same version, and that `SteamDescription.txt` is within Steam's limit and names no RimWorld version.
+- `scripts/changelog_lint.py` and `scripts/steam_changelog_check.sh` check the changelog. `bump_version.sh` runs both again.
+- `scripts/bump_reminder.sh <text>` leaves a reminder for the next release at any time. `bump_version.sh` shows the reminders and refuses to run until their file is deleted; it prints the command for that.
+
+## 3. Release checks
+
+Each skill writes a marker file in the mod's root when everything passed, and `bump_version.sh` requires it:
+
+| Marker | Skill | Not required when |
+| --- | --- | --- |
+| `.full_suite` | `/bump-check-full-suite` | the mod has no test project and supports no version before 1.6 |
+| `.rimbridge_run` | `/bump-check-rimbridge` | always required |
+
+- A marker records a fingerprint of the mod's files, documentation excluded. If they changed since, the marker is stale, and `bump_version.sh` asks whether to release anyway.
+- A marker made by hand (`touch .full_suite`) has no fingerprint, never becomes stale, and skips its check. Only the user decides to do that.
+- `/bump-check-rimbridge` writes the problems it finds to `RR.md`, and `.rimbridge_run_partial` in place of the marker. Run it again once they are fixed.
+- `bump_version.sh` deletes the markers after a release.
+
+## 4. Rehearse
+
+`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
+
+The Steam login needs GitHub's secrets, so only a workflow can check it. In the mod's repository, start 'Update Steam Description' by hand with `check_only`: it logs in, shows what differs, and changes nothing. The mod's workflow file `steam-description.yml` has to pass the input on:
+
+```yaml
+on:
+    workflow_dispatch:
+        inputs:
+            check_only:
+                type: boolean
+                description: "Only check the Steam login and show what differs"
+                default: false
+
+jobs:
+    update:
+        uses: ilyvion/rimworld-utils/.github/workflows/update_steam_description.yml@main
+        secrets: inherit
+        with:
+            check_only: ${{ inputs.check_only }}
+```
+
+It checks the login that updates the tags and the description. With a stored session, it uses that and not the password.
+
+These parts can't be rehearsed: SteamCMD's login and upload, GitHub's check of the tag's signature, and posting to Discord.
+
+## 5. `bump_version.sh`
+
+It makes these checks, in this order, and then sets the version in `About/About.xml` and `Directory.Build.props`, gives the changelog's Unreleased section the version and date, commits, and creates the signed tag. It pushes nothing except the wiki, if the user agrees to that. If a step fails, such as signing the tag, it undoes its changes.
+
+| Check | To pass it anyway |
+| --- | --- |
+| The version is valid and wasn't released before | |
+| No reminders are left | delete their file |
+| The files it edits have no uncommitted changes | |
+| Nothing is staged | `--allow-staged`: the staged changes become part of the release commit |
+| No unstaged changes or untracked files | `--allow-dirty`: they are left out of the release |
+| There are commits since the last release | |
+| The tag doesn't exist yet | answer the prompt, which overwrites it |
+| The changelog's repository URL is that of `origin` | |
+| The changelog has entries, and passes `changelog_lint.py` and `steam_changelog_check.sh` | `--skip-changelog-check` |
+| The mod builds against the current versions of the mods it references (`check_refs.sh`, if it has `.deps/originals_config.sh`) | `--skip-refs-check` |
+| The markers exist | `--skip-release-checks`, or `touch` one to skip only its check |
+| The markers aren't stale | answer the prompt |
+
+`--yes` answers the prompts: it overwrites an existing tag and accepts stale markers, but doesn't push the wiki.
+
+**Pre-releases:** a version with a suffix, such as `1.2.0-beta.1`, is only published on GitHub, marked as a pre-release. It needs the same markers, but its changelog doesn't have to fit Steam's limit. A second commit moves its changes back to Unreleased.
+
+## 6. Push
+
+`git push --follow-tags` pushes the commit and the tag. From then on the release is public. `bump_version.sh` offers to push the wiki (`../<mod>.wiki`) if it has unpushed commits.
+
+## 7. What the tag's push starts
+
+The mod's `release.yml` runs `build_mod.yml`, which builds every supported version, and then `release_mod.yml`, which does the following. For a pre-release, it leaves out everything about Steam and Discord.
+
+1. Checks that the tag matches `<modVersion>`, and that GitHub can verify its signature.
+2. Takes the notes from the version's section in `CHANGELOG.md`, converts them to Steam markup, and checks that Steam accepts them as a change note.
+3. Creates the GitHub release, with the mod as a zip.
+4. Uploads the mod and the change note to the Workshop with SteamCMD, and `About/Preview.png` if it changed since the last regular release.
+5. Makes the item's version tags match `<supportedVersions>`, and updates its description if `SteamDescription.txt` changed since the last regular release.
+6. Posts the notes to Discord, if the repository has the `ANNOUNCEMENTS_WEBHOOK` secret.
+
+A mod without an `About/PublishedFileId.txt` skips the Steam steps. HotSwap has a release workflow of its own.
+
+**If it fails:** once the cause is fixed, run the failed jobs again on GitHub; if the fix is in one of `rimworld-utils`' workflow files, run all jobs again, since running only the failed ones keeps the workflow's old version. An existing GitHub release keeps its notes and gets the new zip. A re-run uses the tag's files, so a mistake in those needs a new version.
+
+**To update only the description:** start 'Update Steam Description' in the mod's repository without `check_only`. A release leaves the description alone if the file didn't change since the last one, even if the item's differs.

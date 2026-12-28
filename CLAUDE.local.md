@@ -21,6 +21,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all six |
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_lib.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
+| `scripts/release_preflight.sh`, `discord_release_notes.sh`, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh` |
 | `scripts/build.sh`, `scripts/own_mods.py` | `test_about_files.sh`, `test_assembly_cleanup.sh` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
 | `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
@@ -44,6 +45,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
+| `.github/workflows/update_steam_description.yml`, the files that it or `release_mod.yml` checks out from this repository, or the imports of `steam_workshop_update.py` | `scripts/release-workflow-tests/test_steam_description.py` |
 | `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh` |
 | The `CheckLaboratoryVersion` and `CheckLaboratoryXml` properties and the XML files of the Laboratory check in `Common.props` | `scripts/build-tests/test_laboratory_version_check.sh`, and the "Build Mod" step's check for `BuiltModPath` |
 | `scripts/replay_warnings.py`, or the saved warnings in `Common.targets` | `scripts/build-tests/test_warning_replay.py`, and the last row |
