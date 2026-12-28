@@ -64,12 +64,14 @@ public static class Patch_Frame_FailConstruction_ZeroWork {
 
 *Why it's tricky:* the failure path is a `Mathf.Pow` + `Rand.Value` + comparison buried in an anonymous delegate inside `MakeNewToils`, hard to transpile and hard to find by searching. The "Construction botched" mote is a normal in-game mote that isn't attributed to any mod and isn't an exception, so nothing in the log points at it.
 
-> **Unverified:** The `FailConstruction` loop was derived from the decompiled tick action but not reproduced in game, and I could not find `SleepingSpot` in the Core defs to confirm its `WorkToBuild` is 0. Check this against the decompiler/vanilla defs before relying on it.
+Vanilla's `SleepingSpot` and `DoubleSleepingSpot` have `WorkToBuild` 0 (from `SleepingSpotBase` in `Buildings_Furniture.xml`).
+
+> **Unverified:** The loop follows from the decompiled code, but was not reproduced in game.
 
 ## When you want stacking hediffs that escalate label + bonuses, bump severity on existing instead of AddHediff every time
 <!-- hint cs: \bAddHediff\( -->
 
-For "kill counter" / "rank progression" hediffs where each event should make the hediff stronger AND change its label, do not call `pawn.health.AddHediff(MakeHediff(def))` every time — RimWorld's HediffSet may merge or duplicate awkwardly. Instead:
+For "kill counter" / "rank progression" hediffs where each event should make the hediff stronger AND change its label, do not call `pawn.health.AddHediff(MakeHediff(def))` every time. `HediffSet.AddDirect` calls `TryMergeWith` on each existing hediff, and the result depends on the hediff's class. Instead:
 
 ```csharp
 var existing = pawn.health.hediffSet.GetFirstHediffOfDef(def);
@@ -79,9 +81,9 @@ else { var h = HediffMaker.MakeHediff(def, pawn); h.Severity = 1f; pawn.health.A
 
 Then in the HediffDef XML, define multiple `<stages>` with `<minSeverity>` thresholds (e.g. 0, 3, 7) and per-stage `<label>` overrides — RimWorld auto-picks the right stage label based on current severity. Result: one entry on the health tab whose label transitions ("slayer" → "sworn slayer" → "legendary slayer") and whose statOffsets scale with kill count.
 
-*Why it's tricky:* with multiple AddHediff calls, you either get N duplicate entries (visual clutter) or RimWorld silently swallows duplicates depending on the hediff class — neither is the "promotion" feel you want. The bump-severity pattern matches how vanilla addiction / drug-tolerance hediffs work.
+`HealthUtility.AdjustSeverity(pawn, def, 1f)` does the same in one call. `Severity`'s setter clamps to `def.minSeverity` and `def.maxSeverity` by itself.
 
-> **Unverified:** The claim that AddHediff duplicates or merges depending on hediff class, and the comparison to vanilla addiction hediffs, were not checked. Check this against the decompiler/vanilla defs before relying on it.
+*Why it's tricky:* repeated `AddHediff` calls often seem to work. The base `Hediff.TryMergeWith` merges a hediff of the same def on the same body part: it adds the new severity (the def's `initialSeverity` unless you set it) and resets `ageTicks` to 0. Some classes override it and refuse in some or all cases (`Hediff_Injury`, `Hediff_DarknessExposure`), and those give one entry for each call.
 
 ## Don't mutate a collection you don't own — RimWorld's getters often return internal lists (e.g. listerThings.ThingsOfDef / ThingsInGroup)
 <!-- hint cs: \b(var|List<Thing>) \w+ =[^;]*\b(ThingsOfDef|ThingsInGroup)\([^()]*\); -->
@@ -127,7 +129,7 @@ Recipe for a floating decorative Thing:
 - Put rise/bob on `drawLoc.z`. Leave `drawLoc.y` alone so sort order is stable.
 - Wobble on `drawLoc.x` if you want a little sway.
 - Pick `altitudeLayer` to match where the thing should sort (e.g. `MoteOverhead` for floating debris above pawns), then never modify y at runtime.
-- Avoid `category=Item` for visual-only things — `Thing.TrueCenter` for Items routes through `ItemCenterAt`, which scans the cell's thing list and switches to a multi-item layout if anything else briefly shares the cell. Use `Projectile` or `Ethereal` instead.
+- Avoid `category=Item` for visual-only things — `Thing.TrueCenter` for Items routes through `ItemCenterAt`, which scans the cell's thing list and switches to a multi-item layout if another item briefly shares the cell. Use `Projectile` or `Ethereal` instead.
 
 ```csharp
 protected override void DrawAt(Vector3 drawLoc, bool flip = false)
@@ -141,7 +143,7 @@ protected override void DrawAt(Vector3 drawLoc, bool flip = false)
 
 *Why it's tricky:* In 3D-engine intuition, "Y is up". RimWorld's `def.Altitude`, `AltitudeLayer`, and `ToVector3ShiftedWithAltitude` all bake into Y — which reinforces the wrong mental model. The Y-bob looks correct in code until you actually play it and see the flicker; the cause (depth-sort flipping the rock past Pawn/MoteOverhead/Blueprint layers) is invisible in source. `Skyfaller.GetDrawPositionAndRotation` is the in-engine confirmation: skyfallers fall via `zPositionCurve`, not Y.
 
-> **Unverified:** The Y-sort flicker explanation, the `Item` category `ItemCenterAt` behavior and the `Skyfaller` reference were not checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** That a Y bob causes the flicker through the sort order was not confirmed in game.
 
 ## TryAttachFire silently no-ops on non-pawns; use FireUtility.TryStartFireIn instead
 <!-- hint cs,search: \bTryAttachFire\b -->
@@ -185,19 +187,17 @@ If your building has comps that override `CompTickRare()` or `CompTick()` and th
 
 If `FilthMaker.TryMakeFilth` silently returns false on natural terrain (Sand, Soil, Grass, etc.), the issue is the mask interaction:
 
-- Filth's `<filth><placementMask>` lists what KIND of cell it can sit on (e.g. `Terrain`, `Unnatural`).
-- TerrainDef's `<filthAcceptanceMask>` lists what masks the terrain will accept. Natural terrains have `<li>Unnatural</li>`.
-- A filth needs its placementMask to intersect the terrain's filthAcceptanceMask, or the placement is rejected with no error.
+- Filth's `<filth><placementMask>` says what kind of filth it is: `Terrain` (made of terrain, such as dirt), `Natural`, `Unnatural` or `Pawn`. The default is `Unnatural`.
+- TerrainDef's `<filthAcceptanceMask>` says which kinds the terrain accepts. The default is `Any`. Natural terrain has only `Unnatural`, and deep water, lava and space have `None`.
+- The terrain must accept **every** flag of the filth, including any `additionalFlags` passed to `TryMakeFilth`, or the placement is rejected with no error.
 
-`<li>Terrain</li>` is for filth that sits on **built/artificial** floors. Vanilla `Filth_Dirt` is `Terrain`-only — that's why dirt only appears tracked indoors.
+Vanilla `Filth_Dirt` is `Terrain` only, so it can't be placed on natural ground.
 
-Two options for "I want this filth on any cell":
-1. Omit `<placementMask>` entirely (what `Filth_Blood` does — works everywhere).
-2. List both: `<placementMask><li>Terrain</li><li>Unnatural</li></placementMask>`.
+For filth that can be on natural ground and on floors, omit `<placementMask>`, as `Filth_Blood` does. Adding flags only restricts it further: `Terrain` together with `Unnatural` is rejected on natural ground.
 
-*Why it's tricky:* `FilthMaker.TryMakeFilth` returns a bool but no diagnostic. The only way to find this is to log the rejected calls and notice they all happen on natural ground. The English word "placementMask" sounds like "place it on terrain", but `Terrain` here means *artificial terrain*, not *the ground at all*.
+`TryMakeFilth` also fails at random by the terrain's `FilthMultiplier` stat, unless it is told to ignore that stat or the mask has `Natural`.
 
-> **Unverified:** The mask semantics, the `Filth_Dirt` / `Filth_Blood` examples and the natural-terrain `filthAcceptanceMask` values were not checked. Check this against the decompiler/vanilla defs before relying on it.
+*Why it's tricky:* `FilthMaker.TryMakeFilth` returns a bool but no diagnostic. The name `placementMask` suggests a list of places where the filth can go, of which one has to match, but it lists properties of the filth, which all have to be accepted.
 
 ## weaponClasses entries must be one of 10 vanilla WeaponClassDefs — `Medieval` is NOT one
 <!-- hint defs: <weaponClasses> -->
@@ -234,5 +234,3 @@ Many buildings and some floors carry a `<constructionSkillPrerequisite>` (for ex
 Store the `Effecter` reference and call `effecter.EffectTick(parent, parent)` (passing the parent Thing as both A and B targets) inside `CompTick()`; this is the pattern vanilla's `CompFireBurst` uses. The parent ThingDef MUST have `<tickerType>Normal</tickerType>` or `CompTick` never runs.
 
 *Why it's tricky:* sub-effecters such as `SubEffecter_SprayerChance` need the parent's position context to spawn motes/flecks correctly, and nothing in Player.log tells you when an effecter is spawning invisibly.
-
-> **Unverified:** That vanilla `CompFireBurst` uses this pattern, and that the `EffecterMaintainer` route renders differently, were not checked. Check this against the decompiler/vanilla defs before relying on it.

@@ -1,19 +1,21 @@
-## "Leak suspected in object pool for PawnPaths" — bulk-spawning past the pool cap
+## "Leak suspected in object pool for PawnPaths" — a path that was never disposed
 <!-- hint search: PawnPathPool -->
 
-`Leak suspected in object pool for PawnPaths, created: 40, expected less than 39. Dispose them so they can be reused by the pool.` fires when a mod spawns enough pawns in a single tick that every spawned pawn requests a `PawnPath` before any prior path is recycled. RimWorld's `PawnPathPool` defaults to ~39 active paths; once you exceed that on the same tick the engine assumes a leak rather than a legitimate horde.
+`Leak suspected in object pool for PawnPaths, created: 40, expected less than 39. Dispose them so they can be reused by the pool.` means that the map's `PawnPathPool` had to create more paths than `map.mapPawns.AllPawnsSpawnedCount * 2 + 5` (39 with 17 spawned pawns). Paths go back to the pool only when they are disposed. It is an error, but logged only once (`Log.ErrorOnce`), and the game keeps working.
 
-This is a **warning, not a fatal error** — the mod still works and the pawns still move. But it pollutes the log every spawn and indicates the spawn is fighting the engine's assumptions.
+Look for code that asks for a path and doesn't dispose it on every way out, including early returns:
 
-Mitigations (in increasing order of effort):
+```csharp
+using (PawnPath path = map.pathFinder.FindPathNow(...))
+{
+    if (!path.Found) return null;
+    // ...
+}
+```
 
-1. **Stagger the spawn across ticks.** Instead of a `for` loop that calls `GenSpawn.Spawn` 100×, schedule the spawns via a `MapComponent` or one-shot `LongEventHandler`/`TickManager` callback that drips e.g. 10 pawns per tick over 10 ticks. The pool recycles between ticks, so the warning never fires.
-2. **Use `PawnsArrivalModeWorker_EdgeWalkIn`-style entry.** Vanilla raids of 100+ pirates don't trip this warning because the arrival worker spawns at the map edge with a brief delay between pawns; copying that pattern (or calling `IncidentWorker_Raid`'s helpers when applicable) gets the staggering for free.
-3. **Skip pathing entirely on spawn.** If your pawns don't need a path immediately (they'll wander/idle for a tick), set their initial job to `JobDefOf.Wait` or similar — no `PawnPath` request, no pool pressure.
+Vanilla's `JobGiver_AISapper` does it this way.
 
-*Why it's tricky:* the warning says "leak" but you're not leaking — you're legitimately using more paths than the pool was tuned for. Search for `PawnPathPool` in C# source if you're tempted to patch the cap; staggering is the cleaner fix.
-
-> **Unverified:** The pool cap of ~39 and the `PawnsArrivalModeWorker_EdgeWalkIn` staggering claim were not checked. Check this against the decompiler/vanilla defs before relying on it.
+*Why it's tricky:* the error appears where the pool runs out, not where the path was leaked. Spawning many pawns at once isn't a cause by itself, since the limit grows with the number of spawned pawns. Vanilla's `PawnsArrivalModeWorker_EdgeWalkIn` spawns a whole raid in one loop. The limit also drops when pawns leave or die, while the number of created paths doesn't.
 
 ## C# performance work — patch the right method, not the obvious one
 
@@ -28,7 +30,7 @@ If your design lets pawns skip needs entirely (mechs, custom races with `<race><
 
 *Why it's tricky:* the obvious target (`Pawn.Tick`) is mostly dispatching to subsystems; patching it doesn't help. The expensive work is in the trackers it calls.
 
-> **Unverified:** The cost ranking of the trackers and the claim that skipping needs is the biggest win were not measured; only the 150-tick need interval was checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** The cost ranking of the trackers and the claim that skipping needs is the biggest win were not measured. Profile a colony with 100+ pawns before relying on them.
 
 ## MapComponentTick freezes during pause — use MapComponentUpdate for player-facing work
 <!-- hint cs: override void MapComponentTick\b -->

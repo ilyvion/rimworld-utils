@@ -15,10 +15,11 @@ Find.MusicManagerPlay.ScheduleNewSong();
 ```csharp
 map.weatherManager.curWeather = WeatherDefOf.Clear;
 map.weatherManager.lastWeather = WeatherDefOf.Clear;
+map.weatherManager.ResetSkyTargetLerpCache();
 ```
 
-Both fields are public. Do NOT use `TransitionTo(...)` — it starts a multi-hundred-tick lerp during which the old weather keeps rendering and obscures the new one.
+Both fields and the method are public. `TransitionTo(...)` instead starts a 4000-tick lerp during which the old weather keeps rendering and obscures the new one.
 
-*Why it's tricky:* `TransitionTo` is the only public-looking method for changing weather, but it's gradual. Direct assignment to both fields is instant and is what you want when scripting a weather change from code.
+Direct assignment skips what else `TransitionTo` does: it sets `curWeatherAge` to 0, and calls `OnWeatherEnd` on the old weather's `Worker` and `OnWeatherStart` on the new one's. Call those yourself if either weather's worker relies on them.
 
-> **Unverified:** That `curWeather` / `lastWeather` are public and that `TransitionTo` is the only public path was not checked. Check this against the decompiler/vanilla defs before relying on it.
+*Why it's tricky:* `TransitionTo` is the obvious method for changing weather, but it's gradual. Direct assignment to both fields is instant and is what you want when scripting a weather change from code.

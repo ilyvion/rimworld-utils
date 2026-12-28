@@ -3,16 +3,16 @@
 
 PreceptDef has TWO weight fields and they do different things:
 
-- `selectionWeight` (default 1f) — used by `Precept_Ritual` and a few other narrow code paths, e.g. ritual variant selection.
-- `defaultSelectionWeight` (default **0f**) — used by `IdeoFoundation.RandomizePrecepts` for picking ONE precept per IssueDef during random ideoligion generation.
+- `selectionWeight` (default 1f) — used when a precept is picked because of the ideoligion's memes: those with one of its memes in `associatedMemes`, and those in a meme's `requireOne` or `selectOneOrNone`.
+- `defaultSelectionWeight` (default **0f**) — used by `IdeoFoundation.RandomizePrecepts` for picking ONE precept per IssueDef during random ideoligion generation, and when a removed precept is replaced by its issue's default.
 
-If your custom precept omits `defaultSelectionWeight`, it has weight 0 and `TryRandomElementByWeight` skips it — your precept is **never picked** in random ideo generation. The player can still add it manually in the ideoligion editor (because the editor lists all valid precepts unconditionally), which is why this bug looks like "works in the editor, missing from generated ideos."
+If your custom precept omits `defaultSelectionWeight` and no meme brings it in, `TryRandomElementByWeight` skips it — your precept is **never picked** in random ideo generation. The player can still add it manually in the ideoligion editor, which is why this bug looks like "works in the editor, missing from generated ideos."
 
-Fix: every PreceptDef that should appear in random ideos needs `<defaultSelectionWeight>1</defaultSelectionWeight>` (or higher to weight it more).
+Fix: give every PreceptDef that should appear in random ideos regardless of their memes `<defaultSelectionWeight>1</defaultSelectionWeight>` (or higher to weight it more).
+
+Precepts with `canGenerateAsSpecialPrecept` that don't count towards the precept limit are added separately, whatever these weights are.
 
 *Why it's tricky:* the field name `selectionWeight` is the obvious one to set, and it's the one that exists by default value 1f, so things "look right." The generator quietly skips your precept and the player only notices "this precept never shows up in random ideos." The smoking gun is in `IdeoFoundation.RandomizePrecepts`: its `TryRandomElementByWeight` call weights by `defaultSelectionWeight`.
-
-> **Unverified:** The `selectionWeight` vs `defaultSelectionWeight` defaults and where each is used were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## Hide a ritual QualityFactor row when it doesn't apply: override Applies AND GetQualityFactor
 <!-- hint cs,search: \bGetQualityFactor\b -->

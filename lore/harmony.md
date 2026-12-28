@@ -120,7 +120,15 @@ Same trap: `IncidentQueue.Add(QueuedIncident)` vs `Add(IncidentDef, int, Inciden
 
 ### out / ref parameters
 
-The attribute form `[HarmonyPatch(Type, string, Type[], ArgumentType[])]` (declaring `ArgumentType.Out` / `Ref`) is documented but unreliable in practice: it compiles, but `harmony.PatchAll()` can still throw `Undefined target method for patch method ...`. Use `static MethodBase TargetMethod()` instead, which lets you build the parameter-types array at runtime with `MakeByRefType()`:
+A plain `typeof(string)` in the attribute's `Type[]` doesn't match an `out string` or `ref string` parameter: patching throws `Undefined target method for patch method ...`. Either pass the `ArgumentType[]` too, with one entry for each parameter:
+
+```csharp
+[HarmonyPatch(typeof(InteractionWorker_RecruitAttempt), "DoRecruit",
+    new[] { typeof(Pawn), typeof(Pawn), typeof(string), typeof(string), typeof(bool), typeof(bool) },
+    new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out, ArgumentType.Out, ArgumentType.Normal, ArgumentType.Normal })]
+```
+
+or use `static MethodBase TargetMethod()`, which can build the parameter types at runtime with `MakeByRefType()`:
 
 ```csharp
 [HarmonyPatch]
@@ -145,8 +153,6 @@ public static class Patch_RecruitSucceed
 `AccessTools.Method` consumes the by-ref types correctly and resolves the overload unambiguously. Use the same pattern for `ref` params (also `MakeByRefType()`). It also sidesteps `typeof(T).MakeByRefType()` being a non-constant expression (CS0182) inside attribute args.
 
 *Why it's tricky:* the patch attribute compiles fine, and the failure is thrown by Harmony during `PatchAll`, before any of your patches run. It kills your entire mod's patch class at load — the user sees a `TypeInitializationException` on your mod's HarmonyPatches static constructor (or a `TargetInvocationException` from the mod constructor) with no clear pointer to which patch is at fault; look near the bottom of the stack for the original method name. One failed patch aborts the WHOLE class's `PatchAll`, so a second wrong signature later in the same class never gets to throw its own error — you fix the first one only to get the second on relaunch.
-
-> **Unverified:** The claim that the `[HarmonyPatch(..., ArgumentType[])]` attribute form fails to bind on RimWorld was not re-tested. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When recording layout rects of a recursive method, use Prefix not Postfix or order is reversed
 
@@ -191,7 +197,7 @@ static class MyDynamicPatcher
                 new[] { typeof(Rect), typeof(Pawn), typeof(PawnTable) });
             if (method == null) continue;
             // CRITICAL: only patch types that DECLARE their own override.
-            // Otherwise you'd patch the same inherited MethodInfo multiple times.
+            // Harmony refuses to patch an inherited method through the derived type.
             if (method.DeclaringType != type) continue;
             try { _harmony.Patch(method, postfix: postfix); }
             catch (Exception ex) { Log.Warning($"Patch failed for {type.FullName}: {ex.Message}"); }
@@ -203,7 +209,7 @@ static class MyDynamicPatcher
 Key points:
 - `[StaticConstructorOnStartup]` runs AFTER every mod assembly is loaded, so `GenTypes.AllSubclassesNonAbstract` (a.k.a. the extension method on `typeof(T)`) sees subclasses from every active DLC and mod.
 - Use a SEPARATE Harmony instance with a unique ID so you don't conflict with the main `[HarmonyPatch]` attribute-driven patches.
-- Filter on `DeclaringType != type` — otherwise a subclass that inherits the override (rather than redeclaring it) would resolve `AccessTools.Method` to the parent's MethodInfo, and you'd patch it twice (once from the parent's iteration, once from the child's).
+- Filter on `DeclaringType != type` — for a subclass that inherits the override (rather than redeclaring it), `AccessTools.Method` returns the inherited method, and patching that throws `You can only patch implemented methods/constructors`. The declaring type's own iteration patches it.
 - Wrap each `_harmony.Patch(...)` call in try/catch so one mod's weird subclass (e.g. abstract intermediary, generic type) doesn't break the rest.
 - Wrap the patch body in try/catch and silently swallow — never break vanilla's per-cell drawing for a mod that's just trying to peek.
 
@@ -230,8 +236,6 @@ Symptom: every frame, "Exception filling window for X: System.InvalidCastExcepti
 **Don't:** patch `Widgets.HorizontalSlider<T>`, `TabDrawer.DrawTabs<T>`, `Widgets.TextFieldNumeric<T>`, `Dialog_ManagePolicies<T>.DoPolicyListing`, `Window<T>.DoWindowContents`, or any other generic method or method of a generic class whose T is a reference type. (`Widgets.TextFieldNumeric<int/float/long>` has the same footgun but happens not to crash because real callers only use those exact types.)
 
 **Do instead:** anchor on a non-generic method that the generic body calls, and scope the capture with a depth/nesting counter plus a window/dialog-open gate. For `DrawTabs`, patch `TabRecord.Draw` or `Widgets.ButtonInvisible`; for `DoPolicyListing`, patch `Widgets.BeginScrollView` / `Widgets.EndScrollView` (with `IsOpen` + width-based gating) to capture the outRect indirectly. Otherwise accept that you can't observe all instantiations and skip the patch.
-
-`typeof(T).MakeByRefType()` (needed to target a `ref Vector2` parameter in `BeginScrollView`) is not a constant expression and fails CS0182 inside `[HarmonyPatch(..., new[] {...})]`; use `[HarmonyPatch]` with a `static MethodBase TargetMethod()` that constructs the by-ref type at runtime.
 
 *Why it's tricky:* it compiles, the patch binds successfully via `PatchAll`, and closing the generic over one concrete type looks safe because the type is fully resolved at IL time. The crash only appears when *some other* part of the game uses a different T, with a stack trace pointing at vanilla code rather than your patch. The exception message names the window that was drawing (e.g. `Dialog_ManageApparelPolicies`), not the variant you patched. The Harmony docs do not warn about this.
 
@@ -321,17 +325,7 @@ Confirmed working on `GizmoGridDrawer.DrawGizmoGrid` for filtering the gizmo lis
 
 *Why it's tricky:* you'd assume reassigning a reference-type parameter in a Prefix can't propagate (C# pass-by-value semantics). Harmony's IL injection makes `ref` on the Prefix side work even when the original is by-value. Without this trick, the only alternative is to Prefix-skip the whole vanilla method and reimplement it — which for `DrawGizmoGrid` means replicating ~300 lines of sort/group/wrap/draw logic plus accessing private statics like `gizmoGroups` and `firstGizmos`. The ref-substitute is 3 lines.
 
-Caveats: only works when the vanilla code consumes the enumerable lazily AFTER the prefix runs. If vanilla snapshots to a List before the prefix's reassignment takes effect, this fails. Verify by testing — the failure mode is "filter has no effect", not a crash.
-
-> **Unverified:** The `ref IEnumerable<T>` write-back behavior was not re-tested. Check this against the decompiler/vanilla defs before relying on it.
-
-## HarmonyPatch attribute targets DeclaredMethod, not inherited
-
-`[HarmonyPatch(typeof(T), nameof(T.M))]` uses `AccessTools.DeclaredMethod` under the hood, which passes `BindingFlags.DeclaredOnly`. If `M` is inherited from a base class and `T` doesn't override it, Harmony throws `Undefined target method for patch method ...` at `PatchAll` time and the whole `[StaticConstructorOnStartup]` HarmonyPatches type initializer fails — taking down every patch in the assembly with a `TypeInitializationException`.
-
-Fix: patch the base type that actually declares the method, take `BaseType __instance`, and filter at runtime with `if (!(__instance is DerivedType)) return;`. (`nameof(Derived.Method)` still compiles for inherited members, which is why this bug hides past the compiler.)
-
-*Why it's tricky:* The runtime `AccessTools.Method` (non-attribute path) DOES walk base types, so manual `harmony.Patch(AccessTools.Method(typeof(Derived), "M"), ...)` works fine — only the attribute form is hierarchy-blind. And the failure mode is catastrophic: a single mis-targeted patch class kills every other Harmony patch in the assembly because they all run from one static cctor.
+The whole original body runs after the prefix, so this also works when it copies the enumerable to a list first, as `DrawGizmoGrid` does.
 
 ## Postfix/Prefix parameter names must match the patched method by name
 
@@ -358,13 +352,15 @@ Vanilla `Widgets.RadioButton` only exposes `(Vector2, bool, bool)` and `(float, 
 ## HarmonyPatch on a virtual method works only if the named type actually overrides it
 <!-- hint cs: \[HarmonyPatch\([^\n]*\.(GetInspectString|GetGizmos|GetFloatMenuOptions|ExposeData|SpawnSetup|DeSpawn|Destroy|Tick\w*|DrawAt|Print|CompTick\w*)\b -->
 
-`[HarmonyPatch(typeof(Derived), nameof(Derived.SomeVirtual))]` requires `Derived` to actually declare/override `SomeVirtual`. If only the base declares it (and `Derived` just inherits), Harmony fails with `Undefined target method for patch method ... ::Postfix` and the static constructor of your patch class throws `TypeInitializationException` at startup — wrecks the whole mod load. Common RimWorld traps: `MainTabWindow_Work` does NOT override `PreOpen` or `RequestedTabSize` (both on `MainTabWindow_PawnTable` / `Window`); `MainTabWindow_Architect` DOES override `PreOpen` and `RequestedTabSize`, so it works.
+`[HarmonyPatch(typeof(Derived), nameof(Derived.SomeMethod))]` requires `Derived` itself to declare or override `SomeMethod`. If it only inherits it, `PatchAll` throws `Undefined target method for patch method ... ::Postfix`. When `PatchAll` runs from a static constructor, that becomes a `TypeInitializationException` and the patches that weren't applied yet are lost.
 
-Fix: patch the **declaring** type (`Window.PreOpen`, `MainTabWindow_PawnTable.RequestedTabSize`) and gate the Postfix on `__instance is YourTargetType`. The gate is one is-check per call; cheap.
+Common RimWorld traps: `MainTabWindow_Work` overrides neither `PreOpen` (inherited from a base window) nor `RequestedTabSize` (from `MainTabWindow_PawnTable`). `MainTabWindow_Architect` overrides both, so patching it works.
 
-*Why it's tricky:* "but MainTabWindow_Work has PreOpen at runtime — I can call it!" — yes, because it inherits. Inheritance ≠ declaration. Harmony reflects on the type literally, looking for a `MethodInfo` declared on that type. Inherited members aren't found.
+Fix: patch the type that **declares** the method (`MainTabWindow_PawnTable.RequestedTabSize`), take that type as `__instance`, and return early unless `__instance is YourTargetType`.
 
-> **Unverified:** The specific `MainTabWindow_Work` / `MainTabWindow_Architect` override claims were not checked. Check this against the decompiler/vanilla defs before relying on it.
+Patching by hand doesn't get around it: `AccessTools.Method(typeof(Derived), "SomeMethod")` does search base types, but `harmony.Patch` then throws `You can only patch implemented methods/constructors. Patch the declared method ... instead.`
+
+*Why it's tricky:* `nameof(Derived.SomeMethod)` compiles and the method can be called on a `Derived`, so nothing looks wrong until the game starts.
 
 ## When patching frequently-called methods, gate the patch body on settings + early-return on common cases at the very top
 <!-- hint cs: \[HarmonyPatch\([^\n]*(Tick|OnGUI|DoWindowContents) -->
@@ -383,7 +379,13 @@ Recipe:
 
 When you need to forbid a class of pawns from going to certain cells (e.g. only roofed cells), do NOT try to filter at the consumer level. RimWorld has dozens of AI subsystems that pick targets/destinations independently — `JobGiver_AIFightEnemy`, `TrashUtility.ShouldTrashBuilding`, `JobGiver_AIGotoNearestHostile`, `JobGiver_AISapper`, `JobGiver_AIDefendPoint`, lord-set duty.focus cells, breaching, infestations, escort, hunt, patrol, etc. Patching them one by one is whack-a-mole — there is always one more.
 
-**Patch `Reachability.CanReach(IntVec3, LocalTargetInfo, PathEndMode, TraverseParms)` instead.** Every AI consumer ultimately funnels through it (or through the pathfinder, which calls it). Return `__result = false` for forbidden destinations and the entire AI stack naturally drops those targets from candidate sets. Vanilla AI runs untouched; you only narrow the reachable set.
+**Patch `Reachability.CanReach(IntVec3, LocalTargetInfo, PathEndMode, TraverseParms)` instead.** Most AI consumers call it, usually through `pawn.CanReach`: `BestAttackTarget` with its reachability flags, `TrashUtility`, `CastPositionFinder`, `JobGiver_AISapper`, `JobGiver_AIGotoNearestHostile` and others. Return `__result = false` for forbidden destinations and they drop those targets from their candidates. Vanilla AI runs untouched; you only narrow the reachable set.
+
+These don't ask it, or ask it without a pawn:
+
+- `GenClosest.ClosestThingReachable` searches region by region first, and calls `CanReach` only in its global fallback search. Filter its results through its `validator`.
+- A ranged pawn can shoot a target from where it stands without a reachability check of the target.
+- `Pawn_PathFollower.StartPath` calls it with `TraverseParms` that have no pawn, so the example below, which exempts calls without a pawn, lets those through.
 
 ```csharp
 [HarmonyPatch(typeof(Reachability), nameof(Reachability.CanReach),
@@ -405,13 +407,13 @@ static class Patch {
 }
 ```
 
-*Why it's tricky:* the obvious approach is to patch `AttackTargetFinder.BestAttackTarget` (which has a Predicate<Thing> validator slot, so it looks designed for this). It works for combat but misses building trash, lord focus, escort, etc. — each of those does its own target picking with its own validator. Reachability is the common denominator.
+*Why it's tricky:* the obvious approach is to patch `AttackTargetFinder.BestAttackTarget` (which has a Predicate<Thing> validator slot, so it looks designed for this). It works for combat but misses building trash, lord focus, escort, etc. — each of those does its own target picking with its own validator. Reachability is what most of them share.
 
-*Equally important:* do NOT patch `Pawn_PathFollower.StartPath` to deny outdoor paths — calling `EndCurrentJob` from inside it is reentrant and corrupts the pather state, freezing pawns. And do NOT patch `Pawn_JobTracker.StartJob` to filter jobs — vanilla AI emits dozens of intermediate Wait/Goto/idle jobs that you can't safely deny without breaking the think tree.
+*Equally important:* avoid denying paths in `Pawn_PathFollower.StartPath` or jobs in `Pawn_JobTracker.StartJob`. By then the AI has already chosen the target, and tends to choose it again. When vanilla's `StartPath` can't reach the destination, it calls `PatherFailed`, which ends the job, unless the job is stale.
 
 *Also:* if the constrained pawn type ends up in a custom infinite-loop "stay here" job (e.g. a SeekShelter wander loop), the pawn won't start combat by itself while in your job: mid-job, `Pawn_JobTracker.JobTrackerTickInterval` only runs the constant think tree, and `JobGiver_AIFightEnemy` lives in the main think tree. End your custom job once the pawn satisfies your constraint, or call `pawn.jobs.CheckForJobOverride()` from it now and then, which runs the constant tree and then the main one. A job with an `expiryInterval` and `checkOverrideOnExpire` set gets that call when it expires.
 
-> **Unverified:** The claims that `Reachability.CanReach` is the common funnel for all AI target selection, and that patching `StartPath` / `StartJob` breaks the pather and think tree, were not checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** What happens to pawns in game when a patch denies paths in `StartPath` or jobs in `StartJob` was not tested.
 
 ## When patching RimWorld 1.6 ideology style methods, use these exact signatures
 <!-- hint cs,search: \b(Pawn_StyleTracker|IdeoStyleTracker|StyleForThingDef|StyleCategoryPair)\b -->

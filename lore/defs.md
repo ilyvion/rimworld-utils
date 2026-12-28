@@ -79,31 +79,31 @@ static string GenerateNPCName(Faction faction) {
 
 *Why it's tricky:* `FactionDef.factionNameMaker` exists (generates settlement/faction names) but that's culturally wrong for pawn names. `CultureDef.pawnNameMaker` is correct but you need `faction.ideos?.PrimaryCulture?.pawnNameMaker` which can be null when ideos aren't loaded. The temp-pawn pattern is one extra generation call but is guaranteed to produce a culturally correct name with zero research overhead.
 
-## To stop inherited colorGenerator randomization, override `<options Inherit="False">` with one white entry — don't change the colorGenerator's Class
+## To stop inherited colorGenerator randomization, use `Inherit="False"` when overriding it
 <!-- hint defs: <colorGenerator\b -->
 
-When a ThingDef inherits from `ApparelArmorPowerBase` (or any parent with a `<colorGenerator>`), spawned items get a random color from the parent's list. To suppress this you must:
-
-1. Keep the SAME `Class="ColorGenerator_Options"` as the parent (don't switch to `ColorGenerator_White` or `ColorGenerator_Single`).
-2. Add `Inherit="False"` on the `<options>` LIST, then provide one white entry.
+When a ThingDef inherits from `ApparelArmorPowerBase` (or any parent with a `<colorGenerator>`), spawned items get a random color from the parent's list. To suppress this, either replace the options with one white entry:
 
 ```xml
 <colorGenerator Class="ColorGenerator_Options">
   <options Inherit="False">
-    <li><only>(1,1,1,1)</only></li>
+    <li><only>(1,1,1)</only></li>
   </options>
 </colorGenerator>
 ```
 
+or replace the whole generator:
+
+```xml
+<colorGenerator Class="ColorGenerator_White" Inherit="False" />
+```
+
 *Why it's tricky:*
 - Removing your local `<colorGenerator>` doesn't help — XML inheritance still pulls in the parent's full block.
-- `<colorGenerator Inherit="False" />` doesn't work on non-list scalar fields the way it does on list `<li>`s.
-- Switching `Class="ColorGenerator_White"` throws `XML error: <options>...` because RimWorld's inheritance merger tries to fold the parent's `<options>` list into your new class — `ColorGenerator_White` doesn't have an `options` field, so the merge fails before any code runs.
-- A single option `<only>(1,1,1)</only>` (RGB only, no alpha) may still randomize because `ColorOption.only` defaults to `(-1,-1,-1,-1)` and the `RandomizedColor()` check is `if (only.a >= 0f)` — if alpha parses as -1 (default), it falls through to the `Rand.Range(min, max)` path. Always write `(1,1,1,1)` with explicit alpha to be safe.
+- Without `Inherit="False"` on the options list, your entry is added to the parent's, and the color is still random.
+- `Class="ColorGenerator_White"` without `Inherit="False"` replaces the parent's class but keeps its `<options>`, a field that `ColorGenerator_White` doesn't have, which logs `XML error: <options>... doesn't correspond to any field in type ColorGenerator_White`.
 
-The fix combines all three: keep the parent's Class, use `Inherit="False"` on the LIST (not the scalar), and write explicit alpha.
-
-> **Unverified:** The XML-inheritance merge failure with `ColorGenerator_White`, the `ColorOption.only` default of (-1,-1,-1,-1) and the `RandomizedColor()` alpha check were not checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** Replacing the whole generator follows from the inheritance code (`XmlInheritance.RecursiveNodeCopyOverwriteElements`), but was not tried in game.
 
 ## ThingDef defNames cannot end with digits
 <!-- hint defs: <ThingDef\b[^>]*>\s*<defName>\w*\d</defName> -->

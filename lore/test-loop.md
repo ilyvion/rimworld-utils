@@ -7,13 +7,15 @@ Cross-reference errors like `Could not resolve cross-reference: No Verse.ThingDe
 ## Dev-menu "advance time" jumps TicksGame and bypasses MakeIntervalIncidents — drive once-per-day work from GameComponentUpdate with a catch-up loop
 <!-- hint cs,search: \bMakeIntervalIncidents\b -->
 
-RimWorld's dev menu "advance time by N days" / "pass time" actions call `Find.TickManager.DebugSetTicksGame(TicksGame + duration)`. This directly increments the tick counter **without running simulation**, so:
+RimWorld's dev action "Increment time" calls `Find.TickManager.DebugSetTicksGame(TicksGame + duration)`. This only sets the tick counter, **without running simulation**, so:
 
 - `StorytellerComp.MakeIntervalIncidents` never fires for the skipped time.
 - `GameComponent.GameComponentTick` never fires either.
 - Anything you've gated on a per-tick or per-interval cadence (periodic recomputes, world simulation steps, raid generation, once-per-day housekeeping) **silently skips the entire skipped window.**
 
 When a tester reports "I advanced 15 days and nothing in my mod changed," this is almost always the cause.
+
+The dev action "Storywatcher tick 1 day" doesn't help either: it ticks only the `StoryWatcher`, 60000 times.
 
 (Vanilla has no "daily tick" hook; "once per day" work here means logic you write yourself that should run once for each in-game day.)
 
@@ -44,5 +46,3 @@ void CatchUpDays() {
 The cap matters — without it, loading a 5-year-old save would lock the game for minutes replaying every day.
 
 *Why it's tricky:* the storyteller-comp interval path is the documented place to put periodic work, and it works fine for normal play. The bug only surfaces when a dev-tester (or a save loaded after a long break) advances time non-incrementally. Your code looks correct, your save scribes correctly, and on a fresh natural-play test everything fires; but a tester who fast-forwards sees nothing.
-
-> **Unverified:** Only the existence of `DebugSetTicksGame` and `GenDate.DaysPassed` was checked; that the dev-menu actions call it and skip storyteller/component ticks was not. Check this against the decompiler/vanilla defs before relying on it.

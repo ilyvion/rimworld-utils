@@ -16,11 +16,9 @@ Recipe with ilyvion's Laboratory (0.37.0 or later): put `[ClearOnGameEnd]` on th
 
 Recipe without it: give each such cache a `public static void Reset()`/`Clear()` and call them all from a `GameComponent.FinalizeInit()` (which runs on every load AND new game). Wrap each in its own try/catch so one failure doesn't skip the rest.
 
-Separately: a `Sustainer` (looping sound, e.g. an ambient hum on a special pawn) must be explicitly `.End()`-ed when its owner dies/despawns — it does NOT auto-stop just because the pawn is gone, and the audio keeps playing/leaking. Pair sustainer ownership with the same cleanup path that removes the pawn's cached state. Check `sustainer.Ended` before calling `.End()`.
+Separately: a `Sustainer` (looping sound, e.g. an ambient hum on a special pawn) created with `MaintenanceType.None`, the default of `SoundInfo.InMap`, must be explicitly `.End()`-ed when its owner dies/despawns — it does NOT auto-stop just because the pawn is gone, and the audio keeps playing/leaking. With `PerTick`, `PerTickRare` or `PerFrame` it ends by itself once nothing calls `Maintain()` on it anymore. Pair sustainer ownership with the same cleanup path that removes the pawn's cached state. Check `sustainer.Ended` before calling `.End()`.
 
 *Why it's tricky:* both bugs are invisible in a single continuous play session (the only one most testing covers) and only manifest on the second loaded game or after a boss dies — easy to ship.
-
-> **Unverified:** The claim that a `Sustainer` does not auto-stop when its owner goes away was not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## Natural rock and chunks can't be saved by reference — save their cell and def
 <!-- hint cs: \bScribe_References\.Look\(ref \w*([tT]hing|[rR]ock|[cC]hunk|[mM]ineable|[tT]arget)\w* -->

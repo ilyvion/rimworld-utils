@@ -23,15 +23,17 @@ Recipe to find the real (defName, degree): search the vanilla defs with `rg` for
 
 Vanilla humanlikes never crawl-attack when downed — the whole system (introduced for Anomaly shamblers) is gated behind `pawn.IsMutant`. Three places need to flip for a humanlike to behave like a shambler:
 
-1. **`Pawn_HealthTracker.MakeDowned`** calls `pawn.ClearMind_NewTemp(wasDowned: true)` unless `pawn.IsMutant && CanCrawl && mutant.Def.canAttackWhileCrawling`. ClearMind nukes the current job, so even if everything else worked the pawn would just lie there. Fix: Harmony **prefix on `Pawn.ClearMind_NewTemp` returning false** when `wasDowned == true` AND your pawn kind matches (e.g. `kindDef == MyDefOf.MyCrawlerKind`).
+1. **`Pawn_HealthTracker.MakeDowned`** calls `pawn.ClearMind_NewTemp(..., wasDowned: true)` unless `pawn.IsMutant && CanCrawl && mutant.Def.canAttackWhileCrawling`, or the pawn's duty stays active when downed (`DutyActiveWhenDown`). ClearMind nukes the current job, so even if everything else worked the pawn would just lie there. Fix: Harmony **prefix on `Pawn.ClearMind_NewTemp` returning false** when `wasDowned == true` AND your pawn kind matches (e.g. `kindDef == MyDefOf.MyCrawlerKind`).
 2. **`Pawn.CanAttackWhileCrawling`** (getter) returns `mutant.Def.canAttackWhileCrawling` or false. Used by `Toils_Combat` and the `ThreatDisabled` check (`if (Downed && (!CanAttackWhileCrawling || !Crawling)) return true;`). Fix: Harmony **postfix on the getter** to force `__result = true` for your kind. Without this, downed pawns are flagged "threat disabled" and enemies stop targeting them, and any toil that wants to attack while crawling bails.
 3. (Optional) The pawn's current job needs `isCrawlingIfDowned = true`. This **defaults to true** on `JobDef`; only a handful of vanilla jobs (joy, childcare, a few misc) override to false, so combat jobs from a Manhunter mental state are fine.
+
+The pawn must also be able to crawl at all: `CanCrawl` needs a humanlike pawn that is awake, at least 8 years old, with Manipulation of at least 0.15 and no hediff that prevents crawling.
 
 Don't try to fake `IsMutant` itself — `mutant` is null for non-Anomaly pawns and the rest of the codebase will NRE the moment it tries to dereference `pawn.mutant.Def`.
 
 *Why it's tricky:* The "downed but still crawling" behavior LOOKS like a generic pawn capability — it's not. It's an Anomaly mechanic and the gates are scattered across three files. Patching just `CanAttackWhileCrawling` isn't enough because `MakeDowned`'s ClearMind kills the job before any combat code runs.
 
-> **Unverified:** The three `IsMutant` gates (`MakeDowned` / `ClearMind_NewTemp`, `CanAttackWhileCrawling`, `isCrawlingIfDowned`) were not checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** The gates are confirmed in the code, but that patching them is enough for a humanlike to crawl and attack was not tested in game.
 
 ## When you want a colonist to live abroad without being on any map, use DeSpawn + WorldPawns.PassToWorld(KeepForever)
 <!-- hint cs,search: \bPassToWorld\b -->
@@ -53,15 +55,14 @@ GenSpawn.Spawn(pawn, DropCellFinder.TradeDropSpot(map), map);
 
 Key points:
 - **DeSpawn FIRST.** `WorldPawns.PassToWorld` logs an error and refuses if `pawn.Spawned == true`.
-- **`PawnDiscardDecideMode.KeepForever`** is essential — without it, vanilla's WorldPawnGC may decide the pawn isn't important and discard them (their data freed, references nulled). KeepForever adds them to `pawnsForcefullyKeptAsWorldPawns` which is GC-safe.
-- **The pawn ages normally** while in WorldPawns. Vanilla's mothballing ticks them at reduced frequency, applying needs/age/disease over time. No special handling needed for "the diplomat got older while abroad."
-- **The pawn can die normally** too (old age, hediffs). Detect via `pawn.Dead` in a slow tick; vanilla doesn't fire any event when a world pawn dies.
+- **Pass `PawnDiscardDecideMode.KeepForever`.** It adds the pawn to `pawnsForcefullyKeptAsWorldPawns`, which WorldPawnGC never discards. The GC also keeps every humanlike that was ever a colonist, but may discard other pawns that nothing important refers to.
+- **PassToWorld can change the pawn's faction.** `Pawn.Notify_PassedToWorld` moves a living player pawn to its extra home faction or a random non-colony faction if its `WorldPawnSituation` is `Free`, i.e. nothing such as a caravan, a transport pod or a quest accounts for it. Set the faction back afterwards if the pawn should stay yours.
+- **The pawn ages** while in WorldPawns, but may do nothing else. World pawns that can be mothballed only get their age and records updated, every 15000 ticks; their needs and hediffs stand still. The others (such as those with a hediff that prevents mothballing) tick fully and are tended automatically.
+- **The pawn can die** while it ticks fully. `Pawn.Kill` notifies quests, factions and ideos as usual, but the player gets no notification about a world pawn unless it is in a player caravan or transport pod, or on loan to a faction. Check `pawn.Dead` in a slow tick to react to it.
 - **Relationships, hediffs, skills, inventory are preserved** across the round-trip. You don't need to snapshot/restore anything — Scribe handles them as part of the pawn ref.
 - **Use `Scribe_References.Look(ref pawn, "fieldName")`** on the field that holds the pawn ref. This survives save/load correctly across the despawn/spawn cycle.
 
 *Why it's tricky:* if you reach for `Pawn.Destroy()` or set `pawn.Spawned = false` directly or use `Notify_PawnSold`, you get cascading bugs — `Destroy` actually destroys the pawn and discards them; manual `Spawned` flag changes don't update `Map.mapPawns`. The clean state machine is DeSpawn → PassToWorld(KeepForever), and the reverse for return. Vanilla keeps off-map pawns (e.g. quest pawns) in `WorldPawns` the same way.
-
-> **Unverified:** The `WorldPawns` GC, aging and death-notification behavior was not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When finding a Pawn by ThingID across maps/caravans, use PawnsFinder with the British double-L "Travelling"
 <!-- hint cs: \bPawnsFinder\.\w*Travel -->
@@ -74,9 +75,7 @@ To resolve a pawn that may be on a map OR in a caravan/transporter, use `PawnsFi
 ## When assigning fixed names to humanlike pawns, keep NameTriple not NameSingle
 <!-- hint cs: \bnew NameSingle\b -->
 
-Humanlike pawn relation generation assumes parent names are `NameTriple`: `PawnRelationWorker_Parent.ResolveMyName` casts `generatedChild.GetFather().Name` / `GetMother().Name` to `NameTriple` when giving a child a parent surname. If you set a faction leader or other humanlike pawn to `new NameSingle("...")`, later pawn generation can throw `InvalidCastException: Specified cast is not valid` from `PawnRelationWorker_Parent.ResolveMyName`. Use `new NameTriple(first, nick, last)` even for mysterious/fixed names; put the display name in `Nick` because RimWorld's short label uses Nick.
-
-> **Unverified:** The `NameTriple` cast in `PawnRelationWorker_Parent.ResolveMyName` was not checked. Check this against the decompiler/vanilla defs before relying on it.
+Humanlike pawn relation generation assumes parent names are `NameTriple`: `PawnRelationWorker_Parent.ResolveMyName` casts `generatedChild.GetFather().Name` / `GetMother().Name` to `NameTriple` when giving a child a parent surname (when the child has no fixed last name and `ChildWantsNameOfAnyParent` is true, so not every time). If you set a faction leader or other humanlike pawn to `new NameSingle("...")`, later pawn generation can throw `InvalidCastException: Specified cast is not valid` from `PawnRelationWorker_Parent.ResolveMyName`. Use `new NameTriple(first, nick, last)` even for mysterious/fixed names; put the display name in `Nick` because RimWorld's short label uses Nick.
 
 ## To let a pawn eat or sleep during a long custom job, call CheckForJobOverride with a minimum priority
 <!-- hint cs,search: \bCheckForJobOverride\b -->

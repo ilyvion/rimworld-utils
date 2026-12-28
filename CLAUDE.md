@@ -102,7 +102,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 | `lore/weather.md` | Weather, silencing music from a `GameCondition` |
 | `lore/world-incidents.md` | Starting `GameCondition`s, faction leader death |
 | `lore/scribe-saving.md` | Saving custom `WorldObject`s, rocks and chunks, exceptions in `ExposeData`, static caches across load |
-| `lore/performance.md` | Ticking cost, per-tick patches, `MapComponent` pausing, pawn-path pool warnings |
+| `lore/performance.md` | Ticking cost, per-tick patches, `MapComponent` pausing, pawn-path pool errors |
 | `lore/localization.md` | User-facing strings, Keyed/DefInjected |
 | `lore/compat.md` | Conflicts with other mods' Harmony patches |
 | `lore/test-loop.md` | `Player.log` errors, time-advance debug actions in tests |
@@ -110,7 +110,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Don't read the whole d
 
 A hook (`~/.claude/hooks/suggest-lore.py`) points out entries that match an edit or a decompiler search; it matches by pattern, so no hint doesn't mean there is no entry. An entry's patterns are in `<!-- hint cs,search: <regex> -->` comments directly below its heading; the hook's header lists the kinds. Give a new entry a hint if a specific API name or tag reveals that it applies.
 
-Verify entries marked `> **Unverified:**` with the decompiler MCP or vanilla defs before relying on them.
+Verify entries marked `> **Unverified:**` with the decompiler MCP or vanilla defs before relying on them, on 1.6 and 1.7. Then record the result in the entry: correct what is wrong, say where the versions differ, and remove the marker, or narrow it to what is still unchecked (such as behavior that only a test in the game can show).
 
 ## Generating game art
 

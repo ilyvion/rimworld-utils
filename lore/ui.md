@@ -8,13 +8,11 @@ Don't try to detect multi-select up front. Just yield your `Command_Action` from
 ## GizmoGridDrawer transforms the gizmo list (sort → group → skip) before drawing; firstGizmos is private-static
 <!-- hint cs,search: \bGizmoGridDrawer\b -->
 
-The gizmos drawn on the command bar are NOT the raw list you yield (e.g. `DesignationCategoryDef.ResolvedAllowedDesignators`, or a thing's `GetGizmos()`). `Verse.GizmoGridDrawer.DrawGizmoGrid` runs three transforms first: (1) sort by `Gizmo.Order`, (2) group via `Gizmo.GroupsWith` and pick a representative (first non-disabled, else first), (3) skip `!Visible` ones. So if you need to know which gizmo sits where — for an overlay, hit-testing, or layout math — mirror that pipeline; indexing the raw list selects the wrong gizmo and produces "empty cells".
+The gizmos drawn on the command bar are NOT the raw list you yield (e.g. `DesignationCategoryDef.ResolvedAllowedDesignators`, or a thing's `GetGizmos()`). `Verse.GizmoGridDrawer.DrawGizmoGrid` runs three transforms first: (1) sort by `Gizmo.Order`, (2) group via `Gizmo.GroupsWith` and pick a representative (first non-disabled, else first; for a `Command_Toggle`, `activateIfAmbiguous` can select another one), (3) skip `!Visible` ones. If the gizmos need more than two rows, commands with `shrinkable` set are drawn small after the others. So if you need to know which gizmo sits where — for an overlay, hit-testing, or layout math — mirror that pipeline; indexing the raw list selects the wrong gizmo and produces "empty cells".
 
 Layout constants for the architect bar (uniform 75-px designators): `GizmoSpacing = (5, 14)`, right edge `UI.screenWidth - 147`, startX `210`, rows lay out bottom-up (`y` decreases on wrap from `(screenHeight - 35) - 14 - 75`). Width per command is `Verse.Command.GetWidth` (75 for the architect; varies for other commands).
 
 *Why it's tricky:* `GizmoGridDrawer.firstGizmos` is a private-static list **cleared at the END of each `DrawGizmoGrid` call**, so a Harmony postfix sees it empty. Patching each `Command`/`Designator.GizmoOnGUI` override to capture rects is brittle (virtual dispatch hits each override separately). Simulating the pipeline yourself is the reliable route, and it's exact when widths are uniform.
-
-> **Unverified:** The architect-bar layout constants (`GizmoSpacing`, the 147/210 offsets) and the `firstGizmos` clearing behavior were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## ChoiceLetter with custom buttons — subclass ChoiceLetter, instantiate manually, push via Find.LetterStack.ReceiveLetter
 <!-- hint cs: :\s*ChoiceLetter\b -->
@@ -145,7 +143,7 @@ Icon path is relative to any active mod's Textures/ folder. Vanilla uses `UI/But
 
 *Why it's tricky:* changing your real window's inheritance to `MainTabWindow` directly breaks `doCloseX`, can break drag behaviour, and ties window lifecycle to a button's open/close state — opening from elsewhere becomes inconsistent. The wrapper-pattern is one extra small class but keeps every existing entry-point working.
 
-> **Unverified:** The vanilla `MainButtonDef` order values (Factions 90, Menu 500), the `doCloseX` behavior of `MainTabWindow` and the icon-path conventions were not checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** How a 128×128 icon looks in the button slot was not checked in game.
 
 ## Persist mod state with a GameComponent — name the static accessor Instance, not Current (Current shadows Verse.Current)
 <!-- hint cs: :\s*GameComponent\b -->
@@ -319,17 +317,15 @@ If you need a height value up-front (for layout budgeting before draw time), use
 
 *Why it's tricky:* `Text.LineHeight` reads exactly like "the line height in pixels" — the trap is that RimWorld computed it from "W" specifically. The clipping is silent: no log, no exception, just slightly chopped letters that look like a rendering glitch.
 
-## Vanilla RimWorld 1.6 reserves F10 (TakeScreenshot) and F11 (ToggleScreenshotMode); F1-F9 and F12 are free
+## Vanilla RimWorld reserves F10 (TakeScreenshot) and F11 (ToggleScreenshotMode); F1-F9 and F12 are free
 <!-- hint cs: \bKeyCode\.F\d -->
 <!-- hint defs: <defaultKeyCodeA>F\d -->
 
-When picking F-key hotkeys for mod windows, the only two F-keys vanilla RimWorld 1.6 reserves are F10 (TakeScreenshot) and F11 (ToggleScreenshotMode), both defined in Core/Defs/Misc/KeyBindings/KeyBindings.xml. F1–F9 and F12 are all free for mod use by default.
+When picking F-key hotkeys for mod windows, the only two F-keys RimWorld 1.6 and 1.7 reserve, DLCs included, are F10 (TakeScreenshot) and F11 (ToggleScreenshotMode), both defined in Core/Defs/Misc/KeyBindings/KeyBindings.xml. F1–F9 and F12 are all free for mod use by default.
 
 Recipe: bind player-facing windows to adjacent F-keys for muscle memory (e.g. an F7/F8/F9 cluster), keep dev/debug bindings on F12 (separated from player UIs by the F10/F11 vanilla screenshot keys). Always set `<category>` to your own KeyBindingCategoryDef and add `<checkForConflicts>` to flag overlaps in the player's Keyboard settings panel.
 
 *Why it's tricky:* RimWorld's vanilla KeyBindings.xml mostly uses letters (W/S/A/D/G/T/Z/B/H/Y/N/J/U/M/K/I/L/O/P/V/F/R/C/X/Q/E) — almost every letter is taken. F-keys feel "always free" but F10/F11 are silent traps because nothing in the in-game keybinding UI obviously highlights the screenshot bindings on first glance, and the collision means pressing F10 takes a screenshot AND opens your panel simultaneously without any error.
-
-> **Unverified:** Only Core `KeyBindings.xml` was checked (F10 and F11); DLC key bindings were not. Check this against the decompiler/vanilla defs before relying on it.
 
 ## When a Listing_Standard widget is missing inside Widgets.BeginScrollView, the viewRect height is shorter than your content
 <!-- hint cs: \bWidgets\.BeginScrollView\b -->
@@ -418,7 +414,7 @@ static class MyPostDrawPatch
 
 Also: you may need `doWindowBackground = false` on the window in addition to the Postfix draw, because vanilla's `DrawWindowBackground` (called from InnerWindowOnGUI BEFORE DoWindowContents) was opaque and would have covered any earlier draw. With the Postfix-after-WindowOnGUI approach, that's not strictly needed for z-order anymore — but it's still useful aesthetically to let the map show through.
 
-> **Unverified:** The `Window.InnerWindowOnGUI` nested-group and clip-rect explanation was not checked. Check this against the decompiler/vanilla defs before relying on it.
+> **Unverified:** The two nested groups are confirmed in the code, but not that setting `GUI.matrix` leaves the clip rect in place, which is engine behavior and needs a test in game.
 
 ## When suppressing gizmo hotkey label text, don't touch GizmoGridDrawer.drawnHotKeys in a Prefix
 <!-- hint cs,search: \bdrawnHotKeys\b -->
@@ -523,11 +519,11 @@ Vanilla's `CharacterCardUtility` labels each tag separately — it never labels 
 When patching `TimeAssignmentSelector.DrawTimeAssignmentSelectorGrid` to inject a new TimeAssignmentDef button (e.g. a "Worship" or "Pray" schedule), the rect-stepping math is fragile and version-sensitive:
 
 - **1.4** drew a 2×2 grid: (0,0)Anything (1,0)Work / (0,1)Joy (1,1)Sleep, with Meditate at (2,0) if Royalty active.
-- **1.5/1.6** draw a single horizontal row: (0,0)Anything (1,0)Work (2,0)Joy (3,0)Sleep [(4,0)Meditate].
+- **1.5 to 1.7** draw a single horizontal row: (0,0)Anything (1,0)Work (2,0)Joy (3,0)Sleep [(4,0)Meditate].
 
 A patch authored for 1.4 that walks "0,0 → 1,0 → 0,1 → 1,1 → 2,0 → 3,0" lands at horizontal slot 3 in 1.6 — i.e. on top of the Sleep button. Symptom: the modded label silently replaces Sleep visually (and clicks select the modded assignment), but the actual TimeAssignmentDef.Sleep still exists and still ticks correctly in the timetable grid below — it's a pure draw-order shadow.
 
-Recipe for 1.6:
+Recipe for 1.5 to 1.7:
 ```csharp
 rect.yMax -= 2f;
 Rect rect2 = rect;
@@ -543,8 +539,6 @@ rect2.x += rect2.width;        // our slot
 ```
 
 *Why it's tricky:* the rect's `width` is half the parent — buttons span TWICE the rect.width passed to the public method (the rect is 191px in vanilla but the buttons march off to x≈480 with Royalty). That looks broken but is intentional in vanilla — the schedule window has plenty of horizontal room. Don't try to "fix" the math by clamping inside the rect.
-
-> **Unverified:** The 1.4 and 1.6 grid layouts and the rect math were not checked. Check this against the decompiler/vanilla defs before relying on it.
 
 ## LongEventHandler.ExecuteWhenFinished is NOT a safe background→main-thread marshal
 <!-- hint cs: \bExecuteWhenFinished\b -->
