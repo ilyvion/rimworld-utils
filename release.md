@@ -73,6 +73,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 | Nothing is staged | `--allow-staged`: the staged changes become part of the release commit |
 | No unstaged changes or untracked files | `--allow-dirty`: they are left out of the release |
 | There are commits since the last release | |
+| No `[Obsolete]` message in the source says `Will be removed in X.Y.0.` with the new version or an earlier one | |
 | The tag doesn't exist yet | answer the prompt, which overwrites it |
 | The changelog's repository URL is that of `origin` | |
 | The changelog has entries, and passes `changelog_lint.py` and `steam_changelog_check.sh` | `--skip-changelog-check` |

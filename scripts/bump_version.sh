@@ -165,6 +165,26 @@ if [[ -n "$last_tag" && "$(git rev-list --count --fixed-strings --invert-grep \
     exit 1
 fi
 
+# --- Don't release members that are to be gone by this version ---
+# The build reports them (LAB0005) only once the source has the new version. The index is what the
+# release commit will contain.
+IFS=. read -r new_major new_minor _ <<<"${new_version%%-*}"
+removals="$(git grep --cached -nE 'Will be removed in [0-9]+\.[0-9]+\.0\."' -- '*.cs')" || [[ $? == 1 ]]
+due_removals=()
+while IFS= read -r line; do
+    [[ "$line" =~ 'Will be removed in '([0-9]+)\.([0-9]+)\.0\.\" ]] || continue
+    major=$((10#${BASH_REMATCH[1]}))
+    minor=$((10#${BASH_REMATCH[2]}))
+    if ((major < 10#$new_major || (major == 10#$new_major && minor <= 10#$new_minor))); then
+        due_removals+=("$line")
+    fi
+done <<<"$removals"
+if [[ ${#due_removals[@]} -gt 0 ]]; then
+    echo "Aborting: the [Obsolete] messages of these members say that they are gone by $new_version. Remove the members first:"
+    printf '  %s\n' "${due_removals[@]}"
+    exit 1
+fi
+
 # --- Today date ---
 today=$(date +%Y-%m-%d)
 
