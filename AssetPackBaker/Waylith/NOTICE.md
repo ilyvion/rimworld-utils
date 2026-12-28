@@ -13,6 +13,7 @@ notices below.
 Run `scripts/check_asset_pack_baker.sh` after an update of the game, also with a few mod folders as arguments.
 It bakes the same files with AssetPackBaker and the installed game, and compares the packs. If they are the
 same, change the build named above to the installed one, which the script prints.
+`scripts/release_preflight.sh` reports a problem while the two builds differ.
 
 If they differ, find the cause in the game's code (decompiler aliases `waylith17`, `unitystubs17` and
 `assetbake`):

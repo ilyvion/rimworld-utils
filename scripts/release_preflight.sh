@@ -12,12 +12,19 @@
 #     Steam's public API, which shows nothing about a hidden item. A description over Steam's limit is
 #     a problem. Skipped for a mod without an
 #     About/PublishedFileId.txt. Needs uv and a network connection.
+#   - for a mod that supports 1.7, if the installed RimWorld 1.7 is another build than the one that
+#     AssetPackBaker/Waylith/NOTICE.md in rimworld-utils names: a problem, since AssetPackBaker, which
+#     bakes the release's textures, has to be compared with it first (scripts/check_asset_pack_baker.sh).
+#     Nothing is shown if they match or the game isn't installed.
+#
+# STEAM_COMMON in the environment is the Steam install's steamapps/common folder (default: the Flatpak
+# Steam's).
 #
 # release.md in rimworld-utils describes all the steps of a release.
 #
 # Exit codes:
-#   0  both parts ran, or the Workshop part was skipped
-#   1  a part failed; it is printed with PROBLEM
+#   0  no problems; parts may have been skipped
+#   1  a part failed or found a problem; it is printed with PROBLEM
 #   4  usage error
 #
 # Tests: scripts/bump-version-tests/preflight.sh
@@ -83,6 +90,17 @@ else
         echo "There is no SteamDescription.txt, so the release leaves the description alone."
     elif [[ -n "$last_tag" ]] && git diff --quiet "$last_tag" -- SteamDescription.txt; then
         echo "SteamDescription.txt hasn't changed since $last_tag, so the release leaves the description alone, even if it differs."
+    fi
+fi
+
+game="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}/RimWorld"
+if [[ -n "$(bump_check_supported_among 1.7)" && -f "$game/Waylith.dll" && -f "$game/Version.txt" ]]; then
+    build="$(tr -d '\357\273\277\r\n' <"$game/Version.txt")"
+    notice="$(tr -s '[:space:]' ' ' <"$UTILS_DIR/AssetPackBaker/Waylith/NOTICE.md")"
+    if [[ "$notice" != *"$build"[!0-9]* ]]; then
+        echo
+        echo "== Asset packs"
+        problem "AssetPackBaker was last compared with another build of the game than the installed $build, so the release's textures may differ from the game's own. Run scripts/check_asset_pack_baker.sh, and follow what it prints."
     fi
 fi
 

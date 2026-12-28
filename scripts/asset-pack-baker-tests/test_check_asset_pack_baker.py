@@ -70,6 +70,15 @@ class CheckAssetPackBakerTests(unittest.TestCase):
         self.assertEqual(0, result.returncode)
         self.assertIn("NOTICE.md names an older build: change it to 1.7.2 rev3.\n", result.stdout)
 
+    def test_a_build_that_starts_like_the_one_in_the_notice_asks_for_an_update_of_the_notice(self):
+        self.write("rimworld-utils/AssetPackBaker/Waylith/NOTICE.md", "the same bytes in 1.7.1 rev25.")
+        self.assertIn("change it to 1.7.1 rev2.\n", self.run_check().stdout)
+
+    def test_a_line_break_or_byte_order_mark_does_not_make_it_another_build(self):
+        self.write("rimworld-utils/AssetPackBaker/Waylith/NOTICE.md", "the same bytes in 1.7.1\nrev2.")
+        self.write("common/RimWorld/Version.txt", "\ufeff1.7.1 rev2\r\n")
+        self.assertNotIn("names an older build", self.run_check().stdout)
+
     def test_different_packs_fail_and_point_to_the_notice(self):
         self.write("common/RimWorld/Version.txt", "1.7.2 rev3\r\n")
         result = self.run_check(CHECK_STATUS="1")

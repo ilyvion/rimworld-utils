@@ -42,7 +42,7 @@ if [[ ! -f "$game/Waylith.dll" || ! -f "$game/Version.txt" ]]; then
     echo "Can't compare: RimWorld 1.7 isn't installed in $game." >&2
     exit 2
 fi
-version="$(tr -d '\r\n' <"$game/Version.txt")"
+version="$(tr -d '\357\273\277\r\n' <"$game/Version.txt")"
 
 if ! build_output="$(dotnet build "$utils/AssetPackBaker.GameCheck/AssetPackBaker.GameCheck.csproj" \
     --configuration Release -nologo 2>&1)"; then
@@ -55,10 +55,11 @@ echo "Comparing AssetPackBaker with RimWorld $version"
 status=0
 dotnet "$utils/AssetPackBaker.GameCheck/bin/Release/net10.0/AssetPackBaker.GameCheck.dll" "$game" "$@" || status=$?
 
-notice="$utils/AssetPackBaker/Waylith/NOTICE.md"
+# release_preflight.sh compares the builds in the same way.
+notice="$(tr -s '[:space:]' ' ' <"$utils/AssetPackBaker/Waylith/NOTICE.md")"
 case "$status" in
     0)
-        if [[ "$(<"$notice")" != *"$version"* ]]; then
+        if [[ "$notice" != *"$version"[!0-9]* ]]; then
             echo "AssetPackBaker/Waylith/NOTICE.md names an older build: change it to $version."
         fi
         ;;

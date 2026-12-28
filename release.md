@@ -38,6 +38,8 @@ Each skill writes a marker file in the mod's root when everything passed, and `b
 
 `scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. A `SteamDescription.txt` over Steam's limit is a problem. It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
 
+For a mod that supports 1.7, it is also a problem if the installed game is another build than the one `AssetPackBaker` was last compared with, since the release's textures may then differ from the game's own. Run `scripts/check_asset_pack_baker.sh`. If the packs are the same, change the build in `AssetPackBaker/Waylith/NOTICE.md` in `rimworld-utils`; if not, that file says how to bring `AssetPackBaker` up to date. Push `rimworld-utils` before the release.
+
 The Steam login needs GitHub's secrets, so only a workflow can check it. In the mod's repository, start 'Update Steam Description' by hand with `check_only`: it logs in, shows what differs, and changes nothing. The mod's workflow file `steam-description.yml` has to pass the input on:
 
 ```yaml

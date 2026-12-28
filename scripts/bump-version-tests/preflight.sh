@@ -67,6 +67,48 @@ preflight 1.1.0
 exited 1 && logged "PROBLEM: CHANGELOG.md's Unreleased section has no entries."
 check "an Unreleased section without entries is a problem"
 
+# Starts a scenario with a mod that supports these versions.
+setup_supporting() {
+    setup "$1"
+    local version items=""
+    for version in "${@:2}"; do items+="<li>$version</li>"; done
+    echo "<ModMetaData><name>Test Mod</name><supportedVersions>$items</supportedVersions></ModMetaData>" >About/About.xml
+}
+# Installs a game with this build.
+install_game() { printf '%s\r\n' "$1" >"$STEAM_COMMON/RimWorld/Version.txt"; }
+reminded() { logged "PROBLEM: AssetPackBaker was last compared with another build"; }
+
+notice=$src/../AssetPackBaker/Waylith/NOTICE.md
+compared_build=$(rg -o -m 1 '1\.7\.[0-9]+ rev[0-9]+' "$notice")
+export STEAM_COMMON=$base/common
+mkdir -p "$STEAM_COMMON/RimWorld"
+touch "$STEAM_COMMON/RimWorld/Waylith.dll"
+
+setup_supporting asset_packs 1.6 1.7
+install_game "$compared_build"
+preflight 1.1.0
+exited 0 && ! logged "Asset packs"
+check "nothing is said about asset packs when AssetPackBaker was compared with the installed game"
+install_game "1.7.9999 rev1"
+preflight 1.1.0
+exited 1 && reminded && logged "1.7.9999 rev1" && logged "scripts/check_asset_pack_baker.sh"
+check "another build of the game is a problem that names the script to run"
+install_game "${compared_build%?}"
+preflight 1.1.0
+exited 1 && reminded
+check "a build whose name is the start of the compared one's is another build"
+rm "$STEAM_COMMON/RimWorld/Waylith.dll" "$STEAM_COMMON/RimWorld/Version.txt"
+preflight 1.1.0
+exited 0 && ! logged "Asset packs"
+check "nothing is said about asset packs where the game isn't installed"
+
+setup_supporting old_versions 1.5 1.6
+touch "$STEAM_COMMON/RimWorld/Waylith.dll"
+install_game "1.7.9999 rev1"
+preflight 1.1.0
+exited 0 && ! logged "Asset packs"
+check "nothing is said about asset packs for a mod without 1.7"
+
 setup usage
 preflight 1.1.0-beta.1
 exited 4 && logged "Not a regular release's version"
