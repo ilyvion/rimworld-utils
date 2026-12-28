@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Tests when build_all.sh deletes its folder of build logs, on a throwaway mod with fake build.sh,
+check_refs.sh and csharpier commands.
+
+Usage: scripts/build-tests/test_build_all.py
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "build_all.sh"
+
+# Fails for the version in FAIL_VERSION.
+FAKE_BUILD = """#!/usr/bin/env bash
+echo "Code.cs(1,1): warning CS0001: from $1"
+[[ "$1" != "${FAIL_VERSION:-}" ]] || { echo "the reason"; exit 1; }
+"""
+
+# Ends well after the fake builds do.
+FAKE_CHECK_REFS = """#!/usr/bin/env bash
+sleep 1
+echo "Stale: refs/Other.dll"
+exit 1
+"""
+
+FAKE_CSHARPIER = """#!/usr/bin/env bash
+exit "${FORMAT_STATUS:-0}"
+"""
+
+
+class BuildLogs(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.temp = self.base / "temp"
+        self.temp.mkdir()
+        self.write(
+            "mod/About/About.xml",
+            "<ModMetaData><supportedVersions>\n<li>1.6</li>\n<li>1.7</li>\n"
+            "</supportedVersions></ModMetaData>",
+        )
+        self.write("mod/scripts/build_all.sh", SCRIPT.read_text("utf-8"))
+        self.write("mod/scripts/build.sh", FAKE_BUILD)
+        self.write("mod/scripts/check_refs.sh", FAKE_CHECK_REFS)
+        self.write("bin/csharpier", FAKE_CSHARPIER)
+        subprocess.run(["git", "init", "-q", self.base / "mod"], check=True)
+
+    def write(self, path, text):
+        path = self.base / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+
+    def build_all(self, *args, code=0, **env):
+        """Runs build_all.sh and returns its output and the folders it left in the temp directory."""
+        inherited = {key: value for key, value in os.environ.items() if key != "REFS_DIR"}
+        result = subprocess.run(
+            [self.base / "mod/scripts/build_all.sh", *args],
+            env={
+                **inherited,
+                "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
+                "TMPDIR": str(self.temp),
+                **env,
+            },
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, code, result.stdout)
+        return result.stdout, list(self.temp.iterdir())
+
+    def test_the_logs_are_deleted_when_every_version_builds(self):
+        output, left = self.build_all()
+        self.assertEqual(left, [])
+        self.assertIn("warning CS0001: from 1.6", output)
+        self.assertIn("warning CS0001: from 1.7", output)
+
+    def test_the_logs_stay_when_a_version_fails(self):
+        output, left = self.build_all(code=1, FAIL_VERSION="1.6")
+        self.assertEqual(len(left), 1)
+        self.assertIn("the reason", (left[0] / "1.6.log").read_text("utf-8"))
+        self.assertTrue((left[0] / "1.7.log").exists())
+        summary = output.split("=== Summary ===")[1]
+        self.assertRegex(summary, rf"(?m)^Build logs: {re.escape(str(left[0]))}$")
+
+    def test_the_logs_are_deleted_when_only_the_formatter_fails(self):
+        output, left = self.build_all("--format", code=1, FORMAT_STATUS="1")
+        self.assertEqual(left, [])
+        self.assertIn("csharpier format: FAILED", output)
+
+    def test_the_reference_check_is_printed_before_its_log_is_deleted(self):
+        self.write("mod/.deps/originals_config.sh", "")
+        output, left = self.build_all()
+        self.assertEqual(left, [])
+        self.assertIn("Stale: refs/Other.dll", output)
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

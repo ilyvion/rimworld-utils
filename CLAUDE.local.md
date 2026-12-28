@@ -28,6 +28,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/release_preflight.sh`, `discord_release_notes.sh`, the build that `AssetPackBaker/Waylith/NOTICE.md` names, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
 | `steam_workshop_update.py`, `steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
 | `scripts/build.sh`, `scripts/own_mods.py` | `test_about_files.sh`, `test_assembly_cleanup.sh` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
+| `scripts/build_all.sh` | `test_build_all.py` and `test_install_state.py` in `scripts/build-tests/`, and run it in one mod |
 | `scripts/run_tests.sh`, `scripts/wait_for_game.sh` | `scripts/launch-tests/test_game_lock.py`, and for `run_tests.sh` also a filtered test run of one mod from its root |
 | `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/launch-tests/test_game_lock.py`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
@@ -47,7 +48,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
 | `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py`, and for `launch.json` also `scripts/launch-tests/test_launch_commands.py` |
-| Any shell script, Python script or workflow | `scripts/test_tools.sh lint` |
+| Any shell script, Python script, workflow, or file that `csharpier` formats (C#, MSBuild and other XML) | `scripts/test_tools.sh lint` |
 | A new shell script, or the first or last lines of one | `scripts/build-tests/test_install_state.py`, which checks that the whole script is in a `{ }` group that ends with `exit` |
 | A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
 | The "Build Mod", "Check Formatting" and "List Skipped About Files" steps, `ABOUT_FILES` or the artifact's paths in `.github/workflows/build_mod.yml`, or `ABOUT_FILES` in `scripts/build.sh` | `scripts/build-workflow-tests/test_build_mod.py` |

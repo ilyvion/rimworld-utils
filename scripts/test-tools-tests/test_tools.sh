@@ -55,13 +55,17 @@ check() {
 run "$repo/scripts/test_tools.sh"
 exited 0 && printed "ok    scripts/a-tests/passes.sh" && printed "ok    .claude/skills/b/test_b.py" \
     && called "dotnet test" && called " shellcheck " && called "ruff" && called "actionlint" \
-    && called "agent-docs" && called "lore-samples" && called "testkit"
+    && called "csharpier" && called "agent-docs" && called "lore-samples" && called "testkit"
 check "every group runs without arguments"
 ! printed "common.sh" && ! printed "hidden output"
 check "common.sh isn't run as a test, and a passing check's output isn't printed"
 
 called "scripts/test_tools.sh"
 check "shellcheck gets files that git doesn't track yet"
+
+pinned=$(grep -oE 'csharpier@[0-9.]+' "$src/../.github/workflows/build_mod.yml")
+[ -n "$pinned" ] && called " $pinned "
+check "csharpier has the version that build_mod.yml checks the mods with"
 
 run "$repo/scripts/test_tools.sh" scripts
 exited 0 && printed "passes.sh" && [ ! -s "$CALLS" ]
@@ -81,7 +85,9 @@ run "$base/mod/scripts/test_tools.sh" scripts
 exited 0 && printed "ok    .claude/skills/b/test_b.py"
 check "a mod's scripts symlink checks rimworld-utils"
 
-for tool in test shellcheck check actionlint agent-docs lore-samples testkit lore-samples--with-laboratory; do
+# Both ruff and csharpier are called with "check", so these name what only one of them gets.
+for tool in test shellcheck --no-cache "-- check" actionlint agent-docs lore-samples testkit \
+    lore-samples--with-laboratory; do
     FAIL=$tool run "$repo/scripts/test_tools.sh"
     exited 1 && printed "FAIL  "
     check "a failure of the tool called with '$tool' fails the run"

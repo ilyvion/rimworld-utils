@@ -119,15 +119,10 @@
         Condition="'$(RimWorldFallbackVersion)' != ''"
     >
         <ItemGroup>
-            <Reference
-                Condition="'%(Reference.HintPath)' != '' And !Exists('%(Reference.HintPath)')"
-            >
-                <RimWorldFallbackHintPath
-                    >$([System.String]::Copy('%(Reference.HintPath)').Replace('\$(RimWorldVersion)\', '\$(RimWorldFallbackVersion)\').Replace('/$(RimWorldVersion)/', '/$(RimWorldFallbackVersion)/'))</RimWorldFallbackHintPath>
+            <Reference Condition="'%(Reference.HintPath)' != '' And !Exists('%(Reference.HintPath)')">
+                <RimWorldFallbackHintPath>$([System.String]::Copy('%(Reference.HintPath)').Replace('\$(RimWorldVersion)\', '\$(RimWorldFallbackVersion)\').Replace('/$(RimWorldVersion)/', '/$(RimWorldFallbackVersion)/'))</RimWorldFallbackHintPath>
             </Reference>
-            <Reference
-                Condition="'%(Reference.RimWorldFallbackHintPath)' != '' And Exists('%(Reference.RimWorldFallbackHintPath)')"
-            >
+            <Reference Condition="'%(Reference.RimWorldFallbackHintPath)' != '' And Exists('%(Reference.RimWorldFallbackHintPath)')">
                 <HintPath>%(Reference.RimWorldFallbackHintPath)</HintPath>
             </Reference>
         </ItemGroup>
@@ -172,8 +167,7 @@
     >
         <PropertyGroup>
             <!-- Also true if every warning is suppressed; the script tells them apart -->
-            <HasSavedWarnings
-                >$([System.IO.File]::ReadAllText('$([System.IO.Path]::GetFullPath('$(SavedWarningsFile)', '$(MSBuildProjectDirectory)'))').Contains('"level": "warning"'))</HasSavedWarnings>
+            <HasSavedWarnings>$([System.IO.File]::ReadAllText('$([System.IO.Path]::GetFullPath('$(SavedWarningsFile)', '$(MSBuildProjectDirectory)'))').Contains('"level": "warning"'))</HasSavedWarnings>
         </PropertyGroup>
         <!-- Run rather than searched for, since Windows can have a python3 that only opens the Microsoft Store -->
         <Exec

@@ -15,8 +15,9 @@
 # OBJ_DIR is passed on to build.sh. The user's own mods that this one depends on are installed too, but
 # not those that are only in a ModsConfig.xml.
 #
-# Each version's build output goes to a log file. The script prints every distinct warning and error
-# per version, then a summary, and exits non-zero if any version failed to build.
+# Each version's build output goes to a log file, in a folder that is deleted at the end if every version
+# built. The script prints every distinct warning and error per version, then a summary, and exits
+# non-zero if any version failed to build.
 # Versions build one at a time: each dotnet build already uses every core.
 # Unless REFS_DIR is set, a repo with .deps/originals_config.sh also gets its tracked reference
 # assemblies checked while it builds; stale ones are listed after the summary, without failing the
@@ -63,7 +64,7 @@ if $format; then
 fi
 
 log_dir="$(mktemp -d "${TMPDIR:-/tmp}/build_all.XXXXXX")"
-echo "Build logs: $log_dir"
+echo "Build logs, deleted if every version builds: $log_dir"
 
 refs_log=""
 if [[ -z "${REFS_DIR:-}" && -f .deps/originals_config.sh ]]; then
@@ -117,12 +118,20 @@ if $format_failed; then
     echo "csharpier format: FAILED"
 fi
 printf '%s\n' "${summary[@]}"
+if [[ ${#failed[@]} -gt 0 ]]; then
+    echo "Build logs: $log_dir"
+fi
 
 if [[ -n "$refs_log" ]] && ! wait "$refs_pid"; then
     echo
     echo "=== Reference assemblies (.deps/refs) ==="
     cat "$refs_log"
     echo "Run scripts/check_refs.sh to build against fresh refs."
+fi
+
+# Not before the wait above: the reference check writes its log there.
+if [[ ${#failed[@]} -eq 0 ]]; then
+    rm -rf "$log_dir"
 fi
 
 [[ ${#failed[@]} -eq 0 ]] && ! $format_failed

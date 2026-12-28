@@ -7,14 +7,14 @@
 #   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects
 #   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs dotnet, PyYAML,
 #            and the steamdown checkout that steam_markup.sh describes
-#   lint     shellcheck (warnings and errors), ruff and actionlint, over tracked and new files, and
-#            check_agent_docs.py
+#   lint     shellcheck (warnings and errors), ruff, actionlint and csharpier's format check, over
+#            tracked and new files, and check_agent_docs.py; needs dotnet
 #   lore     check_lore_samples.py, without the samples that need ilyvion.Laboratory
 #   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes,
 #            then check_lore_samples.py with the samples that need ilyvion.Laboratory
 #
 # Without arguments, all groups run. The checks run at the same time; a failed one's output is
-# printed. The linters are run by uvx in the versions below.
+# printed. The linters are run by uvx, and csharpier by dotnet, in the versions below.
 #
 # Exit codes: 0 every check passed, 1 at least one failed, 2 usage error or a missing command.
 
@@ -24,6 +24,8 @@ set -uo pipefail
 SHELLCHECK=shellcheck-py==0.12.0.1
 ACTIONLINT=actionlint-py==1.7.12.25
 RUFF=ruff@0.17.8
+# The version that build_mod.yml checks the mods with.
+CSHARPIER=csharpier@1.3.0
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
 
@@ -45,8 +47,7 @@ done
 
 selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 
-needed=()
-{ selected dotnet || selected scripts || selected lore || selected testkit; } && needed+=(dotnet)
+needed=(dotnet) # Every group uses it.
 selected scripts && needed+=(jq node python3 rg ssh-keygen)
 { selected lore || selected testkit; } && needed+=(python3)
 selected lint && needed+=(python3 uvx)
@@ -103,6 +104,7 @@ if selected lint; then
     start ruff uvx "$RUFF" check --no-cache .
     # actionlint checks the workflows' scripts with the shellcheck it finds on PATH.
     start actionlint uvx --with "$SHELLCHECK" --from "$ACTIONLINT" actionlint
+    start "csharpier (fix with: csharpier format .)" dotnet tool exec --yes "$CSHARPIER" -- check .
     start "agent docs" scripts/check_agent_docs.py
 fi
 if selected lore; then

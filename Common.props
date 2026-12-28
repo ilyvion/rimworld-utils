@@ -51,9 +51,7 @@
         <DebugType>portable</DebugType>
         <DebugSymbols>true</DebugSymbols>
     </PropertyGroup>
-    <PropertyGroup
-        Condition="$([MSBuild]::VersionLessThan('$(RimWorldVersion)', '1.7')) And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.UnitTests')))"
-    >
+    <PropertyGroup Condition="$([MSBuild]::VersionLessThan('$(RimWorldVersion)', '1.7')) And ($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.EndsWith('.UnitTests')))">
         <!-- Harmony has nullable annotations only on 1.7, so a '!' that 1.7 needs looks unnecessary before it -->
         <NoWarn>$(NoWarn);IDE0370</NoWarn>
     </PropertyGroup>
@@ -71,7 +69,8 @@
                 <!-- .NET (Core) class libraries don't copy NuGet dependencies to the output by default, but we want that -->
                 <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
                 <!-- Version folder a Reference HintPath falls back to (see Common.targets) -->
-                <RimWorldFallbackVersion Condition="'$(RimWorldFallbackVersion)'==''">1.6</RimWorldFallbackVersion>
+                <RimWorldFallbackVersion Condition="'$(RimWorldFallbackVersion)'==''"
+                    >1.6</RimWorldFallbackVersion>
             </PropertyGroup>
         </When>
         <When Condition="'$(RimWorldVersion)' == '1.6'">
@@ -215,7 +214,8 @@
     </ItemGroup>
     <PropertyGroup>
         <!-- Folder whose *.xml files (recursively) UseLanguageData reads; a project adds more with <LanguageDataFile Include="..." /> -->
-        <LanguageDataDir Condition="'$(LanguageDataDir)'==''">$(MSBuildProjectDirectory)\..\..\Common\Languages\English\Keyed\</LanguageDataDir>
+        <LanguageDataDir Condition="'$(LanguageDataDir)'==''"
+            >$(MSBuildProjectDirectory)\..\..\Common\Languages\English\Keyed\</LanguageDataDir>
     </PropertyGroup>
     <ItemGroup Condition="'$(UseLanguageData)'=='true'">
         <ProjectReference
@@ -233,9 +233,7 @@
         the game uses the first assembly of a given name it finds in the active mods, so a shared
         DLL from another mod could be a stale copy. DevTools only supports 1.6 and 1.7.
     -->
-    <ItemGroup
-        Condition="'$(UseTestKit)'=='true' And ('$(RimWorldVersion)'=='1.6' Or '$(RimWorldVersion)'=='1.7')"
-    >
+    <ItemGroup Condition="'$(UseTestKit)'=='true' And ('$(RimWorldVersion)'=='1.6' Or '$(RimWorldVersion)'=='1.7')">
         <Compile
             Include="$(MSBuildThisFileDirectory)TestKit\*.cs"
             Exclude="$(MSBuildThisFileDirectory)TestKit\ScribeRoundTrip.cs;$(MSBuildThisFileDirectory)TestKit\DeclaredSettingExtensions.cs"
