@@ -3,7 +3,8 @@
 # release workflow when pushed. Run it from the mod's root.
 #
 # Usage: scripts/bump_version.sh <new-version> [--yes] [--allow-staged] [--allow-dirty]
-#                                [--skip-changelog-check] [--skip-refs-check] [--skip-release-checks]
+#                                [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check]
+#                                [--skip-release-checks]
 #        scripts/bump_version.sh -h|--help
 #
 # A version with a suffix (1.2.0-beta.1) is a pre-release. The release workflow only publishes it on
@@ -26,6 +27,7 @@ allow_staged="false"
 allow_dirty="false"
 skip_changelog_check="false"
 skip_refs_check="false"
+skip_harmony_check="false"
 skip_release_checks="false"
 args=()
 for arg in "$@"; do
@@ -39,6 +41,8 @@ for arg in "$@"; do
         skip_changelog_check="true"
     elif [[ "$arg" == "--skip-refs-check" ]]; then
         skip_refs_check="true"
+    elif [[ "$arg" == "--skip-harmony-check" ]]; then
+        skip_harmony_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
         skip_release_checks="true"
     elif [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
@@ -75,7 +79,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-release-checks]"
+    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks]"
     if [[ "$first_release" == "true" ]]; then
         echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
@@ -288,6 +292,13 @@ if [[ ${#stale_markers[@]} -gt 0 ]]; then
     else
         echo "Releasing anyway (--yes given)."
     fi
+fi
+
+# --- Check that players' Harmony has the API that the mod uses ---
+# After the release checks, which build the current code; this reads the assemblies as last built.
+if [[ "$skip_harmony_check" != "true" ]] && ! scripts/check_harmony.sh; then
+    echo "Aborting: the check of the mod's Harmony API failed (pass --skip-harmony-check to release anyway)."
+    exit 1
 fi
 
 # --- Undo the changes below if the release isn't completed ---
