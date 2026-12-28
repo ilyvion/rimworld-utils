@@ -247,8 +247,8 @@ if [[ "$skip_release_checks" == "true" ]]; then
 else
     for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
         if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" \
-            && -z "$(bump_check_unit_test_projects)" ]]; then
-            echo "No test project; not requiring $marker."
+            && -z "$(bump_check_unit_test_projects)" && -z "$(bump_check_smoke_versions)" ]]; then
+            echo "No test project, and no supported version that needs a smoke run; not requiring $marker."
             continue
         fi
         required_markers+=("$marker")

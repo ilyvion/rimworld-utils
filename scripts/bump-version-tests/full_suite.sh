@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests how the full-suite release check and bump_version.sh handle a mod's unit tests that run
-# without the game. A stand-in for dotnet decides whether they pass.
+# without the game, its in-game tests and its smoke runs. Stand-ins for dotnet and the scripts that
+# start the game decide whether they pass.
 #
 # Usage: scripts/bump-version-tests/full_suite.sh
 # shellcheck source=scripts/bump-version-tests/common.sh
@@ -17,12 +18,13 @@ STUB
 chmod +x "$base/bin/dotnet"
 export PATH=$base/bin:$PATH
 
-# Commits a mod for RimWorld 1.7 with the given test projects: unit, game or both.
+# Commits a mod for RimWorld 1.7, and the versions in $OLD_VERSIONS, with the given test projects: unit,
+# game or both.
 setup_mod() {
     setup "$1"
-    echo '<ModMetaData><modVersion>1.0.0</modVersion><supportedVersions>
-        <li>1.7</li>
-    </supportedVersions></ModMetaData>' >About/About.xml
+    echo "<ModMetaData><modVersion>1.0.0</modVersion><supportedVersions>
+        $(printf '<li>%s</li>\n' ${OLD_VERSIONS:-} 1.7)
+    </supportedVersions></ModMetaData>" >About/About.xml
     local kind
     for kind in "${@:2}"; do
         if [ "$kind" = unit ]; then
@@ -153,5 +155,69 @@ touch .rimbridge_run
 run scripts/bump_version.sh 1.1.0
 exited 0 && tagged 1.1.0
 check "a mod without tests is released without the marker"
+
+OLD_VERSIONS="1.4 1.5" setup_mod smoke
+rm scripts && cp -Rs "$src" scripts && rm scripts/smoke.sh
+# Leaves the logs of a smoke run behind, with the marker $RUN_NAME.
+cat >scripts/smoke.sh <<'STUB'
+#!/usr/bin/env bash
+echo "smoke.sh $*"
+dir=.savedatafolder/smoke/${!#}
+[[ "${SMOKE_RESULT:-0}" != 6 ]] || exit 6
+[[ -z "${NOT_PREPARED:-}" ]] || exit 3
+mkdir -p "$dir"
+echo "$RUN_NAME" >"$dir/dependencies-build.log"
+sleep 0.05
+echo "$RUN_NAME" | tee "$dir/launch-build.log" "$dir/Player.log" >"$dir/SmokeTest.log"
+exit "${SMOKE_RESULT:-0}"
+STUB
+chmod +x scripts/smoke.sh
+git add . && git commit -qm "test: stub"
+run "$full_suite" plan
+exited 0 && logged "run 1.4 smoke" && logged "run 1.5 smoke" && ! logged "1.7 smoke" && ! logged "1.7 suite"
+check "a mod without tests has a smoke run for each version before 1.6"
+touch .rimbridge_run
+run scripts/bump_version.sh 1.1.0
+exited 1 && logged "/bump-check-full-suite" && ! tagged 1.1.0
+check "a release needs the marker when the mod only has smoke runs"
+RUN_NAME=errors SMOKE_RESULT=1 run "$full_suite" run 1.5 smoke
+exited 1 && saved 1.5-smoke SmokeTest.log errors && saved 1.5-smoke dependencies-build.log errors
+check "a failed smoke run's logs are saved"
+run "$full_suite" status
+exited 1 && logged "failed (the game logged errors)"
+check "a smoke run with errors is recorded as failed"
+before=$(copies 1.5-smoke)
+SMOKE_RESULT=6 run "$full_suite" run 1.5 smoke
+exited 6 && logged "Not recorded" && [ "$(copies 1.5-smoke)" = "$before" ]
+check "a smoke run that wasn't started isn't recorded"
+sleep 0.05
+NOT_PREPARED=1 run "$full_suite" run 1.5 smoke
+exited 3 && [ "$(rg -l -x -F errors "$logs/1.5-smoke/"*/SmokeTest.log | wc -l)" = 1 ]
+check "a smoke run that failed before its first log doesn't save an earlier run's logs"
+RUN_NAME=slow SMOKE_RESULT=124 run "$full_suite" run 1.5 smoke --timeout 9
+exited 124 && logged "smoke.sh --timeout 9 1.5" && saved 1.5-smoke Player.log slow
+check "a smoke run that timed out has ended, so its logs are saved"
+run "$full_suite" status
+exited 1 && logged "failed (timed out)"
+check "a smoke run that timed out is recorded as failed"
+run "$full_suite" wait 1.5 smoke
+exited 4
+check "there is no waiting for a smoke run"
+RUN_NAME=good run "$full_suite" run 1.5 smoke
+run "$full_suite" finish
+exited 1 && logged "not run" && [ ! -e .full_suite ]
+check "every version needs its smoke run"
+RUN_NAME=good run "$full_suite" run 1.4 smoke
+run "$full_suite" finish
+exited 0 && [ -e .full_suite ]
+check "the marker is written once the smoke runs passed"
+run scripts/bump_version.sh 1.1.0
+exited 0 && tagged 1.1.0
+check "a release with passed smoke runs goes through"
+
+OLD_VERSIONS=1.5 setup_mod smoke_and_game game
+run "$full_suite" plan
+exited 0 && logged "run 1.5 smoke" && logged "run 1.7 suite" && ! logged "run 1.5 suite"
+check "a mod with in-game tests has smoke runs on the old versions only"
 
 finish

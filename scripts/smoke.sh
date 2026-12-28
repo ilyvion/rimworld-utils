@@ -17,6 +17,9 @@
 # every field that a newer version added. Only errors about the mod's own About.xml count. An
 # IgnoreIfNoMatchingField="True" attribute on the field prevents them.
 #
+# Before 1.6, the game leaves out a def whose class doesn't exist without logging anything. The run
+# reports those in the mod's files as errors itself, without looking at what XML patches change.
+#
 # The game runs on a hidden display, with a save data folder that is made anew for each run:
 # .savedatafolder/smoke/<version>. After the run it holds SmokeTest.log (what the run reached, and each
 # different error with its stack trace), Player.log, and launch-build.log (the build's output). A helper

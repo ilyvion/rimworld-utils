@@ -16,6 +16,9 @@ declare -A BUMP_CHECK_MARKERS=(
 # RimWorld versions the test suite runs on, when the mod supports them.
 BUMP_CHECK_TEST_VERSIONS=(1.6 1.7)
 
+# RimWorld versions that get a smoke run (smoke.sh) in place of the test suite.
+BUMP_CHECK_SMOKE_VERSIONS=(1.3 1.4 1.5)
+
 # Records an in-game check that found problems, so that the next one checks only what changed since.
 # It satisfies no release gate.
 # shellcheck disable=SC2034 # used by the scripts that source this file
@@ -73,15 +76,25 @@ bump_check_supported_versions() {
         | grep -oP '(?<=<li>)\s*[^<]+?(?=\s*</li>)' | tr -d ' \t' || true
 }
 
-# The versions from About/About.xml's <supportedVersions> that the test suite runs on.
-bump_check_test_versions() {
+# Those of the given versions that are in About/About.xml's <supportedVersions>.
+bump_check_supported_among() {
     local supported version
     supported="$(bump_check_supported_versions)"
-    for version in "${BUMP_CHECK_TEST_VERSIONS[@]}"; do
+    for version in "$@"; do
         if grep -qxF "$version" <<<"$supported"; then
             echo "$version"
         fi
     done
+}
+
+# The versions from About/About.xml's <supportedVersions> that the test suite runs on.
+bump_check_test_versions() {
+    bump_check_supported_among "${BUMP_CHECK_TEST_VERSIONS[@]}"
+}
+
+# The versions from About/About.xml's <supportedVersions> that need a smoke run.
+bump_check_smoke_versions() {
+    bump_check_supported_among "${BUMP_CHECK_SMOKE_VERSIONS[@]}"
 }
 
 # The mod's unit test projects, which run without the game, one per line; empty if it has none.

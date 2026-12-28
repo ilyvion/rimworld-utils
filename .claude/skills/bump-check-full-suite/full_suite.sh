@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Tracks the full test suite runs a release needs (the unit tests that run without the game, and the
-# in-game tests on every test-capable supported version, on DevTools with every test plan) and writes
-# the .full_suite release marker once all of them passed on the current code. Run it from the mod's
-# repository root.
+# Tracks the full test suite runs a release needs (the unit tests that run without the game, a smoke
+# run on every supported version before 1.6, and the in-game tests on every test-capable supported
+# version, on DevTools with every test plan) and writes the .full_suite release marker once all of them
+# passed on the current code. Run it from the mod's repository root.
 #
 # Usage: full_suite.sh <command> [args]
 #
 #   plan                          List the runs, the command for each, and their recorded results.
 #   run all unit                  Run the unit tests on every supported version with
 #                                 scripts/run_unit_tests.sh and record their result.
+#   run <version> smoke [--timeout SECONDS]
+#                                 Do a smoke run with scripts/smoke.sh and record its result.
 #   run <version> <run> [--timeout SECONDS]
 #                                 Run it with scripts/run_tests.sh and record its result. <run> is
 #                                 `suite` or `plan:<Name>`.
@@ -24,8 +26,8 @@
 # Results are kept in .savedatafolder/bump-check-full-suite.state, each with the code fingerprint
 # it ran on; a result recorded on other code doesn't count.
 #
-# Every launch replaces the logs in .savedatafolder/<version>/, so when an in-game run ends, its logs
-# are copied to .savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/ (with
+# Every launch replaces the logs in .savedatafolder/<version>/ (.savedatafolder/smoke/<version>/ for a
+# smoke run), so when a run that starts the game ends, its logs are copied to .savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/ (with
 # `plan_` for `plan:`). The newest 5 copies of each run are kept.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
@@ -47,6 +49,7 @@ MARKER=".full_suite"
 FRAMEWORK="$(bump_check_test_framework)"
 UNIT_TESTS="$(bump_check_unit_test_projects)"
 mapfile -t VERSIONS < <(bump_check_test_versions)
+mapfile -t SMOKE_VERSIONS < <(bump_check_smoke_versions)
 FINGERPRINT="$(bump_check_fingerprint)"
 
 # Each test plan's name (the first <name> in its file, which run_tests.sh --plan matches).
@@ -61,9 +64,12 @@ mapfile -t PLANS < <(plan_names)
 
 # Every run the release needs, as "<version> <run>".
 runs() {
-    [[ -z "$UNIT_TESTS" ]] || echo "all unit"
-    [[ -n "$FRAMEWORK" ]] || return 0
     local version plan
+    [[ -z "$UNIT_TESTS" ]] || echo "all unit"
+    for version in "${SMOKE_VERSIONS[@]}"; do
+        echo "$version smoke"
+    done
+    [[ -n "$FRAMEWORK" ]] || return 0
     for version in "${VERSIONS[@]}"; do
         echo "$version suite"
         for plan in "${PLANS[@]}"; do
@@ -96,14 +102,19 @@ valid_run() {
 
 # Copies the logs of the launch that just ended to a new folder in $LOGS and prints its path. Like
 # wait_for_test_runner.sh, it takes a log to be from an earlier launch if launch-build.log is newer.
+# A smoke run writes logs before launch-build.log too, so for that, $3 is a file made when it started.
 save_logs() {
     local version="$1" run="$2"
     local source=".savedatafolder/$version" parent="$LOGS/$version-${run//[:\/]/_}"
-    local build_log="$source/launch-build.log" target file
+    local first_file="$source/launch-build.log" target file
+    if [[ "$run" == smoke ]]; then
+        source=".savedatafolder/smoke/$version"
+        first_file="$3"
+    fi
     target="$parent/$(date +%Y%m%d-%H%M%S-%N)"
     mkdir -p "$target"
     for file in "$source"/*.log; do
-        if [[ -f "$file" && ! "$build_log" -nt "$file" ]]; then
+        if [[ -f "$file" && ! "$first_file" -nt "$file" ]]; then
             cp -p -- "$file" "$target/"
         fi
     done
@@ -122,6 +133,12 @@ record_status() {
     local failure="tests failed"
     # run_unit_tests.sh exits with 1 for a failed build too.
     [[ "$run" != unit ]] || failure="build or tests failed"
+    [[ "$run" != smoke ]] || failure="the game logged errors"
+    # smoke.sh stops a game that timed out, so that is its result.
+    if [[ "$run" == smoke && "$status" == 124 ]]; then
+        record "$version" "$run" failed "timed out"
+        exit "$status"
+    fi
     case "$status" in
         0) record "$version" "$run" passed ;;
         1) record "$version" "$run" failed "$failure" ;;
@@ -155,8 +172,8 @@ show_status() {
 }
 
 require_tests() {
-    if [[ -z "$FRAMEWORK" && -z "$UNIT_TESTS" ]]; then
-        echo "This mod has no test project; bump_version.sh doesn't require $MARKER for it."
+    if [[ -z "$FRAMEWORK" && -z "$UNIT_TESTS" && ${#SMOKE_VERSIONS[@]} -eq 0 ]]; then
+        echo "This mod has no test project and supports none of ${BUMP_CHECK_SMOKE_VERSIONS[*]}; bump_version.sh doesn't require $MARKER for it."
         exit 0
     fi
     if [[ -n "$FRAMEWORK" && ${#VERSIONS[@]} -eq 0 ]]; then
@@ -174,6 +191,7 @@ case "$command" in
             echo "In-game test framework: $FRAMEWORK"
             echo "In-game test versions: ${VERSIONS[*]}"
         fi
+        [[ ${#SMOKE_VERSIONS[@]} -eq 0 ]] || echo "Smoke run versions: ${SMOKE_VERSIONS[*]}"
         echo "Code fingerprint: $FINGERPRINT"
         echo
         echo "Runs, one at a time:"
@@ -194,9 +212,17 @@ case "$command" in
             echo "The unit tests can't be waited for and take no options; use: $0 run all unit" >&2
             exit 4
         fi
+        if [[ "$run" == smoke && "$command" == wait ]]; then
+            echo "A smoke run can't be waited for; use: $0 run $version smoke" >&2
+            exit 4
+        fi
+        started="$(mktemp)"
+        trap 'rm -f "$started"' EXIT
         set +e
         if [[ "$run" == unit ]]; then
             OBJ_DIR="${OBJ_DIR:-obj/agent}" scripts/run_unit_tests.sh
+        elif [[ "$run" == smoke ]]; then
+            scripts/smoke.sh "$@" "$version"
         elif [[ "$command" == run ]]; then
             run_args=()
             [[ "$run" == plan:* ]] && run_args+=(--plan "${run#plan:}")
@@ -209,8 +235,8 @@ case "$command" in
         fi
         status=$?
         set -e
-        if [[ "$run" != unit && "$status" =~ ^[01235]$ ]]; then
-            save_logs "$version" "$run" || echo "Could not save the logs of this run." >&2
+        if [[ "$run" != unit && "$status" =~ ^[01235]$ || "$run" == smoke && "$status" == 124 ]]; then
+            save_logs "$version" "$run" "$started" || echo "Could not save the logs of this run." >&2
         fi
         record_status "$version" "$run" "$status"
         ;;
@@ -248,7 +274,7 @@ case "$command" in
         echo "Recorded results cleared."
         ;;
     *)
-        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
         [[ "$command" == -h || "$command" == --help ]] && exit 0
         exit 4
         ;;

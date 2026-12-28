@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- Tests the parts of SmokeTest/ that use no game types. -->
+    <ItemGroup>
+        <Compile Include="..\SmokeTest\DroppedDefs.cs" Link="SmokeTest\DroppedDefs.cs" />
+    </ItemGroup>
+    <ItemGroup>
+        <Using Include="Xunit" />
+    </ItemGroup>
+</Project>

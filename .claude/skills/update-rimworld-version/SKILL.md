@@ -88,7 +88,7 @@ Use the `decompiler-mcp` skill. `Assembly-CSharp` is registered for each version
 
 - Tests whose expectations legitimately differ on the target get `#if ... #else ... #endif` around the whole test or the differing expectation, with a one-line comment saying why.
 - Add a regression test, under the same version condition as the code, for each runtime difference you fixed in step 3 (e.g. a re-targeted patch that now runs), and for whatever the version files ask for. If it can run without the game and the mod has a `<Mod>.UnitTests` project, it goes there. Otherwise it's a DevTools test (`MainMenu`, or `Playing` when it needs a map; put it in the fixture that already covers that patch) that calls the real code path, with `[ErrorsAllowed(...)]` for expected log output.
-- If the target isn't a DevTools version, in-game behaviour on it can't be tested automatically. List what the user should check in the game instead.
+- If the target isn't a DevTools version, in-game behaviour on it can't be tested automatically beyond a smoke run (step 5). List what the user should check in the game instead.
 - Shared test helpers with per-version bodies go in the test project root.
 
 ## 5. Verify
@@ -99,9 +99,10 @@ Use the `decompiler-mcp` skill. `Assembly-CSharp` is registered for each version
     - **On the target**, if it's a DevTools version: the whole suite once, unfiltered (`scripts/run_tests.sh <target>`). The port changes what every test runs on, so all of them cover it. Use `--filter` for the runs while fixing failures.
     - **On each other DevTools version the mod supports**: only the fixtures that cover shared code you changed, or that you added or changed tests in (`scripts/run_tests.sh --filter 'class == FooTests || class == BarTests' <version>`). A test inside an `#if` for the target doesn't exist there, and a filter that matches no test exits with code 2. Skip the run if nothing that compiles for that version changed.
     - Every test must pass. Fix a failure the port causes; report one that the source version has too.
-4. Summarize for the user:
+4. If the mod supports versions before 1.6: `scripts/smoke.sh` for the target if it is one of them, and for each other one whose code or files changed (CLAUDE.md, "Smoke runs on 1.3 to 1.5"). It checks that the mod loads and a map runs without errors.
+5. Summarize for the user:
     - project-file changes, and each version-specific code branch and why
-    - tests added, and the result of each test run, per version
+    - tests added, and the result of each test and smoke run, per version
     - what to confirm in the game
     - anything left for them, such as shared-tooling issues, integrations built against another mod's assembly for an older version, and `.deps/refs` DLLs you force-added
     - for 1.7, the number of warnings left alone, and that `/fix-17-warnings` fixes them (agents can't start that skill)

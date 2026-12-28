@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimWorld;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Verse;
@@ -171,12 +172,14 @@ internal sealed class SmokeTestRunner : MonoBehaviour
             return;
         }
         ErrorLog.Write("Reached the main menu");
-        if (!TestedModIsRunning())
+        var testedMod = FindTestedMod();
+        if (testedMod == null)
         {
             ErrorLog.Error("The mod isn't running: the game turned it off or didn't find it");
             Quit();
             return;
         }
+        ReportDroppedDefs(testedMod);
         step = WaitForMap;
         // Without a game, this scene makes the one that -quicktest gives.
         SceneManager.LoadScene(GenScene.PlaySceneName);
@@ -216,11 +219,43 @@ internal sealed class SmokeTestRunner : MonoBehaviour
     }
 
     // smoke.sh passes the mod's package ID as -smoketestmod=<id>.
-    private static bool TestedModIsRunning() =>
+    private static ModContentPack? FindTestedMod() =>
         GenCommandLine.TryGetCommandLineArg("smoketestmod", out var packageId)
-        && LoadedModManager.RunningMods.Any(mod =>
-            string.Equals(mod.PackageId, packageId, StringComparison.OrdinalIgnoreCase)
-        );
+            ? LoadedModManager.RunningMods.FirstOrDefault(mod =>
+                string.Equals(mod.PackageId, packageId, StringComparison.OrdinalIgnoreCase)
+            )
+            : null;
+
+    // Reads the mod's files as they are, without what XML patches add, remove or change.
+    private static void ReportDroppedDefs(ModContentPack mod)
+    {
+        // From 1.6 on, the game logs an error for these defs itself.
+        if (VersionControl.CurrentMinor >= 6)
+        {
+            return;
+        }
+        // Not mod.LoadDefs(), which logs an error when the mod's defs are already loaded.
+        foreach (var file in DirectXmlLoader.XmlAssetsInModFolder(mod, "Defs/"))
+        {
+            // The game has already reported a file that isn't valid XML.
+            if (file.xmlDoc == null)
+            {
+                continue;
+            }
+            foreach (var def in DroppedDefs.Find(file.xmlDoc, IsDefClass, IsActive))
+            {
+                ErrorLog.Error(
+                    $"The game left out {def}, since no def class has that name: {file.FullFilePath}"
+                );
+            }
+        }
+    }
+
+    // The game keeps the IDs of active mods in lower case.
+    private static bool IsActive(string packageId) => ModsConfig.IsActive(packageId.ToLower());
+
+    private static bool IsDefClass(string name) =>
+        typeof(Def).IsAssignableFrom(GenTypes.GetTypeInAnyAssembly(name));
 
     private void Quit()
     {
