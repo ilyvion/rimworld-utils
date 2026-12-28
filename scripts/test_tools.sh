@@ -45,7 +45,7 @@ selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 
 needed=()
 { selected dotnet || selected scripts || selected testkit; } && needed+=(dotnet)
-selected scripts && needed+=(node python3 rg ssh-keygen)
+selected scripts && needed+=(jq node python3 rg ssh-keygen)
 selected lint && needed+=(python3 uvx)
 missing=()
 for command in "${needed[@]}"; do

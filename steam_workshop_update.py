@@ -32,8 +32,10 @@ logs in with the credentials and writes the new session to the file.
 import argparse
 import base64
 import collections
+import contextlib
 import gzip
 import hashlib
+import http.client
 import json
 import os
 import random
@@ -42,9 +44,11 @@ import socket
 import struct
 import sys
 import time
+import traceback
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ElementTree
+import zlib
 
 import rsa
 import websocket
@@ -112,7 +116,7 @@ ERESULT_NAMES = {
 TRANSIENT_ERESULTS = {2, 3, 10, 16, 20, 48}
 CODE_MISMATCH_ERESULTS = {65, 88}
 
-NETWORK_ERRORS = (OSError, websocket.WebSocketException)
+NETWORK_ERRORS = (OSError, http.client.HTTPException, websocket.WebSocketException)
 
 
 class SteamError(Exception):
@@ -123,6 +127,37 @@ class SteamError(Exception):
             text += f": {message}"
         super().__init__(text)
         self.eresult = eresult
+
+
+class ResponseError(RuntimeError):
+    """Steam sent something this script can't read. Trying again wouldn't help, so update_item doesn't."""
+
+
+@contextlib.contextmanager
+def reading(what):
+    """Turns the exceptions that reading a malformed response raises into a ResponseError."""
+    try:
+        yield
+    except (
+        AttributeError,
+        EOFError,
+        LookupError,
+        TypeError,
+        ValueError,
+        gzip.BadGzipFile,
+        struct.error,
+        zlib.error,
+    ) as e:
+        raise ResponseError(f"Unexpected response from Steam while reading {what}: {type(e).__name__}: {e}") from e
+
+
+@contextlib.contextmanager
+def during(method):
+    """Adds the name of the Steam method that was called to a ResponseError."""
+    try:
+        yield
+    except ResponseError as e:
+        raise ResponseError(f"{e} (during {method})") from e
 
 
 # Protobuf wire format
@@ -161,10 +196,20 @@ def pb_string(field, value):
     return pb_bytes(field, value.encode("utf-8"))
 
 
+def _take(data, offset, length):
+    """Returns the next bytes and the offset after them."""
+    end = offset + length
+    if end > len(data):
+        raise ValueError("the message is cut off")
+    return bytes(data[offset:end]), end
+
+
 def _read_varint(data, offset):
     result = 0
     shift = 0
     while True:
+        if offset >= len(data):
+            raise ValueError("the message is cut off")
         byte = data[offset]
         offset += 1
         result |= (byte & 0x7F) << shift
@@ -173,6 +218,7 @@ def _read_varint(data, offset):
         shift += 7
 
 
+@reading("a message")
 def pb_decode(data):
     """Decodes a protobuf message into {field number: [raw values]}."""
     fields = {}
@@ -183,15 +229,14 @@ def pb_decode(data):
         if wire_type == 0:
             value, offset = _read_varint(data, offset)
         elif wire_type == 1:
-            value = int.from_bytes(data[offset : offset + 8], "little")
-            offset += 8
+            value, offset = _take(data, offset, 8)
+            value = int.from_bytes(value, "little")
         elif wire_type == 2:
             length, offset = _read_varint(data, offset)
-            value = bytes(data[offset : offset + length])
-            offset += length
+            value, offset = _take(data, offset, length)
         elif wire_type == 5:
-            value = int.from_bytes(data[offset : offset + 4], "little")
-            offset += 4
+            value, offset = _take(data, offset, 4)
+            value = int.from_bytes(value, "little")
         else:
             raise ValueError(f"Unsupported protobuf wire type {wire_type}")
         fields.setdefault(key >> 3, []).append(value)
@@ -203,9 +248,19 @@ def pb_first(fields, field, default=None):
     return values[0] if values else default
 
 
+def pb_int(fields, field, default=None):
+    """Like pb_first, for a number. The error doesn't show the value, which could be a login token."""
+    value = pb_first(fields, field, default)
+    with reading("a number"):
+        if value is not None and not isinstance(value, int):
+            raise TypeError(f"field {field} isn't a number")
+    return value
+
+
 def pb_text(fields, field, default=""):
     value = pb_first(fields, field)
-    return value.decode("utf-8") if value is not None else default
+    with reading("a text"):
+        return value.decode("utf-8") if value is not None else default
 
 
 # Steam CM connection
@@ -246,13 +301,15 @@ class CMConnection:
                 self._unpack(data)
         return self._pending.popleft()
 
+    @reading("a packet")
     def _unpack(self, packet):
         (raw_emsg,) = struct.unpack_from("<I", packet)
         if not raw_emsg & PROTO_MASK:
             return
         (header_length,) = struct.unpack_from("<I", packet, 4)
-        header = pb_decode(packet[8 : 8 + header_length])
-        body = packet[8 + header_length :]
+        header, body_offset = _take(packet, 8, header_length)
+        header = pb_decode(header)
+        body = packet[body_offset:]
         emsg = raw_emsg & ~PROTO_MASK
 
         if emsg != EMSG_MULTI:
@@ -266,8 +323,8 @@ class CMConnection:
         offset = 0
         while offset < len(payload):
             (size,) = struct.unpack_from("<I", payload, offset)
-            self._unpack(payload[offset + 4 : offset + 4 + size])
-            offset += 4 + size
+            inner_packet, offset = _take(payload, offset + 4, size)
+            self._unpack(inner_packet)
 
     def call(self, method, body):
         """Calls a unified service method, as a logged-on user once logon() has succeeded."""
@@ -288,16 +345,17 @@ class CMConnection:
             job = int.from_bytes(os.urandom(8), "big") & 0x7FFFFFFFFFFFFFFF
             self.send(EMSG_SERVICE_METHOD_CALL_NON_AUTHED, body, job_source=job, target_job_name=method, realm=1)
 
-        while True:
-            emsg, header, response = self.receive()
-            if emsg == EMSG_CLIENT_LOGGED_OFF:
-                raise SteamError("Steam session", pb_first(pb_decode(response), 1, 2), "logged off by Steam")
-            if pb_first(header, 11) != job:
-                continue
-            eresult = pb_first(header, 13, 2)
-            if eresult != ERESULT_OK:
-                raise SteamError(method, eresult, pb_text(header, 14, None))
-            return pb_decode(response)
+        with during(method):
+            while True:
+                emsg, header, response = self.receive()
+                if emsg == EMSG_CLIENT_LOGGED_OFF:
+                    raise SteamError("Steam session", pb_int(pb_decode(response), 1, 2), "logged off by Steam")
+                if pb_first(header, 11) != job:
+                    continue
+                eresult = pb_int(header, 13, 2)
+                if eresult != ERESULT_OK:
+                    raise SteamError(method, eresult, pb_text(header, 14, None))
+                return pb_decode(response)
 
     def logon(self, refresh_token, steamid, account_name):
         body = (
@@ -313,15 +371,16 @@ class CMConnection:
         )
         self.send(EMSG_CLIENT_LOGON, body, steamid=steamid)
 
-        while True:
-            emsg, header, response = self.receive()
-            if emsg == EMSG_CLIENT_LOG_ON_RESPONSE:
-                break
-        eresult = pb_first(pb_decode(response), 1, 2)
-        if eresult != ERESULT_OK:
-            raise SteamError("ClientLogon", eresult)
-        self.steamid = pb_first(header, 1, steamid)
-        self.session_id = pb_first(header, 2, 0)
+        with during("ClientLogon"):
+            while True:
+                emsg, header, response = self.receive()
+                if emsg == EMSG_CLIENT_LOG_ON_RESPONSE:
+                    break
+            eresult = pb_int(pb_decode(response), 1, 2)
+            if eresult != ERESULT_OK:
+                raise SteamError("ClientLogon", eresult)
+            self.steamid = pb_int(header, 1, steamid)
+            self.session_id = pb_int(header, 2, 0)
 
     def log_off(self):
         if self.session_id:
@@ -340,13 +399,13 @@ def machine_id(account_name):
 
 def fetch_cm_endpoints():
     url = f"{WEBAPI_BASE}/ISteamDirectory/GetCMListForConnect/v1/?cellid=0&cmtype=websockets"
-    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT) as response:
+    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT) as response, reading("the list of CM servers"):
         servers = json.load(response)["response"]["serverlist"]
-    servers = [s for s in servers if s.get("type") == "websockets" and s.get("realm") == "steamglobal"]
-    if not servers:
+        servers = [s for s in servers if s.get("type") == "websockets" and s.get("realm") == "steamglobal"]
+        servers.sort(key=lambda s: float(s.get("wtd_load", 0)))
+        candidates = [s["endpoint"] for s in servers[:10]]
+    if not candidates:
         raise ConnectionError("Steam returned no WebSocket CM servers")
-    servers.sort(key=lambda s: float(s.get("wtd_load", 0)))
-    candidates = [s["endpoint"] for s in servers[:10]]
     random.shuffle(candidates)
     return candidates
 
@@ -374,8 +433,11 @@ def submit_guard_code(cm, client_id, steamid, shared_secret):
 
 def authenticate(cm, username, password, shared_secret, persistence):
     """Runs the credential login flow over the CM connection and returns (refresh token, SteamID)."""
-    rsa_key = cm.call("Authentication.GetPasswordRSAPublicKey#1", pb_string(1, username))
-    public_key = rsa.PublicKey(int(pb_text(rsa_key, 1), 16), int(pb_text(rsa_key, 2), 16))
+    method = "Authentication.GetPasswordRSAPublicKey#1"
+    rsa_key = cm.call(method, pb_string(1, username))
+    with during(method), reading("the password's encryption key"):
+        public_key = rsa.PublicKey(int(pb_text(rsa_key, 1), 16), int(pb_text(rsa_key, 2), 16))
+        key_timestamp = pb_int(rsa_key, 3, 0)
     encrypted_password = base64.b64encode(rsa.encrypt(password.encode("utf-8"), public_key)).decode("ascii")
 
     device_details = (
@@ -384,21 +446,25 @@ def authenticate(cm, username, password, shared_secret, persistence):
         + pb_varint(3, OS_WIN11)
         + pb_varint(4, 1)
     )
+    method = "Authentication.BeginAuthSessionViaCredentials#1"
     session = cm.call(
-        "Authentication.BeginAuthSessionViaCredentials#1",
+        method,
         pb_string(2, username)
         + pb_string(3, encrypted_password)
-        + pb_varint(4, pb_first(rsa_key, 3, 0))
+        + pb_varint(4, key_timestamp)
         + pb_varint(5, 0)
         + pb_varint(7, persistence)
         + pb_string(8, "Unknown")
         + pb_bytes(9, device_details),
     )
-    client_id = pb_first(session, 1)
-    request_id = pb_first(session, 2)
-    interval = struct.unpack("<f", struct.pack("<I", pb_first(session, 3, 0)))[0] or 1.0
-    steamid = pb_first(session, 5)
-    guards = {pb_first(pb_decode(c), 1) for c in session.get(4, [])}
+    with during(method), reading("the login session"):
+        client_id = pb_int(session, 1)
+        request_id = pb_first(session, 2)
+        interval = struct.unpack("<f", struct.pack("<I", pb_int(session, 3, 0)))[0] or 1.0
+        steamid = pb_int(session, 5)
+        guards = {pb_int(pb_decode(c), 1) for c in session.get(4, [])}
+        if client_id is None or steamid is None or not isinstance(request_id, bytes):
+            raise ValueError("a field is missing or has the wrong type")
 
     if GUARD_NONE not in guards:
         if GUARD_DEVICE_CODE in guards:
@@ -416,14 +482,15 @@ def authenticate(cm, username, password, shared_secret, persistence):
             raise RuntimeError(f"Steam requires an unsupported login confirmation (types {sorted(guards)}).")
 
     deadline = time.monotonic() + AUTH_POLL_TIMEOUT
+    method = "Authentication.PollAuthSessionStatus#1"
     while True:
-        status = cm.call(
-            "Authentication.PollAuthSessionStatus#1", pb_varint(1, client_id) + pb_bytes(2, request_id)
-        )
-        refresh_token = pb_text(status, 3)
+        status = cm.call(method, pb_varint(1, client_id) + pb_bytes(2, request_id))
+        with during(method):
+            refresh_token = pb_text(status, 3)
+            new_client_id = pb_int(status, 1)
         if refresh_token:
             return refresh_token, steamid
-        client_id = pb_first(status, 1) or client_id
+        client_id = new_client_id or client_id
         if time.monotonic() > deadline:
             raise TimeoutError("Timed out waiting for Steam to approve the login.")
         time.sleep(interval)
@@ -436,30 +503,32 @@ def fetch_public_details(item_id):
     """Returns the item's public details from the Web API, or None when Steam won't show them (e.g. a hidden item)."""
     data = urllib.parse.urlencode({"itemcount": 1, "publishedfileids[0]": item_id}).encode("ascii")
     url = f"{WEBAPI_BASE}/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
-    with urllib.request.urlopen(url, data=data, timeout=HTTP_TIMEOUT) as response:
+    with urllib.request.urlopen(url, data=data, timeout=HTTP_TIMEOUT) as response, reading("the item's details"):
         details = json.load(response)["response"]["publishedfiledetails"][0]
-    if details.get("result") != ERESULT_OK:
-        return None
-    return {
-        "title": details.get("title", ""),
-        "appid": details.get("consumer_app_id"),
-        "tags": [t["tag"] for t in details.get("tags", [])],
-        "description": details.get("description", ""),
-    }
+        if details.get("result") != ERESULT_OK:
+            return None
+        return {
+            "title": details.get("title", ""),
+            "appid": details.get("consumer_app_id"),
+            "tags": [t["tag"] for t in details.get("tags", [])],
+            "description": details.get("description", ""),
+        }
 
 
 def fetch_session_details(cm, item_id):
-    response = cm.call("PublishedFile.GetDetails#1", pb_fixed64(1, item_id) + pb_varint(2, 1))
-    details = pb_decode(pb_first(response, 1, b""))
-    eresult = pb_first(details, 1, 2)
-    if eresult != ERESULT_OK:
-        raise SteamError(f"Reading Workshop item {item_id}", eresult)
-    return {
-        "title": pb_text(details, 16),
-        "appid": pb_first(details, 5),
-        "tags": [pb_text(pb_decode(t), 1) for t in details.get(52, [])],
-        "description": pb_text(details, 17),
-    }
+    method = "PublishedFile.GetDetails#1"
+    response = cm.call(method, pb_fixed64(1, item_id) + pb_varint(2, 1))
+    with during(method):
+        details = pb_decode(pb_first(response, 1, b""))
+        eresult = pb_int(details, 1, 2)
+        if eresult != ERESULT_OK:
+            raise SteamError(f"Reading Workshop item {item_id}", eresult)
+        return {
+            "title": pb_text(details, 16),
+            "appid": pb_int(details, 5),
+            "tags": [pb_text(pb_decode(t), 1) for t in details.get(52, [])],
+            "description": pb_text(details, 17),
+        }
 
 
 def same_tags(a, b):
@@ -730,6 +799,8 @@ def main():
         )
         return 0
     except (*NETWORK_ERRORS, RuntimeError, SteamError, ElementTree.ParseError, UnicodeDecodeError) as e:
+        if isinstance(e, ResponseError):
+            traceback.print_exc()
         print(f"Error: {e}", file=sys.stderr)
         return 1
 

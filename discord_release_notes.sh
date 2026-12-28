@@ -26,6 +26,12 @@ post=false
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --title | --pre-header)
+      if [ "$#" -lt 2 ]; then
+        echo "$1 needs a value." >&2
+        exit 2
+      fi
+      ;;&
     --title)
       title="$2"
       shift 2
@@ -45,6 +51,12 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+for variable in VERSION CHANGELOG_CONTENT; do
+  if [ -z "${!variable:-}" ]; then
+    echo "$variable must be set." >&2
+    exit 2
+  fi
+done
 if [ "$post" = true ] && [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
   echo "--post requires DISCORD_WEBHOOK_URL to be set." >&2
   exit 2
@@ -108,8 +120,8 @@ def shortcut_reference(m):
 text = re.sub(r"\[([^\]]+)\]\[([^\]]*)\]", full_reference, text)
 # [label]
 text = re.sub(r"\[([^\]]+)\](?![\[(:])", shortcut_reference, text)
-# Inline links
-text = re.sub(r"\]\((https?:[^)>\s]+)\)", r"](<\1>)", text)
+# Inline links, whose URLs can contain pairs of parentheses
+text = re.sub(r"\]\((https?:(?:[^()>\s]|\([^()>\s]*\))+)\)", r"](<\1>)", text)
 text = re.sub(r"^### (.*)$", r"**\1**", text, flags=re.M)
 
 print(text)
