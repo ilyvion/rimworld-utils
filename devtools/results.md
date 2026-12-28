@@ -84,28 +84,12 @@ The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> 
 `MarkdownReport` output includes the grep-able summary sentence
 `{completed} tests were completed in {time} with {passed} passed, {failed} failed, and {skipped} skipped.` (durations `1.23s` or `12.34ms`) and a shields.io badge line `https://img.shields.io/badge/Tests-{passed}%20passed[%2c%20{failed}%20failed]-{success|red}`, plus per-fixture tables and `<pre>` failure blocks with HTML-encoded messages. Counts exclude `NotRun`.
 
-## Custom output formatting: CONFIRMED
+## Custom output
 
-The user's recollection is correct. Commits `f58913b` ("Add writer and report interfaces for custom logging and reporting implementations") and `7e73e91` ("Add ILogWriter and ITestReport for configurable logging and test report generation") add `ILogWriter` and `ITestReport`, selected by type name in `Configs/UnitTestConfig.xml`. Formatting of individual lines (`Test.StatusMessage`) is fixed; you customise the sink (`ILogWriter`, receives already-formatted strings) and get a structured post-run hook (`ITestReport`, receives the full `ITestGroup` tree). There are no output templates or XML defs.
+In `Configs/UnitTestConfig.xml`, `<writer>` names the class that writes the output and `<report>` one that makes a report after the run. The format of the lines themselves (`Test.StatusMessage`) is fixed.
 
-Sketch of a sink that mirrors DevTools output into `Player.log` with markers so the existing RimTest-style `until rg -q ... Player.log` flow works _(untested)_:
-
-```csharp
-internal sealed class PlayerLogWriter : ILogWriter
-{
-    public PlayerLogWriter(Logger logger)
-    {
-        // Logger drops every message unless this file exists.
-        if (!File.Exists(logger.LogConfig.FullPath))
-            File.WriteAllText(logger.LogConfig.FullPath, string.Empty);
-    }
-    public void PostInit() => Log.Message("[DevTools] TESTING START");
-    public void Flush() { }
-    public void WriteLine(string message) => Log.Message("[DevTools] " + message);
-    public void Dispose() => Log.Message("[DevTools] TESTING END");  // runs when the runner finishes
-}
-```
-with `<writer>MyMod.Tests.PlayerLogWriter</writer>`. Failed lines also reach `Log.Message` (not warnings), so they do not trip the failure watcher. `Dispose` runs on runner completion (`DevLog.DisableLogger` in a `using`), also when the run throws, but not on a hard crash.
+- **`ILogWriter`** receives each line already formatted. Its constructor has to create `Test.log` if it doesn't exist, because `Logger` calls neither `PostInit` nor `WriteLine` without that file. `Dispose` runs when the runner finishes, also when the run throws, but not when the game crashes.
+- **`ITestReport`** receives the full `ITestGroup` tree after the run.
 
 ## Getting the results of a run
 

@@ -2,13 +2,11 @@
 
 A Roslyn incremental source generator that turns a small, declarative class hierarchy into a Rust-style tagged union: implicit conversion operators from each case's "wrapped" value(s), plus `Match`/`Switch` helpers that give call sites compiler-enforced exhaustiveness.
 
-## The net481 / netstandard2.0 mismatch — do you need to do anything?
+## Target frameworks
 
-No. This is already handled; the section below is just so you understand *why* it works, since it can look surprising at first.
+The generator works the same for every RimWorld version. `Common.props` builds a mod for `net10.0` on RimWorld 1.7 and for `net481` on 1.3 to 1.6, while `TaggedUnions.csproj` targets `netstandard2.0`. The two are independent: a Roslyn source generator runs inside the C# compiler (`csc`/VBCSCompiler, or the IDE's live analysis host), which loads `netstandard2.0` generators whatever the compiled project targets.
 
-RimWorld mods in this family target `net481` (set in `Common.props`). A Roslyn *source generator*, however, doesn't run as part of your mod's runtime — it runs inside the C# compiler process itself (`csc`/VBCSCompiler, or the IDE's live analysis host), which is why generator projects must target `netstandard2.0`: that's the TFM the compiler host can always load, regardless of what TFM the project being compiled targets. `TaggedUnions.csproj` targets `netstandard2.0` for exactly this reason.
-
-Because of that split, a generator is referenced differently from a normal library:
+A generator is therefore referenced differently from a normal library:
 
 ```xml
 <ProjectReference Include="...\TaggedUnions\TaggedUnions.csproj"
@@ -16,7 +14,7 @@ Because of that split, a generator is referenced differently from a normal libra
 ```
 
 - `OutputItemType="Analyzer"` tells MSBuild to load `TaggedUnions.dll` into the compiler as an analyzer/generator, not as a normal reference.
-- `ReferenceOutputAssembly="false"` means your mod's assembly does **not** get a runtime dependency on `TaggedUnions.dll` — nothing from `netstandard2.0` ends up shipping inside your `net481` mod. At runtime, all that exists is the plain C# the generator emitted (properties, operators, `Match`/`Switch` methods) as ordinary source, compiled straight into your assembly like any other code.
+- `ReferenceOutputAssembly="false"` means your mod's assembly does **not** get a runtime dependency on `TaggedUnions.dll` — nothing from `netstandard2.0` ends up shipping inside your mod. At runtime, all that exists is the plain C# the generator emitted (properties, operators, `Match`/`Switch` methods) as ordinary source, compiled straight into your assembly like any other code.
 
 `Common.props` already sets this up for you (see below) — you never write that `ProjectReference` by hand.
 
@@ -35,7 +33,7 @@ Set `UseTaggedUnions` to `true` **before** importing `Common.props` in your mod'
 
 No package reference, no attribute-only assembly to add — the generator injects its own `[TaggedUnions.TaggedUnion]` marker attribute into your compilation automatically. Nothing else to install.
 
-C# 12 primary constructors (used by the shorthand form below) already work under `net481` here because `Common.props` sets `LangVersion=latest` and pulls in `PolySharp`, regardless of the runtime TFM.
+C# 12 primary constructors (used by the shorthand form below) work on every RimWorld version, because `Common.props` sets `LangVersion` to `latest` for both target frameworks.
 
 ## Authoring a union
 
