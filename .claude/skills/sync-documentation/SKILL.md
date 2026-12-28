@@ -13,12 +13,14 @@ The raw arguments are: $ARGUMENTS
 
 **Parse the arguments as follows:**
 
-- Any tokens that name existing files in the repo are `<DOC-FILE...>`, the documents to bring up to date. If none are given, default to whichever of `README.md`, `SteamDescription.txt`, and `About/About.xml`'s `<description>` element exist at the repo root.
+- Any tokens that name existing files in the repo are `<DOC-FILE...>`, the documents to bring up to date. If none are given, default to whichever of these exist: `README.md`, `SteamDescription.txt` and `About/About.xml`'s `<description>` element in the mod's root, and the `.md` files of its wiki, the sibling repository `../<mod>.wiki`.
 - Everything else is `[ADDITIONAL-INSTRUCTIONS...]`. If present, adhere to it as best you can alongside the rest of this task.
 
 ## Main task
 
 Bring `<DOC-FILE...>` up to date with the current state of the mod.
+
+Run `scripts/doc_check.sh` from the mod's root before you start, and again after the last edit. Fix every `PROBLEM` it prints about a document in scope, and every one about `<modVersion>` even when `About/About.xml` isn't in scope; report the others to the user. When you know which features changed, pass their names as arguments to find where the documents mention them.
 
 To understand how the mod has evolved, at minimum:
 
@@ -35,10 +37,10 @@ Keep the existing tone and structure where they still work, and avoid adding inf
 
 If more than one document is in scope, also check them against each other for consistency — same facts, no contradictions — even where wording or level of detail reasonably differs between them (e.g. `SteamDescription.txt` is typically terser than `README.md`).
 
-`SteamDescription.txt` must not mention which RimWorld versions the mod supports at all. Remove any such mention you find there, and don't copy one over from another document.
+`SteamDescription.txt` must not mention which RimWorld versions the mod supports at all. Remove any such mention you find there, also one that the script's pattern misses, and don't copy one over from another document.
 
-`SteamDescription.txt` must be shorter than 8000 characters. After editing it, verify this with `wc -c SteamDescription.txt` (or a full `wc` invocation).
+If `About/About.xml` has no `<modVersion>`, add it right after `<supportedVersions>`, with the `<VersionPrefix>` from `Directory.Build.props` as its value. If the two values differ, ask the user which is correct. The attribute that the script asks for is written `<modVersion IgnoreIfNoMatchingField="True">1.2.3</modVersion>`; RimWorld only has the field from 1.4 on.
 
-`About/About.xml` must have a `<modVersion>` element, placed right after `<supportedVersions>`, whose value is the `<VersionPrefix>` in `Directory.Build.props`. If it's missing, add it; if its value differs, ask the user which is correct. If `<supportedVersions>` lists any version older than 1.4, the element needs `IgnoreIfNoMatchingField="True"` (`<modVersion IgnoreIfNoMatchingField="True">1.2.3</modVersion>`), since RimWorld only has the field from 1.4 on; otherwise it has no attribute. Do this even when `About/About.xml`'s `<description>` isn't one of the documents in scope.
+The wiki is a git repository of its own, so tell the user when you changed files there. Its pages can go into more detail than the other documents: correct what is wrong and add what a page's subject is missing, but don't shorten them to an overview.
 
 If anything needs clarification, or there are multiple reasonable ways to resolve an inconsistency, use the AskUserQuestion tool rather than assuming.

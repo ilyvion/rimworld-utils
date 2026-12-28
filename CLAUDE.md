@@ -265,9 +265,13 @@ When the required version of a dependency changes, such as Laboratory's in `Vers
 - Section order per release: Dependencies, Added, Changed, Fixed.
 - New entries go at the bottom of their section.
 
-After adding or changing entries, run `scripts/steam_changelog_check.sh`. It prints the Unreleased section's size once converted to Steam markup, and warns and exits with 1 if that is over Steam's 8000-byte change note limit (tell the user when it is), if a line contains `.-`, which means two entries are joined on one line (split them), or if there is a double quote, which fails the Steam upload.
+After adding or changing entries, run `scripts/steam_changelog_check.sh`. It prints the Unreleased section's size once converted to Steam markup, and warns and exits with 1 if that is over Steam's 7999-byte change note limit (tell the user when it is), if a line contains `.-`, which means two entries are joined on one line (split them), or if there is a double quote, which fails the Steam upload.
 
 After editing `CHANGELOG.md` or a translated changelog (`Languages/<language>/ChangeLogs/*.md`) directly, run `scripts/changelog_lint.py`. It reports version headers, dates and empty sections that Laboratory's update popup can't show.
+
+## Mod documentation
+
+`scripts/doc_check.sh [KEYWORD...]` checks `<modVersion>` in `About/About.xml`, and that `SteamDescription.txt` is within Steam's size limit and names no RimWorld version. It lists where `README.md`, `SteamDescription.txt`, `About/About.xml` and the wiki (`../<mod>.wiki`) mention the keywords. Run it after editing any of them, and with a changed feature's names to find text that the change makes wrong. The `sync-documentation` skill brings the documents up to date with the mod.
 
 ## Releases
 

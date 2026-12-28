@@ -72,14 +72,14 @@ check "list items lose their indentation, and other lines keep theirs"
     rg -q -F '[*]Uses [b]__result[/b] in [b]a`b[/b].' output && rg -q '^\[\*\]Nested\.' output
 check "steam_markup.sh converts inline code and list items the same way"
 
-# The size includes the line break after the markup. é is two bytes.
+# é is two bytes.
 fits="$(printf 'é%.0s' {1..3999})a"
-run_step check STEAM_MARKUP "$fits" && rg -q -F '8000 bytes' log
-check "a change note of 8000 bytes is accepted"
+run_step check STEAM_MARKUP "$fits" && rg -q -F '7999 bytes (limit 7999)' log
+check "a change note of 7999 bytes is accepted"
 
 ! run_step check STEAM_MARKUP "${fits}a" && rg -q -F "1 bytes over Steam's change note limit" log &&
     rg -q '^::error ' log
-check "a change note over 8000 bytes stops the release"
+check "a change note of 8000 bytes stops the release"
 
 ! run_step check STEAM_MARKUP 'A "quoted" word.' && rg -q -F 'double quote' log && rg -q '^::error ' log
 check "a double quote stops the release"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the size in bytes of CHANGELOG.md's Unreleased section once converted to Steam markup, and
-# warns if it is over Steam's 8000-byte change note limit. Also warns about each line of the section
+# warns if it is over Steam's 7999-byte change note limit. Also warns about each line of the section
 # containing '.-', which means two entries are joined on one line, and about double quotes, which fail
 # the Steam upload. It finds the project from its own path, so it must be called through the project's
 # scripts symlink (scripts/steam_changelog_check.sh).

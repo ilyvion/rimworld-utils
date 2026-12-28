@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""The parts of making a Steam Workshop change note that release_mod.yml and the local scripts share.
+"""The parts of making a Steam Workshop change note that release_mod.yml and the local scripts share,
+and the check of a Workshop description's size.
 
-Usage: scripts/steam_change_note.py prepare|finish|check
+Usage: scripts/steam_change_note.py prepare|finish|check|check-description
 
 Each command reads stdin:
-  prepare  prints changelog Markdown made ready for steamdown, which converts it to Steam markup
-  finish   prints steamdown's markup without the indentation it puts before each [*]
-  check    prints the finished markup's size, and a warning to stderr for each reason why Steam would
-           reject it as a change note
+  prepare            prints changelog Markdown made ready for steamdown, which converts it to Steam markup
+  finish             prints steamdown's markup without the indentation it puts before each [*]
+  check              prints the finished markup's size, and a warning to stderr for each reason why Steam
+                     would reject it as a change note
+  check-description  prints the size of a SteamDescription.txt as steam_workshop_update.py sends it, and
+                     a warning to stderr if it is over Steam's limit
 
 Exit codes:
   0  no problems
-  1  check found a problem
+  1  a check found a problem
   2  usage error
 """
 
 import re
 import sys
 
-# Steam's limit on a change note, in bytes.
-LIMIT = 8000
+# The most bytes of UTF-8 that a change note or a description can have. Steamworks' limit for both is
+# 8000 (k_cchPublishedDocumentChangeDescriptionMax and k_cchPublishedDocumentDescriptionMax), and the
+# buffer of that size that it returns a description in also holds a terminating null.
+LIMIT = 7999
 
 
 def bold(match: re.Match[str]) -> str:
@@ -43,13 +48,22 @@ def finish(markup: str) -> str:
     return re.sub(r"(?m)^[^\S\n]+\[\*\]", "[*]", markup)
 
 
-def check(markup: str) -> bool:
-    size = len(markup.encode())
+def fits(text: str, kind: str) -> bool:
+    size = len(text.encode())
     print(f"{size} bytes (limit {LIMIT})")
-    ok = True
     if size > LIMIT:
-        print(f"warning: {size - LIMIT} bytes over Steam's change note limit", file=sys.stderr)
-        ok = False
+        print(f"warning: {size - LIMIT} bytes over Steam's {kind} limit", file=sys.stderr)
+        return False
+    return True
+
+
+def check_description(text: str) -> bool:
+    return fits(text.replace("\r\n", "\n").rstrip(), "description")
+
+
+def check(markup: str) -> bool:
+    # The line break that ends the input isn't part of the change note.
+    ok = fits(markup.removesuffix("\n"), "change note")
     if '"' in markup:
         print(
             "warning: the markup contains a double quote, which would fail the Steam upload",
@@ -61,12 +75,14 @@ def check(markup: str) -> bool:
 
 def main() -> int:
     command = sys.argv[1] if len(sys.argv) == 2 else ""
-    if command not in ("prepare", "finish", "check"):
+    if command not in ("prepare", "finish", "check", "check-description"):
         print(__doc__, file=sys.stderr)
         return 2
     text = sys.stdin.buffer.read().decode()
     if command == "check":
         return 0 if check(text) else 1
+    if command == "check-description":
+        return 0 if check_description(text) else 1
     converted = prepare(text) if command == "prepare" else finish(text)
     sys.stdout.buffer.write(converted.encode())
     return 0

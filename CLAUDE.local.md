@@ -48,7 +48,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | `.github/workflows/update_steam_description.yml`, the files that it or `release_mod.yml` checks out from this repository, or the imports of `steam_workshop_update.py` | `scripts/release-workflow-tests/test_steam_description.py` |
-| `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh` |
+| `scripts/doc_check.sh` | `scripts/doc-check-tests/test_doc_check.py` |
+| `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh`, and for `steam_change_note.py` also `scripts/doc-check-tests/test_doc_check.py` |
 | The `CheckLaboratoryVersion` and `CheckLaboratoryXml` properties and the XML files of the Laboratory check in `Common.props` | `scripts/build-tests/test_laboratory_version_check.sh`, and the "Build Mod" step's check for `BuiltModPath` |
 | `scripts/replay_warnings.py`, or the saved warnings in `Common.targets` | `scripts/build-tests/test_warning_replay.py`, and the last row |
 | The RimWorld version choices in `Common.props` | `scripts/build-tests/test_rimworld_versions.sh`, and the next row |

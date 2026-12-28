@@ -14,7 +14,7 @@ The steps of a release, in order. Run the commands from the mod's root. Agents o
 
 ## 1. Prepare
 
-- `scripts/doc_check.sh` checks that `About/About.xml` and `Directory.Build.props` have the same version, and that `SteamDescription.txt` is within Steam's limit and names no RimWorld version.
+- `scripts/doc_check.sh` checks that `About/About.xml` and `Directory.Build.props` have the same version, that `<modVersion>` is in the right place and form, and that `SteamDescription.txt` is within Steam's limit and names no RimWorld version.
 - `scripts/changelog_lint.py` and `scripts/steam_changelog_check.sh` check the changelog. `bump_version.sh` runs both again.
 - `scripts/check_harmony.sh` compares the Harmony API that the built assemblies use with the installed Harmony mod's, for each supported RimWorld version. `bump_version.sh` runs it again. Mods compile against the version that `Common.props` pins, which can be newer than the one players have.
 - `scripts/bump_reminder.sh <text>` leaves a reminder for the next release at any time. `bump_version.sh` shows the reminders and refuses to run until their file is deleted; it prints the command for that.

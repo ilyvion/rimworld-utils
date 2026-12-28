@@ -6,16 +6,17 @@
 # Usage: scripts/doc_check.sh [KEYWORD...]
 #
 # Prints:
-#   - whether About/About.xml's <modVersion> matches Directory.Build.props's <VersionPrefix>, and
-#     whether it has IgnoreIfNoMatchingField="True" exactly when <supportedVersions> lists a version
-#     older than 1.4
-#   - SteamDescription.txt's size against the 8000-character limit, and any RimWorld version it mentions
+#   - whether About/About.xml's <modVersion> matches Directory.Build.props's <VersionPrefix>, whether it
+#     comes right after <supportedVersions>, and whether it has IgnoreIfNoMatchingField="True" exactly
+#     when <supportedVersions> lists a version older than 1.4
+#   - SteamDescription.txt's size in bytes against Steam's limit (steam_change_note.py), and any RimWorld
+#     version it mentions
 #   - case-insensitive hits for each KEYWORD in README.md, SteamDescription.txt, About/About.xml and
 #     the sibling <repo>.wiki repository's .md files, at most 15 per file
 #
 # Exit codes:
 #   0  no problems (keyword hits are not problems)
-#   1  a version, size or version-mention problem; each is printed with PROBLEM
+#   1  a problem with <modVersion> or SteamDescription.txt; each is printed with PROBLEM
 #   4  usage error
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
@@ -24,10 +25,9 @@ set -euo pipefail
 SCRIPT="${BASH_SOURCE[0]}"
 PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
 WIKI_DIR="$(dirname "$PROJECT_DIR")/$(basename "$PROJECT_DIR").wiki"
-STEAM_LIMIT=8000
 
 case "${1:-}" in
-    -h|--help) sed -n '2,19p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Unknown option: $1" >&2; exit 4 ;;
 esac
 
@@ -64,17 +64,19 @@ else
         elif [[ -z "$old_versions" && "$has_attr" == true ]]; then
             problem "<modVersion> has IgnoreIfNoMatchingField=\"True\" but no supported version is older than 1.4"
         fi
+        if ! rg -q -U '</supportedVersions>(\s|<!--(?s:.*?)-->)*<modVersion\b' "$about"; then
+            problem "<modVersion> doesn't come right after <supportedVersions>"
+        fi
     fi
 fi
 
 echo "== SteamDescription.txt"
 steam="SteamDescription.txt"
 if [[ -f "$steam" ]]; then
-    size="$(wc -c <"$steam")"
-    if (( size >= STEAM_LIMIT )); then
-        problem "$size characters, limit is under $STEAM_LIMIT"
+    if size="$(scripts/steam_change_note.py check-description <"$steam")"; then
+        echo "OK: $size"
     else
-        echo "OK: $size characters (limit under $STEAM_LIMIT)"
+        problem "${size:-its size could not be checked}"
     fi
     mentions="$(rg -n -i -M 200 --max-columns-preview '\b(1\.[0-9]|b1[89])\b|rimworld (version|[0-9])' "$steam" || true)"
     if [[ -n "$mentions" ]]; then
