@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
+using LanguageDataGenerator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -63,52 +65,75 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             )
         );
 
-        var unions = context
-            .SyntaxProvider.ForAttributeWithMetadataName(
-                AttributeMetadataName,
-                predicate: static (node, _) => node is TypeDeclarationSyntax,
-                transform: static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol
-            )
-            .Collect();
-
-        context.RegisterSourceOutput(
-            unions,
-            static (spc, unions) =>
+        var results = context.SyntaxProvider.ForAttributeWithMetadataName(
+            AttributeMetadataName,
+            predicate: static (node, _) => node is TypeDeclarationSyntax,
+            transform: static (ctx, _) =>
             {
-                foreach (var union in unions)
+                var diagnostics = new List<DiagnosticInfo>();
+                var union = Analyze((INamedTypeSymbol)ctx.TargetSymbol, diagnostics);
+                return new UnionResult(union, new([.. diagnostics]));
+            }
+        );
+
+        // Without the diagnostics, whose locations change whenever the union moves in its file.
+        context.RegisterSourceOutput(
+            results.Select(static (result, _) => result.Union),
+            static (spc, union) =>
+            {
+                if (union is not null)
                 {
-                    Generate(spc, union);
+                    spc.AddSource(
+                        union.HintName,
+                        SourceText.From(GenerateSource(union), Encoding.UTF8)
+                    );
+                }
+            }
+        );
+
+        // Runs again on every edit, but only for unions that have diagnostics.
+        context.RegisterSourceOutput(
+            results
+                .Where(static result => result.Diagnostics.Items.Length > 0)
+                .Combine(context.CompilationProvider),
+            static (spc, input) =>
+            {
+                foreach (var diagnostic in input.Left.Diagnostics)
+                {
+                    spc.ReportDiagnostic(diagnostic.ToDiagnostic(input.Right));
                 }
             }
         );
     }
 
-    private static void Generate(SourceProductionContext context, INamedTypeSymbol union)
+    /// <summary>
+    /// Checks a union, adding what is wrong with it to <paramref name="diagnostics"/>, and returns
+    /// what to generate for it, or null after an error.
+    /// </summary>
+    private static UnionModel? Analyze(INamedTypeSymbol union, List<DiagnosticInfo> diagnostics)
     {
         var unionSyntax = (TypeDeclarationSyntax)union.DeclaringSyntaxReferences[0].GetSyntax();
 
         if (union.TypeKind != TypeKind.Class || union.IsRecord)
         {
-            context.ReportDiagnostic(
-                Diagnostic.Create(Diagnostics.UnionMustBeClass, union.Locations[0], union.Name)
-            );
-            return;
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.UnionMustBeClass, union, union.Name));
+            return null;
         }
 
         if (!union.IsAbstract)
         {
-            context.ReportDiagnostic(
-                Diagnostic.Create(Diagnostics.UnionMustBeAbstract, union.Locations[0], union.Name)
+            diagnostics.Add(
+                DiagnosticInfo.Create(Diagnostics.UnionMustBeAbstract, union, union.Name)
             );
-            return;
+            return null;
         }
 
         if (!unionSyntax.Modifiers.Any(SyntaxKind.PartialKeyword))
         {
-            context.ReportDiagnostic(
-                Diagnostic.Create(Diagnostics.UnionMustBePartial, union.Locations[0], union.Name)
+            diagnostics.Add(
+                DiagnosticInfo.Create(Diagnostics.UnionMustBePartial, union, union.Name)
             );
-            return;
+            return null;
         }
 
         var cases = union
@@ -121,10 +146,24 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         if (cases.IsEmpty)
         {
-            context.ReportDiagnostic(
-                Diagnostic.Create(Diagnostics.NoCasesFound, union.Locations[0], union.Name)
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.NoCasesFound, union, union.Name));
+            return null;
+        }
+
+        // The compiler's default constructor is protected and has the location of the class.
+        foreach (
+            var constructor in union.InstanceConstructors.Where(c =>
+                c.DeclaredAccessibility != Accessibility.Private
+            )
+        )
+        {
+            diagnostics.Add(
+                DiagnosticInfo.Create(
+                    Diagnostics.UnionConstructorMustBePrivate,
+                    constructor,
+                    union.Name
+                )
             );
-            return;
         }
 
         var caseInfos = new List<CaseInfo>();
@@ -134,10 +173,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         {
             if (!@case.IsSealed)
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.CaseMustBeSealed,
-                        @case.Locations[0],
+                        @case,
                         @case.Name,
                         union.Name
                     )
@@ -154,13 +193,13 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             if (publicCtors.Length != 1)
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.CaseAmbiguousConstructor,
-                        @case.Locations[0],
+                        @case,
                         @case.Name,
                         union.Name,
-                        publicCtors.Length
+                        publicCtors.Length.ToString(CultureInfo.InvariantCulture)
                     )
                 );
                 hasError = true;
@@ -169,10 +208,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             if (@case.TypeParameters.Length > 0)
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.CaseMustNotBeGeneric,
-                        @case.Locations[0],
+                        @case,
                         @case.Name,
                         union.Name
                     )
@@ -183,10 +222,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             if (@case.Name is "Match" or "Switch" or ResultTypeParameter)
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.CaseNameReserved,
-                        @case.Locations[0],
+                        @case,
                         @case.Name,
                         union.Name
                     )
@@ -207,10 +246,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
                 && !primaryConstructorSyntax.Modifiers.Any(SyntaxKind.PartialKeyword)
             )
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.ShorthandCaseMustBePartial,
-                        @case.Locations[0],
+                        @case,
                         @case.Name,
                         union.Name
                     )
@@ -231,10 +270,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
                 { } sameParameterName
             )
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.CaseParameterNameCollision,
-                        @case.Locations[0],
+                        @case,
                         sameParameterName.Type.Name,
                         @case.Name,
                         union.Name,
@@ -250,7 +289,7 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         if (hasError)
         {
-            return;
+            return null;
         }
 
         // A parameterless case has no wrapped value to convert from, so there is no implicit
@@ -276,10 +315,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             var wrappedType = caseInfo.Constructor.Parameters[0].Type;
             if (DisallowedConversionSource(union, wrappedType) is { } disallowedSource)
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.ImplicitOperatorNotAllowed,
-                        caseInfo.Type.Locations[0],
+                        caseInfo.Type,
                         caseInfo.Type.Name,
                         union.Name,
                         wrappedType.ToDisplayString(),
@@ -308,10 +347,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
             if (seenSignatures.TryGetValue(signature, out var existing))
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
                         Diagnostics.OperatorSignatureCollision,
-                        caseInfo.Type.Locations[0],
+                        caseInfo.Type,
                         existing.Type.Name,
                         caseInfo.Type.Name,
                         union.Name,
@@ -327,16 +366,70 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
         if (hasError)
         {
-            return;
+            return null;
         }
 
-        var source = GenerateSource(union, caseInfos);
         // A hint name can't contain the '@' of an escaped keyword or the '`' of a metadata name.
         var namespacePrefix = union.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : union.ContainingNamespace.ToDisplayString().Replace("@", "").Replace('.', '_') + "_";
-        var hintName = $"{namespacePrefix}{GetNestedName(union)}.g.cs";
-        context.AddSource(hintName, SourceText.From(source, Encoding.UTF8));
+
+        var partialDeclarations = new Stack<string>();
+        for (var t = union; t is not null; t = t.ContainingType)
+        {
+            partialDeclarations.Push(PartialDeclaration(t));
+        }
+
+        return new UnionModel(
+            HintName: $"{namespacePrefix}{GetNestedName(union)}.g.cs",
+            Name: union.Name,
+            NameWithTypeParameters: NameWithTypeParameters(union),
+            Namespace: union.ContainingNamespace.IsGlobalNamespace
+                ? null
+                : union.ContainingNamespace.ToDisplayString(),
+            PartialDeclarations: new([.. partialDeclarations]),
+            ResultTypeParameter: ResultTypeParameterName(union),
+            Cases: new([.. caseInfos.Select(ToModel)])
+        );
+    }
+
+    private static CaseModel ToModel(CaseInfo caseInfo) =>
+        new(
+            Name: Identifier(caseInfo.Type.Name),
+            ParameterName: ParameterName(caseInfo),
+            Parameters: new([
+                .. caseInfo.Constructor.Parameters.Select(p => new ParameterModel(
+                    p.Type.ToDisplayString(TypeDisplayFormat),
+                    Identifier(p.Name)
+                )),
+            ]),
+            HasImplicitOperator: !caseInfo.SkipImplicitOperator,
+            Properties: caseInfo.IsPrimaryConstructor ? GeneratedProperties(caseInfo) : null
+        );
+
+    /// <summary>
+    /// A property for each constructor parameter, except those the case already has one for.
+    /// </summary>
+    private static EquatableArray<PropertyModel> GeneratedProperties(CaseInfo caseInfo)
+    {
+        var existingPropertyNames = new HashSet<string>(
+            caseInfo.Type.GetMembers().OfType<IPropertySymbol>().Select(p => p.Name)
+        );
+
+        return new([
+            .. caseInfo
+                .Constructor.Parameters.Where(p => !existingPropertyNames.Contains(p.Name))
+                .Select(p => new PropertyModel(
+                    p.Type.ToDisplayString(TypeDisplayFormat),
+                    Identifier(p.Name),
+                    NeedsNullCheck: p.Type.IsReferenceType
+                        && p.Type.NullableAnnotation != NullableAnnotation.Annotated
+                        && !(
+                            p.Type is ITypeParameterSymbol typeParameter
+                            && CanBeNullable(typeParameter)
+                        )
+                )),
+        ]);
     }
 
     /// <summary>
@@ -388,136 +481,111 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         return string.Join("_", names);
     }
 
-    private static string GenerateSource(INamedTypeSymbol union, List<CaseInfo> caseInfos)
+    private static string GenerateSource(UnionModel union)
     {
         var sb = new StringBuilder();
         _ = sb.AppendLine("// <auto-generated/>");
         _ = sb.AppendLine("#nullable enable");
         _ = sb.AppendLine();
 
-        var hasNamespace = !union.ContainingNamespace.IsGlobalNamespace;
-        if (hasNamespace)
-        {
-            _ = sb.AppendLine($"namespace {union.ContainingNamespace.ToDisplayString()}");
-            _ = sb.AppendLine("{");
-        }
-
-        var containingTypes = new Stack<INamedTypeSymbol>();
-        for (var t = union.ContainingType; t is not null; t = t.ContainingType)
-        {
-            containingTypes.Push(t);
-        }
-
-        foreach (var containingType in containingTypes)
-        {
-            _ = sb.AppendLine(PartialDeclaration(containingType));
-            _ = sb.AppendLine("{");
-        }
-
-        _ = sb.AppendLine(PartialDeclaration(union));
-        _ = sb.AppendLine("{");
+        AppendUnionStart(sb, union);
 
         // Implicit conversion operators.
-        foreach (var caseInfo in caseInfos)
+        foreach (var @case in union.Cases.Where(c => c.HasImplicitOperator))
         {
-            if (caseInfo.SkipImplicitOperator)
-            {
-                continue;
-            }
-
-            AppendOperator(sb, union, caseInfo);
+            AppendOperator(sb, union, @case);
         }
 
         // Match / Switch helpers.
-        AppendMatch(sb, union, caseInfos);
-        AppendSwitch(sb, union, caseInfos);
+        AppendMatch(sb, union);
+        AppendSwitch(sb, union);
 
-        _ = sb.AppendLine("}"); // union
-
-        foreach (var _ct in containingTypes)
-        {
-            _ = _ct;
-            _ = sb.AppendLine("}");
-        }
-
-        if (hasNamespace)
-        {
-            _ = sb.AppendLine("}");
-        }
+        AppendUnionEnd(sb, union);
 
         // Per-case generated property parts, for cases using the primary-constructor shorthand.
-        foreach (var caseInfo in caseInfos)
+        foreach (var @case in union.Cases)
         {
-            if (!caseInfo.IsPrimaryConstructor)
+            if (@case.Properties is { } properties)
             {
-                continue;
+                AppendCaseProperties(sb, union, @case, properties);
             }
-
-            AppendCaseProperties(sb, union, caseInfo, hasNamespace, containingTypes);
         }
 
         return sb.ToString();
     }
 
-    private static void AppendOperator(StringBuilder sb, INamedTypeSymbol union, CaseInfo caseInfo)
+    /// <summary>Opens the namespace, the containing types and another part of the union.</summary>
+    private static void AppendUnionStart(StringBuilder sb, UnionModel union)
     {
-        var unionName = NameWithTypeParameters(union);
-        var caseName = Identifier(caseInfo.Type.Name);
-        var parameters = caseInfo.Constructor.Parameters;
+        if (union.Namespace is not null)
+        {
+            _ = sb.AppendLine($"namespace {union.Namespace}");
+            _ = sb.AppendLine("{");
+        }
+
+        foreach (var declaration in union.PartialDeclarations)
+        {
+            _ = sb.AppendLine(declaration);
+            _ = sb.AppendLine("{");
+        }
+    }
+
+    /// <summary>Closes what <see cref="AppendUnionStart"/> opened.</summary>
+    private static void AppendUnionEnd(StringBuilder sb, UnionModel union)
+    {
+        var count = union.PartialDeclarations.Items.Length + (union.Namespace is null ? 0 : 1);
+        for (var i = 0; i < count; i++)
+        {
+            _ = sb.AppendLine("}");
+        }
+    }
+
+    private static void AppendOperator(StringBuilder sb, UnionModel union, CaseModel @case)
+    {
+        var parameters = @case.Parameters.Items;
 
         if (parameters.Length == 1)
         {
             var p = parameters[0];
-            var typeName = p.Type.ToDisplayString(TypeDisplayFormat);
             _ = sb.AppendLine(
-                $"    public static implicit operator {unionName}({typeName} {Identifier(p.Name)})"
+                $"    public static implicit operator {union.NameWithTypeParameters}({p.Type} {p.Name})"
             );
             _ = sb.AppendLine("    {");
-            _ = sb.AppendLine($"        return new {caseName}({Identifier(p.Name)});");
+            _ = sb.AppendLine($"        return new {@case.Name}({p.Name});");
             _ = sb.AppendLine("    }");
             _ = sb.AppendLine();
         }
         else
         {
-            var tupleElements = string.Join(
-                ", ",
-                parameters.Select(p =>
-                    $"{p.Type.ToDisplayString(TypeDisplayFormat)} {Identifier(p.Name)}"
-                )
-            );
-            var args = string.Join(", ", parameters.Select(p => $"pair.{Identifier(p.Name)}"));
+            var tupleElements = string.Join(", ", parameters.Select(p => $"{p.Type} {p.Name}"));
+            var args = string.Join(", ", parameters.Select(p => $"pair.{p.Name}"));
 
             _ = sb.AppendLine(
-                $"    public static implicit operator {unionName}(({tupleElements}) pair)"
+                $"    public static implicit operator {union.NameWithTypeParameters}(({tupleElements}) pair)"
             );
             _ = sb.AppendLine("    {");
-            _ = sb.AppendLine($"        return new {caseName}({args});");
+            _ = sb.AppendLine($"        return new {@case.Name}({args});");
             _ = sb.AppendLine("    }");
             _ = sb.AppendLine();
         }
     }
 
-    private static void AppendMatch(
-        StringBuilder sb,
-        INamedTypeSymbol union,
-        List<CaseInfo> caseInfos
-    )
+    private static void AppendMatch(StringBuilder sb, UnionModel union)
     {
-        var result = ResultTypeParameterName(union);
+        var result = union.ResultTypeParameter;
+        var cases = union.Cases.Items;
         var parameters = string.Join(
             ", ",
-            caseInfos.Select(c =>
-                $"global::System.Func<{Identifier(c.Type.Name)}, {result}> {ParameterName(c)}"
-            )
+            cases.Select(c => $"global::System.Func<{c.Name}, {result}> {c.ParameterName}")
         );
         _ = sb.AppendLine($"    public {result} Match<{result}>({parameters})");
         _ = sb.AppendLine("    {");
-        var matched = MatchedVariableName(caseInfos);
-        for (var i = 0; i < caseInfos.Count; i++)
+        var matched = MatchedVariableName(cases);
+        for (var i = 0; i < cases.Length; i++)
         {
-            var c = caseInfos[i];
+            var c = cases[i];
             _ = sb.AppendLine(
-                $"        if (this is {Identifier(c.Type.Name)} {matched}{i}) return {ParameterName(c)}({matched}{i});"
+                $"        if (this is {c.Name} {matched}{i}) return {c.ParameterName}({matched}{i});"
             );
         }
         AppendUnknownCaseThrow(sb, union);
@@ -525,26 +593,21 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
         _ = sb.AppendLine();
     }
 
-    private static void AppendSwitch(
-        StringBuilder sb,
-        INamedTypeSymbol union,
-        List<CaseInfo> caseInfos
-    )
+    private static void AppendSwitch(StringBuilder sb, UnionModel union)
     {
+        var cases = union.Cases.Items;
         var parameters = string.Join(
             ", ",
-            caseInfos.Select(c =>
-                $"global::System.Action<{Identifier(c.Type.Name)}> {ParameterName(c)}"
-            )
+            cases.Select(c => $"global::System.Action<{c.Name}> {c.ParameterName}")
         );
         _ = sb.AppendLine($"    public void Switch({parameters})");
         _ = sb.AppendLine("    {");
-        var matched = MatchedVariableName(caseInfos);
-        for (var i = 0; i < caseInfos.Count; i++)
+        var matched = MatchedVariableName(cases);
+        for (var i = 0; i < cases.Length; i++)
         {
-            var c = caseInfos[i];
+            var c = cases[i];
             _ = sb.AppendLine(
-                $"        if (this is {Identifier(c.Type.Name)} {matched}{i}) {{ {ParameterName(c)}({matched}{i}); return; }}"
+                $"        if (this is {c.Name} {matched}{i}) {{ {c.ParameterName}({matched}{i}); return; }}"
             );
         }
         AppendUnknownCaseThrow(sb, union);
@@ -573,7 +636,7 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
     }
 
     // The union's name is a literal because a case's parameter can be called 'nameof'.
-    private static void AppendUnknownCaseThrow(StringBuilder sb, INamedTypeSymbol union) =>
+    private static void AppendUnknownCaseThrow(StringBuilder sb, UnionModel union) =>
         sb.AppendLine(
             $"        throw new global::System.InvalidOperationException(\"Unreachable: unknown case of {union.Name}.\");"
         );
@@ -582,10 +645,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
     /// The name, before its index, of the variables holding the matched case in <c>Match</c> and
     /// <c>Switch</c>. No parameter's name starts with it.
     /// </summary>
-    private static string MatchedVariableName(List<CaseInfo> caseInfos)
+    private static string MatchedVariableName(CaseModel[] cases)
     {
         var name = "matched";
-        while (caseInfos.Any(c => ParameterName(c).StartsWith(name, StringComparison.Ordinal)))
+        while (cases.Any(c => c.ParameterName.StartsWith(name, StringComparison.Ordinal)))
         {
             name += "_";
         }
@@ -595,69 +658,28 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
 
     private static void AppendCaseProperties(
         StringBuilder sb,
-        INamedTypeSymbol union,
-        CaseInfo caseInfo,
-        bool hasNamespace,
-        Stack<INamedTypeSymbol> containingTypes
+        UnionModel union,
+        CaseModel @case,
+        EquatableArray<PropertyModel> properties
     )
     {
         _ = sb.AppendLine();
 
-        if (hasNamespace)
-        {
-            _ = sb.AppendLine($"namespace {union.ContainingNamespace.ToDisplayString()}");
-            _ = sb.AppendLine("{");
-        }
-
-        foreach (var containingType in containingTypes)
-        {
-            _ = sb.AppendLine(PartialDeclaration(containingType));
-            _ = sb.AppendLine("{");
-        }
-
-        _ = sb.AppendLine(PartialDeclaration(union));
-        _ = sb.AppendLine("{");
-        _ = sb.AppendLine($"    partial class {Identifier(caseInfo.Type.Name)}");
+        AppendUnionStart(sb, union);
+        _ = sb.AppendLine($"    partial class {@case.Name}");
         _ = sb.AppendLine("    {");
 
-        var existingPropertyNames = new HashSet<string>(
-            caseInfo.Type.GetMembers().OfType<IPropertySymbol>().Select(p => p.Name)
-        );
-
-        foreach (var p in caseInfo.Constructor.Parameters)
+        foreach (var p in properties)
         {
-            if (existingPropertyNames.Contains(p.Name))
-            {
-                continue;
-            }
-
-            var typeName = p.Type.ToDisplayString(TypeDisplayFormat);
-            var needsNullCheck =
-                p.Type.IsReferenceType
-                && p.Type.NullableAnnotation != NullableAnnotation.Annotated
-                && !(p.Type is ITypeParameterSymbol typeParameter && CanBeNullable(typeParameter));
-
-            _ = needsNullCheck
+            _ = p.NeedsNullCheck
                 ? sb.AppendLine(
-                    $"        public {typeName} {Identifier(p.Name)} {{ get; }} = {Identifier(p.Name)} ?? throw new global::System.ArgumentNullException(nameof({Identifier(p.Name)}));"
+                    $"        public {p.Type} {p.Name} {{ get; }} = {p.Name} ?? throw new global::System.ArgumentNullException(nameof({p.Name}));"
                 )
-                : sb.AppendLine(
-                    $"        public {typeName} {Identifier(p.Name)} {{ get; }} = {Identifier(p.Name)};"
-                );
+                : sb.AppendLine($"        public {p.Type} {p.Name} {{ get; }} = {p.Name};");
         }
 
         _ = sb.AppendLine("    }");
-        _ = sb.AppendLine("}");
-
-        foreach (var _ct in containingTypes)
-        {
-            _ = sb.AppendLine("}");
-        }
-
-        if (hasNamespace)
-        {
-            _ = sb.AppendLine("}");
-        }
+        AppendUnionEnd(sb, union);
     }
 
     /// <summary>

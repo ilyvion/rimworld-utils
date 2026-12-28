@@ -111,4 +111,13 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    public static readonly DiagnosticDescriptor UnionConstructorMustBePrivate = new(
+        id: "TU0013",
+        title: "Tagged union has a constructor that is not private",
+        messageFormat: "Tagged union '{0}' has a constructor that is not private, so a class outside it can derive from it, which Match and Switch throw on; declare a private constructor",
+        category: "TaggedUnions",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }

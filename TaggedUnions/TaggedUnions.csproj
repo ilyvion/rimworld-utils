@@ -11,6 +11,11 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="..\LanguageDataGenerator\EquatableArray.cs" />
+        <Compile Include="..\LanguageDataGenerator\IsExternalInit.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference
             Include="Microsoft.CodeAnalysis.CSharp"
             Version="4.11.0"

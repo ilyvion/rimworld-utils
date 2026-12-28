@@ -106,6 +106,34 @@ internal static class GeneratorTestHelper
         );
     }
 
+    /// <summary>
+    /// Runs the generator with <paramref name="consumer"/> as the project's code, then again with
+    /// <paramref name="editedConsumer"/> in its place.
+    /// </summary>
+    public static IReadOnlyList<IncrementalStepRunReason> OutputReasonsAfterEdit(
+        string languageFile,
+        string consumer,
+        string editedConsumer
+    )
+    {
+        var before = CreateCompilation(consumer);
+        var after = before.ReplaceSyntaxTree(
+            before.SyntaxTrees[1],
+            CSharpSyntaxTree.ParseText(editedConsumer)
+        );
+        return IncrementalCaching
+            .RunTwice(
+                new LanguageDataSourceGenerator(),
+                before,
+                after,
+                [new InMemoryAdditionalText("/mod/Languages/English/Keyed/Test.xml", languageFile)],
+                new OptionsProvider(
+                    new() { [LanguageDataSourceGenerator.RootNamespaceProperty] = "Sample" }
+                )
+            )
+            .OutputReasons;
+    }
+
     private static CSharpCompilation CreateCompilation(string consumer)
     {
         var references = AppDomain

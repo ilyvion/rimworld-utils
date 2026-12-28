@@ -4,6 +4,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\LanguageDataGenerator.Tests\IncrementalCaching.cs" />
         <ProjectReference Include="..\TaggedUnions\TaggedUnions.csproj" />
     </ItemGroup>
 </Project>

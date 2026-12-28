@@ -13,24 +13,7 @@ internal static class GeneratorTestHelper
         string source
     )
     {
-        var references = AppDomain
-            .CurrentDomain.GetAssemblies()
-            // Declaring a 'dynamic' member needs this attribute's assembly.
-            .Append(typeof(System.Runtime.CompilerServices.DynamicAttribute).Assembly)
-            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Distinct()
-            .Select(a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
-            .ToList();
-
-        var compilation = CSharpCompilation.Create(
-            assemblyName: "TaggedUnions.Tests.Generated_" + Guid.NewGuid().ToString("N"),
-            syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
-            references: references,
-            options: new CSharpCompilationOptions(
-                OutputKind.DynamicallyLinkedLibrary,
-                nullableContextOptions: NullableContextOptions.Enable
-            )
-        );
+        var compilation = CreateCompilation(source);
 
         var generator = new TaggedUnionGenerator();
         var driver = CSharpGeneratorDriver
@@ -44,6 +27,31 @@ internal static class GeneratorTestHelper
         var compileDiagnostics = outputCompilation.GetDiagnostics();
 
         return (outputCompilation, generatorDiagnostics.AddRange(compileDiagnostics));
+    }
+
+    /// <summary>A compilation of <paramref name="sources"/>, in files called 0.cs, 1.cs, ….</summary>
+    public static CSharpCompilation CreateCompilation(params string[] sources)
+    {
+        var references = AppDomain
+            .CurrentDomain.GetAssemblies()
+            // Declaring a 'dynamic' member needs this attribute's assembly.
+            .Append(typeof(System.Runtime.CompilerServices.DynamicAttribute).Assembly)
+            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Distinct()
+            .Select(a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
+            .ToList();
+
+        return CSharpCompilation.Create(
+            assemblyName: "TaggedUnions.Tests.Generated_" + Guid.NewGuid().ToString("N"),
+            syntaxTrees: sources.Select(
+                (source, index) => CSharpSyntaxTree.ParseText(source, path: $"{index}.cs")
+            ),
+            references: references,
+            options: new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                nullableContextOptions: NullableContextOptions.Enable
+            )
+        );
     }
 
     /// <summary>

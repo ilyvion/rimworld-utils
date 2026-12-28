@@ -161,6 +161,83 @@ public class DiagnosticTests
             """
         );
 
+    [Theory]
+    [InlineData("", "partial class Response")]
+    [InlineData("internal Response() { }", "internal Response")]
+    [InlineData("protected Response() { }", "protected Response")]
+    [InlineData("private protected Response() { }", "private protected Response")]
+    [InlineData("private Response() { } protected Response(int code) { }", "protected Response")]
+    public void ConstructorThatIsNotPrivateIsReportedAsWarning(string constructors, string location)
+    {
+        var source = $$"""
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Response
+            {
+                {{constructors}}
+                public sealed partial class OK(string Value) : Response;
+            }
+            """;
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var warning = Assert.Single(diagnostics, d => d.Id == "TU0013");
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        // The span is only the name, so what precedes it tells the class and constructors apart.
+        Assert.EndsWith(
+            location,
+            source[..warning.Location.SourceSpan.End],
+            StringComparison.Ordinal
+        );
+        Assert.Single(compilation.GetTypeByMetadataName("Response")!.GetMembers("Match"));
+    }
+
+    [Theory]
+    [InlineData("private Response() { }")]
+    [InlineData("Response() { }")]
+    [InlineData("static Response() { } private Response() { }")]
+    [InlineData("private Response() { } private Response(int code) { }")]
+    public void PrivateConstructorsAreNotReported(string constructors)
+    {
+        var (_, diagnostics) = GeneratorTestHelper.RunGenerator(
+            $$"""
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Response
+            {
+                {{constructors}}
+                public sealed partial class OK(string Value) : Response;
+            }
+            """
+        );
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void PragmaSuppressesAWarning()
+    {
+        var (_, diagnostics) = GeneratorTestHelper.RunGenerator(
+            """
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Response
+            {
+                private Response() { }
+
+            #pragma warning disable TU0008
+                public sealed partial class Suppressed(object Value) : Response;
+            #pragma warning restore TU0008
+                public sealed partial class Reported(object Value) : Response;
+            }
+            """
+        );
+
+        var warning = Assert.Single(diagnostics, d => d is { Id: "TU0008", IsSuppressed: false });
+        Assert.Contains(
+            "'Reported'",
+            warning.GetMessage(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal
+        );
+    }
+
     /// <summary>
     /// Asserts that <paramref name="source"/> has a single error, <paramref name="id"/>, located on
     /// the name <paramref name="location"/> in the source itself.

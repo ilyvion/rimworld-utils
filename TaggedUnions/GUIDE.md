@@ -70,6 +70,8 @@ public abstract partial class DecryptResponse
 }
 ```
 
+Give the union a private constructor, as here. Without one, a class outside the union could derive from it, and `Match` and `Switch` would throw an `InvalidOperationException` for it at runtime; the generator warns about that with `TU0013`.
+
 The generator adds a second partial part to `DecryptResponse` with:
 
 - `public static implicit operator DecryptResponse(Stream stream) => new OK(stream);`
@@ -154,6 +156,7 @@ With the attribute present, the case is built with `new Waiting(conditions)` at 
 | `TU0010` | A case is named `Match`, `Switch` or `TResult`, which the generated methods use |
 | `TU0011` | Two cases would have the same parameter name in `Match` and `Switch` |
 | `TU0012` | A case has type parameters of its own |
+| `TU0013` | (warning) The union has a constructor that isn't private, such as the default one of a class that declares none, so a class outside it can derive from it |
 
 ## Known limitations
 
