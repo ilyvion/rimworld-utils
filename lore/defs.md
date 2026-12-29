@@ -193,6 +193,21 @@ Replace a postfix on `ShouldHaveNeed` or `AddOrRemoveNeedsAsAppropriate` that ad
 
 **Why:** `Pawn_NeedsTracker.ShouldHaveNeed` asks `pawn.Ideo.EnablesNeed(def)` when `onlyIfCausedByIdeo` is set, and `AddOrRemoveNeedsAsAppropriate` then adds and removes the need, also when the precepts change.
 
+## Give a def created after loading a short hash, and enter it for `DefDatabase<T>.GetByShortHash`
+<!-- hint cs,search: \bGetByShortHash\b|\bShortHashGiver\b|\bGiveShortHash\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Symptom:** `GetByShortHash` returns null for a def that was created in code, such as in a `[StaticConstructorOnStartup]` class, even if it was given a short hash with `ShortHashGiver.GiveShortHash`. Without a short hash, a second such `TerrainDef` makes saving and loading a map throw for a duplicate key.
+
+**Do:** call `def.GiveShortHash()` (`ilyvion.Laboratory.Extensions`, ilyvion's Laboratory 0.38.0) after adding the def to its `DefDatabase`. Without the Laboratory, call the private `ShortHashGiver.GiveShortHash` with the set of the def type in `takenHashesPerDeftype`, and then set the def in the private `DefDatabase<T>.defsByShortHash`, all through `Publicize`.
+
+- Use the topmost def class that isn't abstract as the type, such as `ThingDef` for a class derived from it. The game keeps short hashes only for those.
+- Set `shortHash` to 0 first on a def that is a copy of another one, since the copy has the original's.
+- Defs added in time for `ShortHashGiver.GiveAllShortHashes`, such as implied defs, need none of this.
+- Don't call `DefDatabase<T>.InitializeShortHashDictionary` in place of setting the one def: it also enters defs without a short hash, under 0.
+
+**Why:** `GiveAllShortHashes` runs once while the game loads, before the static constructors, and is the only caller of `InitializeShortHashDictionary`, which fills the dictionary. `DefDatabase<T>.Add` does neither. Roofs, deep resources, rivers, roads, tile mutators and biomes are looked up with `GetByShortHash`; terrain and compressed things such as rocks have lookups of their own, made from `AllDefs`.
+
 ## Defs loaded from XML keep their field initializers: `RecipeDef.fixedIngredientFilter` is never null
 <!-- hint cs,search: \bfixedIngredientFilter\b -->
 <!-- checked: 1.6, 1.7 -->
