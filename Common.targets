@@ -147,6 +147,21 @@
         <BuildDependsOn></BuildDependsOn>
     </PropertyGroup>
     <!--
+        The SDK takes the .editorconfig files above the project's source files, but not above the
+        generated AssemblyInfo.cs, so a project without source files of its own gets them here.
+    -->
+    <Target Name="AddEditorConfigFilesAboveProject" BeforeTargets="CoreCompile">
+        <ItemGroup>
+            <ProjectFileForEditorConfig Include="$(MSBuildProjectFullPath)" />
+            <FolderAboveProject Include="@(ProjectFileForEditorConfig-&gt;GetPathsOfAllDirectoriesAbove())" />
+            <EditorConfigFileAboveProject Include="@(FolderAboveProject-&gt;Combine('.editorconfig')-&gt;Exists())" />
+            <EditorConfigFiles
+                Include="@(EditorConfigFileAboveProject)"
+                Exclude="@(EditorConfigFiles)"
+            />
+        </ItemGroup>
+    </Target>
+    <!--
         MSBuild doesn't compile an up-to-date project, so its warnings would be missing from the build's
         output. The compiler saves them next to the intermediate assembly, and a build that doesn't
         compile the project reports the saved ones, which needs python3.

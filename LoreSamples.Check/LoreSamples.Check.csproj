@@ -11,8 +11,8 @@
         <!-- Rules about naming, documentation and style don't fit samples -->
         <RunAnalyzers>false</RunAnalyzers>
         <GenerateDocumentationFile>false</GenerateDocumentationFile>
-        <!-- Fields and variables that a sample leaves for the reader to use, or that a stand-in never sets -->
-        <NoWarn>$(NoWarn);CS0169;CS0219;CS0414;CS0649</NoWarn>
+        <!-- Fields that a sample leaves for the reader to set, or that a stand-in never sets -->
+        <NoWarn>$(NoWarn);CS0649</NoWarn>
         <!-- No mod with a VersionCheckDef -->
         <CheckLaboratoryVersion>false</CheckLaboratoryVersion>
     </PropertyGroup>

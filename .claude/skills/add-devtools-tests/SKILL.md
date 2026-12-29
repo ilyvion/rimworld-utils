@@ -33,7 +33,7 @@ Create `Source/<Mod>.Tests/<Mod>.Tests.csproj` by copying RealisticOrbitalTrade'
 
 - **Mod-specific content:** remove RealisticOrbitalTrade's own `Publicize` items (`TradeShip` fields). Keep `<UseLaboratory>true</UseLaboratory>` only if the main project uses it.
 - **Version conditions:** keep the DevTools `ProjectReference` group conditioned on the DevTools versions. If only one of 1.6/1.7 is supported, drop the other from the condition.
-- **Groups for the other versions:** keep the `<Compile Remove="**/*.cs" />` group and the `CS0436` `NoWarn` group, conditioned on the other versions. If there are no other versions, delete both groups and their comments.
+- **Groups for the other versions:** keep the `<Compile Remove="**/*.cs" />` group, conditioned on the other versions, or delete it and its comment if there are none. Leave out the `CS0436` `NoWarn` group and its comment, if the copied project has them: `.editorconfig` turns that warning off.
 - **Comments:** make them describe this mod's actual setup (its `.sln` name, the versions it builds tests for), with no RealisticOrbitalTrade-specific or historical narration.
 - **ILRepack:** if the main project ILRepacks dependencies, the 1.7 test build needs the main project to set `<ProduceReferenceAssembly>false</ProduceReferenceAssembly>` (see `devtools/project-setup.md`).
 - **Integration projects:** if the mod has them (`Source/<Mod>.<Integration>`), ask whether they should get their own test projects. Those keep their `Integrations/<X>/<version>/Assemblies` output (`devtools/project-setup.md`, last bullet).
@@ -58,8 +58,7 @@ Do the same for any integration project that gets a test project.
 
 - Build every version in `<supportedVersions>` with `OBJ_DIR=obj/agent scripts/build_all.sh`.
 - On the DevTools versions, `DevTools.dll` and `<Mod>.Tests.dll` must land in `<version>/Assemblies`.
-- **The one expected warning** is `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` on the DevTools versions. It goes away with the first test file. Leave it, and mention it to the user.
-- Any other warning must be fixed. On the other versions the `NoWarn` group must silence `CS0436`, so those builds report `0 Warning(s)`.
+- Every version must report 0 warnings. `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` means that the mod's `.editorconfig` isn't the link to rimworld-utils', or that its `Directory.Build.targets` doesn't import `Common.targets`.
 - Format only the files you touched (`csharpier format <file>`). Running it on the whole repo can reformat unrelated files.
 
 ## 5. Verify the release split
@@ -83,7 +82,6 @@ Summarize for the user:
 
 - the files created or changed;
 - the versions tests build for, and which versions get an empty test assembly;
-- the expected `CS0436`;
 - whether the `scripts` symlink was added.
 
 There are no tests yet, so nothing can be run. Suggest `/rimworld-testing-opportunities` to find what to test first, and `/add-unit-tests` for a second project whose tests run without the game and in CI. Leave the commit to the user.

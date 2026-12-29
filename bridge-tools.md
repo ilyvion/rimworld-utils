@@ -55,7 +55,7 @@ The companion is one more project in the mod's solution, built like the test pro
             <AssemblyName><Mod>.BridgeTools</AssemblyName>
             <OutputPath>../../$(RimWorldVersion)/BridgeTools</OutputPath>
             <GenerateDependencyFile>false</GenerateDependencyFile>
-            <!-- CA2007: continuations must resume on RimBridgeServer's main-thread context. CA1062: the host injects IRimBridgeContext. -->
+            <!-- CA2007: continuations must resume on RimBridgeServer's main-thread context. CA1062: only RimBridgeServer calls the tools; it injects IRimBridgeContext, and an exception only fails the call. -->
             <NoWarn>$(NoWarn);CA2007;CA1062</NoWarn>
         </PropertyGroup>
         <ItemGroup>

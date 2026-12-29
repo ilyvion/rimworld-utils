@@ -25,7 +25,7 @@ If it fails, it has written nothing. Pass its message on to the user and stop. `
 
 Run `OBJ_DIR=obj/agent scripts/build_all.sh`, then `dotnet build --configuration Release --property BaseIntermediateOutputPath=obj/agent/1.7/ <ModName>.sln`.
 
-The only expected warning is `CS0436` in `<ModName>.Tests`, once for each version. It goes away with the first test file. If anything else is reported, `new_mod.sh` is out of date: fix that script and its test, not only this mod.
+No warnings are expected. If any are reported, `new_mod.sh` is out of date: fix that script and its test, not only this mod.
 
 Don't launch the game.
 

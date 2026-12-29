@@ -40,7 +40,7 @@ Read `versions/<version>.md`, next to this file, for each version after the sour
 - **Csproj conditions**: check every condition on `RimWorldVersion` (`rg -n RimWorldVersion Source -g '*.csproj'` and `Directory.Build.*`) for whether the target belongs in it.
 - **DevTools test projects** (including integration test projects; see `devtools/project-setup.md`). They build tests for the DevTools versions the mod supports, and stay an empty assembly for every other version. If the target is a DevTools version:
     - Add it to the condition of the `ItemGroup` with the DevTools `ProjectReference`, e.g. `'$(RimWorldVersion)' == '1.6' Or '$(RimWorldVersion)' == '1.7'`. The reference needs `AdditionalProperties="RimWorldVersion=$(RimWorldVersion);OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies\"`.
-    - Exclude it from the conditions of the `<Compile Remove="**/*.cs" />` group and the `CS0436` `NoWarn` group, e.g. `'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'`.
+    - Exclude it from the condition of the `<Compile Remove="**/*.cs" />` group, e.g. `'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'`.
     - Update the csproj comments to match (no history narration).
 - **`<Mod>.UnitTests`** (xunit): compare it with `.claude/skills/add-unit-tests/UnitTests.csproj.template`, whose package groups depend on the version.
 - **`.vscode/build_config.sh`**: if it sets `RIMWORLD_VERSION` and the target is the scripts' default version (1.7), delete that line. Files listed in an `EXTRA_RW_<source>_FILES` array may need one for the target.
