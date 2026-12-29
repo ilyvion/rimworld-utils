@@ -7,9 +7,9 @@ Usage: scripts/check_devtools_docs.py [--mark-checked]
                   Only for after comparing them.
 
 The commit that devtools/ was last compared with is in the "devtools checked" comment in
-devtools/overview.md. Its content is compared with the commit that is checked out, so a rebase of DevTools
-that changes no code isn't reported. Only the parts of DevTools that devtools/ describes count. Uncommitted
-changes there are listed, but don't count.
+devtools/overview.md. Its content is compared with the commit that is checked out, so a rebuild of
+DevTools' develop that changes no code isn't reported. Only the parts of DevTools that devtools/ describes
+count. Uncommitted changes there are listed, but don't count.
 
 It always checks rimworld-utils itself, also when called through a mod's scripts symlink.
 

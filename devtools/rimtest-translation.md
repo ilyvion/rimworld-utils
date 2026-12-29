@@ -27,7 +27,7 @@ Argument order matters: `AreEqual(expected, actual)`.
 | `Assert.That(x).Is.GreaterThan(y)` | `Expect.GreaterThan(x, y)` |
 | `Assert.That(x).Not.GreaterThan(y)` | `Expect.LessThanOrEqualTo(x, y)` |
 | `Assert.That(x).Is.LessThan(y)` / `Not.LessThan(y)` | `Expect.LessThan(x, y)` / `Expect.GreaterThanOrEqualTo(x, y)` |
-| `Assert.That(x).Is.BetweenInclusive(a, b)` | `Expect.GreaterThanOrEqualTo(x, a); Expect.LessThanOrEqualTo(x, b);` (no equivalent) |
+| `Assert.That(x).Is.BetweenInclusive(a, b)` | `Expect.InRange(x, a, b)` |
 | `BetweenExclusive(a, b)` | `Expect.GreaterThan(x, a); Expect.LessThan(x, b);` |
 | `Assert.That(x).Is.Null()` / `Not.Null()` | `Expect.IsNull(x)` / `Expect.IsNotNull(x)` (`T : class`; nullable value types need `Expect.IsTrue(x == null)`) |
 | `SameValueAs(y)` | `Expect.AreEqual(y, x)` |

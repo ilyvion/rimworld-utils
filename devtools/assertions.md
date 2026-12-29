@@ -15,6 +15,7 @@ Full surface:
 | `AreApproximatelyEqual(float expected, float actual, msg)` / `AreNotApproximatelyEqual` | Unity `FloatComparer` default tolerance |
 | `ReferencesAreEqual<T>(expected, actual)` / `ReferencesAreNotEqual` (`T : class`) | `ReferenceEquals` |
 | `GreaterThan<T>(value, operand)`, `GreaterThanOrEqualTo`, `LessThan`, `LessThanOrEqualTo` (`T : IComparable`) | `value <op> operand` |
+| `InRange<T>(value, min, max)` (`T : IComparable`) | `min <= value <= max` |
 | `IsEmpty<T>(IEnumerable<T>)` / `IsNotEmpty` | no elements / any element |
 | `All<T>(items, Func<T,bool>)`, `Any`, `None` | predicate quantifiers |
 | `T Throws<T>(Action, msg)` (`T : Exception`) | action throws `T` (or subtype); returns the exception |
@@ -22,7 +23,7 @@ Full surface:
 
 Other test-control methods on `Test`: `Test.Fail(string message, string failureMessage = null)`, `Test.Fail(Exception)`, `Test.Skip(msg)`, `Test.Cancel(msg)` (all only set status; **the test method keeps executing**, `return` yourself), `Test.Current` (`ITestGroup`), `Test.Suspend(...)`.
 
-Gaps: no collection `Count`/`Contains`/element-equality (`SequenceEqual`), no string assertions, no `IsInstanceOf`, no `Between`, no fluent/negation grammar, no message-lambda overloads. Use `Expect.AreEqual(n, list.Count)`, `Expect.IsTrue(list.Contains(x))`, `Expect.That(() => a.SequenceEqual(b))`.
+Gaps: no collection `Count`/`Contains`/element-equality (`SequenceEqual`), no string assertions, no `IsInstanceOf`, no fluent/negation grammar, no message-lambda overloads. Use `Expect.AreEqual(n, list.Count)`, `Expect.IsTrue(list.Contains(x))`, `Expect.That(() => a.SequenceEqual(b))`.
 
 ## Helper types
 
@@ -46,6 +47,6 @@ All public unless noted.
 | `TickObserver<T>(T entity)`, `TickIntervalObserver<T>(T entity)` (`T : Entity`) | `.TickCount` of `Tick` / `TickInterval` calls |
 | `GenStepWarningDisabler` | suppresses `GenStep_Scatterer` warnings during map generation |
 | `StopOnDispose(Stopwatch)` | stopwatch scope |
-| `MetaDataContainer` (`Get<T>(key)`), `ITestCase`, `ITestFixture`, `ITestFunction`, `ITestGroup`, `ITestManager`, `ITestConfig`, `ITestActions` | extension interfaces |
+| `MetaDataContainer` (`Get<T>(key)`, the last value; `GetAll<T>(key)`, every value of a repeated attribute), `ITestCase`, `ITestFixture`, `ITestFunction`, `ITestGroup`, `ITestManager`, `ITestConfig`, `ITestActions` | extension interfaces |
 | `TestFilter` (`TestFilter.FilterFunc`, `MatchesFrom`, `Evaluate`, `+`), `Expression`, `ExpressionTree`, `Expression.Comparison` | programmatic filters |
 | `ILogWriter`, `ITestReport`, `Logger`, `Logger.Config`, `DevLog` (`Write`, `WriteLine`, `WriteVerbose`, `Flush`) | logging/reporting; `DevLog.Write` inside a running test appends to the test log |

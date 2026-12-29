@@ -1,6 +1,6 @@
 # DevTools (SmashPhil): overview and discovery
 
-<!-- devtools checked: e79ce9d881bc954b1c79bfce4350d64c4873698f -->
+<!-- devtools checked: 94a05eb6b213713128d6691cd628a7896ff003b5 -->
 
 **DevTools** (https://github.com/ilyvion/SmashPhil-DevTools, a fork of SmashPhil/DevTools, branch `develop`, C# namespace `DevTools`/`DevTools.Testing`) runs RimWorld mod unit tests in-game; it replaces **RimTest Redux** (`../RimTest`, `[TestSuite]`/`[Test]`, fluent `Assert.That(..)`). `devtools/` describes DevTools as its source has it; what is marked _(unverified in a live run)_ was only read there, not tried. `scripts/check_devtools_docs.py` lists what has changed in DevTools since the two were last compared. Paths in parentheses are relative to the DevTools repo root; the library lives in `DevTools/`.
 

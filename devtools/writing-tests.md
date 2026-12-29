@@ -43,22 +43,24 @@ internal class WithCountTests           // NOT static
 | `[ExecutionPriority(int or Priority)]` | class/method | Ordering (higher first) |
 | `[TestCategory("a", "b")]` | class/method | Filterable metadata (`category`) |
 | `[WarningsAllowed(params string[] regexes)]` / `[ErrorsAllowed(params string[] regexes)]` | class/method | Logged warnings/errors matching a regex do not fail this fixture/test only |
+| `[WarningsAllowedFrom(string stackRegex, params string[] regexes)]` / `[ErrorsAllowedFrom(string stackRegex, params string[] regexes)]` (`AllowMultiple`) | class/method | The same, but only for a log whose stack trace also matches `stackRegex`. A `stackRegex` that matches an empty string allows nothing |
+| `[AutosaveAllowed]` | class/method | Lets the game autosave while this fixture/test runs |
 | `[TestDescription("...")]` | class/method | Tooltip in Test Explorer |
 | `[LoadSave("file")]` | class | Load this save instead of generating a game |
 | `[LoadIfModsActive(ids...)]`, `[LoadIfAnyModsActive(ids...)]` | class/method | Skip registration unless all/any of the mods are active (`ModLister.AllModsActiveNoSuffix`/`AnyModActiveNoSuffix`) |
 | `[LoadIfModsInactive(ids...)]` | class/method | Skip registration if any of the mods is active (`ModLister.AnyModActiveNoSuffix`) |
 | `[LoadIfRoyaltyActive]`, `[LoadIfIdeologyActive]`, `[LoadIfBiotechActive]`, `[LoadIfAnomalyActive]`, `[LoadIfOdysseyActive]` | class/method | DLC gates |
 
-There is no `[Ignore]`, `[Explicit]`, `[Timeout]`, `[ShouldThrow]`, or `[Values]`. `HideInUI` is internal.
+There is no `[Ignore]`, `[Explicit]`, `[Timeout]`, `[ShouldThrow]`, or `[Values]`. `[HideInUi]` is internal.
 
 Fixture-level game settings are declared by implementing interfaces on the fixture class (`Testing/Test/Interfaces`): `IWorldGeneration { WorldGenerationSettings WorldGenerationSettings {get;} }`, `IMapGeneration { MapGenerationSettings MapGenerationSettings {get;} }`, `IScenario { Scenario Scenario {get;} }`, `IStoryteller { Storyteller Storyteller {get;} }`. Any of them makes the fixture regenerate the game/map; the environment is restored to default for the next fixture. `MapGenerationSettings` fields: `size` (150), `biome`, `mapGeneratorDef`, `extraGenStepDefs`, `postGenerationActions` (`List<Action>`), `Faction`. The default map is an all-concrete empty map with roofs and non-pawn things cleared (`MapGenerationSettings.Default`, `GenStep_EmptyMap`). Its `MapGeneratorDef` is added to the `DefDatabase` and its unspawned starting pawns are passed to the world (`PassStartingPawnsToWorld`), so a game saved from it loads again. `WorldGenerationSettings` fields: `percent` 0.05, `startingSeason` Summer, `startingPawnsRequired`, etc.
 
 ## Test lifecycle (`TestRunner.TestRoutine`)
 
-1. `LongEventHandler.ExecuteWhenFinished` then a Unity coroutine (`CoroutineObject`) on the main thread; `Application.runInBackground = true` for the duration; it yields frames until no long event is queued or running (on 1.7 a yield can resume within the same frame, before `Root.uiRoot` exists).
+1. `LongEventHandler.ExecuteWhenFinished` then a Unity coroutine (`CoroutineObject`) on the main thread; `Application.runInBackground = true` for the duration; it yields frames until no long event is queued or running (on 1.7 a yield can resume within the same frame, before `Root.uiRoot` exists). The game doesn't autosave during the run, except in a fixture or test with `[AutosaveAllowed]`; `GameDataSaveLoader.SaveGame` still works.
 2. Seed: `Rand` is fixed (`randSeed` from config or random; `Starting tests with seed: N` is logged), with its iteration counter reset to 0, also before each world generation. Each world generation logs `Generating world with string: <seed string>` to `Test.log`.
 3. Per fixture: create instance -> scene change if needed (an exception in it fails the fixture with `Unable to transition scene to <TestType>`, marks its tests `Skipped`, and the next fixture regenerates the default game) -> `TestType.Playing`: camera jump to map -> pre-test actions (config; a failure fails the fixture, marks its tests `Skipped` and writes nothing to `Test.log` for it) -> `[OneTimeSetUp]` (an exception in it fails the fixture, but its tests still run) -> for each test: (`[SetUp]` -> test -> `[TearDown]`) with retries -> `[OneTimeTearDown]` -> post-test actions -> log fixture results.
-4. Each fixture and each test is wrapped in a `LogWatcher`: **any `Log.Warning`/`Log.Error`/exception logged during it fails the test** unless whitelisted (`[WarningsAllowed]`/`[ErrorsAllowed]` attributes, or the config's `failOnWarnings`/`failOnErrors`, default both `true`, and global `warningsAllowed`/`errorsAllowed` regex lists). Some logs the game writes by itself are always allowed (`LogWatcher.VanillaLogsAllowed`): the warnings `A hidden ritual precept was missing, adding: ...` (Ideology active), `Object with load ID Thing_... is referenced ... but is not deep-saved` and `did not find any valid rects to generate ruins in for bounds`, and the error `Faction ... contains ideo ... which was removed!` (Ideology active).
+4. Each fixture and each test is wrapped in a `LogWatcher`: **any `Log.Warning`/`Log.Error`/exception logged during it fails the test** unless whitelisted (`[WarningsAllowed]`/`[ErrorsAllowed]` and `[WarningsAllowedFrom]`/`[ErrorsAllowedFrom]` attributes, or the config's `failOnWarnings`/`failOnErrors`, default both `true`, and global `warningsAllowed`/`errorsAllowed` regex lists). Some logs the game writes by itself are always allowed (`LogWatcher.VanillaLogsAllowed`): the warnings `A hidden ritual precept was missing, adding: ...` (Ideology active), `Object with load ID Thing_... is referenced ... but is not deep-saved` and `did not find any valid rects to generate ruins in for bounds`, and the error `Faction ... contains ideo ... which was removed!` (Ideology active).
 5. At the end the game returns to the main menu (an exception from `GenScene.GoToMainMenu` is logged as `Exception thrown loading main menu.` and the run still finishes), `Tests finished in <ms> ms with <F> Failed, <P> Passed[, <S> Skipped.]` is written to `Test.log`, then `OnTestRunnerEnd`: optional report, and either `Application.Quit` (if `--exit`) or opens the Test Explorer.
 
 ## Coroutine (multi-tick) tests
@@ -105,6 +107,12 @@ Any warning/error logged while a fixture runs fails it. Tests that intentionally
 public static void ReturnsNullBoundsWhenTradeableHasNoThing() { ... }
 ```
 Put the attribute on the test method that logs, not the fixture, so other tests in the fixture still fail on unexpected output. The exception is a fixture where every test triggers the same expected log (DebugAssistance's `PatchAttributeScannerTests`: each test scans the whole test assembly, which includes deliberately unresolvable patch classes); there the attribute goes on the fixture class, with a regex naming exactly those sources and a comment saying why. Do not use the global `warningsAllowed`/`errorsAllowed` config lists for this.
+
+When only another mod's log is expected, and the same message from the mod under test would be a bug, use `[WarningsAllowedFrom]`/`[ErrorsAllowedFrom]` with a regex for the source's stack frames. Repeat the attribute for each source:
+
+```csharp
+[WarningsAllowedFrom(@"OtherMod\.SomeComp", "Could not resolve reference")]
+```
 
 TestKit's `ScribeRoundTrip` (`Save`, `Load`, `Run`) does a round trip in memory. A hand-built scribe round-trip harness (`CustomStreamReaderScribeLoader`) must call `Scribe.loader.crossRefs.RegisterForCrossRefResolve(loadTarget)` after `loadTarget.ExposeData()`; otherwise `FinalizeLoading` logs `Not all loadIDs which were read were consumed` for every reference field. It must also call `Scribe.loader.initer.RegisterForPostLoadInit(loadTarget)`, since `FinalizeLoading` runs the `PostLoadInit` pass only for registered objects; TestKit's `Load` registers its target for both.
 

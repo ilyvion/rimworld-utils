@@ -5,7 +5,7 @@
 ## Where results are written
 
 - `scripts/run_tests.sh` and GABS test launches put `Test.log` in `.savedatafolder/<version>/`, next to `Player.log`, by writing the `<log><folder>` override below.
-- Without the override: `Test.log` (`Logger.Config.LogFileName`) in `Logger.Config.folder`, default `Application.persistentDataPath` (under Flatpak Steam: `~/.var/app/com.valvesoftware.Steam/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/`), which `-savedatafolder` does not change. Override the folder via `Configs/UnitTestConfig.xml` in the mod root (`Ext_TestManagers.LoadConfig` reads `<mod.RootDir>/Configs/UnitTestConfig.xml`):
+- Without the override: `Test.log` (`Logger.Config.LogFileName`) in `Logger.Config.folder`, default `Application.persistentDataPath` (under Flatpak Steam: `~/.var/app/com.valvesoftware.Steam/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios/`), which `-savedatafolder` does not change. The folder is created if it doesn't exist. Override the folder via `Configs/UnitTestConfig.xml` in the mod root (`Ext_TestManagers.LoadConfig` reads `<mod.RootDir>/Configs/UnitTestConfig.xml`):
 
 ```xml
 <TestConfig>
@@ -44,7 +44,7 @@ Per fixture (written after the fixture finishes; blank line after each fixture):
 ```
 [Passed]    {FixtureName} ({ms} ms)
 --	[Passed]    {TestName} ({ms} ms)
---	[Passed]    {TestName(arg1, arg2)} ({ms} ms)
+--	[Passed]    {TestName(arg1,arg2)} ({ms} ms)
 <blank>
 ```
 Line = `{Status label}{padding} {Label} ({ms} ms)`, the duration rounded to whole milliseconds (a fixture's is the sum of its tests'); padding: `[Failed]` + 4 spaces total before the label, `[Passed]` 4, `[NotRun]` 4, `[Canceled]` 2, `[Skipped]` 3, `[Pending]` 3 (the label constants are `[Failed]`, `[Canceled]`, `[Skipped]`, `[Passed]`, `[Pending]`, `[NotRun]`). Function lines are prefixed by `--` + a TAB. Passing lines are written only when `verboseLogging` is true (default). **Failed lines are always written**, followed by a stack trace.
@@ -89,7 +89,7 @@ The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> 
 In `Configs/UnitTestConfig.xml`, `<writer>` names the class that writes the output and `<report>` one that makes a report after the run. The format of the lines themselves (`Test.StatusMessage`) is fixed.
 
 - **`ILogWriter`** receives each line already formatted. Its constructor has to create `Test.log` if it doesn't exist, because `Logger` calls neither `PostInit` nor `WriteLine` without that file. `Dispose` runs when the runner finishes, also when the run throws, but not when the game crashes.
-- **`ITestReport`** receives the full `ITestGroup` tree after the run.
+- **`ITestReport`** receives the full `ITestGroup` tree after the run: modules, then their fixtures, then the fixtures' tests. Each fixture variant and each test case is an entry of its own.
 
 ## Getting the results of a run
 
