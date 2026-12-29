@@ -16,7 +16,7 @@ import yaml
 with open(sys.argv[1], encoding="utf-8") as file:
     steps = yaml.safe_load(file)["jobs"]["release"]["steps"]
 [step] = [step for step in steps if step.get("name") == "Generate Variables"]
-print(step["run"].replace("${{ inputs.mod_name }}", "Mod"))
+print(step["run"])
 PY
 
 failed=0
@@ -25,7 +25,7 @@ check_tag() {
     local tag=$1 line ok=true
     shift
     : >"$base/output"
-    GITHUB_REF=refs/tags/$tag GITHUB_OUTPUT=$base/output \
+    MOD_NAME=Mod GITHUB_REF=refs/tags/$tag GITHUB_OUTPUT=$base/output \
         bash --noprofile --norc -eo pipefail "$base/step.sh" || ok=false
     for line in "$@"; do
         rg -q -x -F -- "$line" "$base/output" || ok=false

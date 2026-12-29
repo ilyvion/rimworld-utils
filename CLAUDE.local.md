@@ -67,7 +67,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | A `uses:` line in any workflow (third-party actions are pinned as `<sha> # vX.Y.Z`, ilyvion's own aren't) | `scripts/workflow-tests/pinned_actions.sh` |
 | The "Build Mod", "Check Formatting" and "List Skipped About Files" steps, `ABOUT_FILES` or the artifact's paths in `.github/workflows/build_mod.yml`, or `ABOUT_FILES` in `scripts/build.sh` | `scripts/build-workflow-tests/test_build_mod.py` |
 | The "Create Release" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/create_release.sh` |
-| The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` |
+| The "Generate Variables" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/variables.sh` and `scripts/release-workflow-tests/test_mod_path.py` |
+| The "Create Mod Folder", "Zip Mod", "Check for Published File ID" and "Get Mod Item ID" steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/test_mod_path.py` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | `.github/workflows/update_steam_description.yml`, the files that it or `release_mod.yml` checks out from this repository, or the imports of `steam_workshop_update.py` | `scripts/release-workflow-tests/test_steam_description.py` |
 | `scripts/doc_check.sh` | `scripts/doc-check-tests/test_doc_check.py` |
