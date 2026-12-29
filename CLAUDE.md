@@ -117,7 +117,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Before working in an a
 | `lore/weather.md` | Weather, silencing music from a `GameCondition` |
 | `lore/world-incidents.md` | Starting `GameCondition`s, faction leader death |
 | `lore/scribe-saving.md` | Saving custom `WorldObject`s, rocks and chunks, exceptions in `ExposeData`, static caches across load |
-| `lore/performance.md` | Ticking cost, per-tick patches, `MapComponent` pausing, pawn-path pool errors |
+| `lore/performance.md` | Measuring with a profiler, ticking cost, per-tick patches, `MapComponent` pausing, pawn-path pool errors |
 | `lore/localization.md` | User-facing strings, Keyed/DefInjected |
 | `lore/compat.md` | Conflicts with other mods' Harmony patches |
 | `lore/test-loop.md` | `Player.log` errors, time-advance debug actions in tests |

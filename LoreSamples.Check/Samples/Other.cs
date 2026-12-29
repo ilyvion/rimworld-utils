@@ -86,6 +86,18 @@ namespace LoreSamples.Performance.OptionalType
     }
 }
 
+#if v1_7_OR_GREATER
+namespace LoreSamples.Performance.FrameProfilerScope
+{
+    using Waylith.Profiling;
+
+    static class Sample
+    {
+        // sample: performance.md: On 1.7, measure with the debug action 'Frame profiler'
+    }
+}
+#endif
+
 namespace LoreSamples.Sounds.Loop
 {
     using Verse.Sound;

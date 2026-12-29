@@ -79,3 +79,39 @@ static Type? GetOptionalType()
 **Do:** keep a `bool` on a `MapComponent` that says whether the effect matters on that map, and refresh it in `MapComponentTick`. Read it first in the patch, and return if it is false. Only then look for pawns nearby. Go through `hediffSet.hediffs` with a `for` loop, not `OfType<T>().FirstOrDefault()`, which allocates on every call.
 
 **Why:** the patch runs for every projectile on every tick. A loop over `map.mapPawns.AllPawnsSpawned` there multiplies the two numbers. A flag for the whole world isn't enough, since something far away would then cost every map.
+
+## On 1.7, measure with the debug action 'Frame profiler', and name parts of a method with `FrameProfiler.Scope`
+<!-- hint cs: \bStopwatch\.(StartNew|GetTimestamp)\b -->
+<!-- hint search: \bFrameProfiler\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Do:** open 'Frame profiler' in the debug actions menu, in a game or in the main menu. It has a call tree, a flame graph, the slowest frames and allocations. It records while the window is open.
+
+- **Whole methods, without changing code:** in the window's settings, under 'INSTRUMENTATION', turn on 'Enabled', which is off by default, and add the mod to 'Filters', which only has the game's own code at first. A filter is `Assembly!Type.Full.Name::Method`, with `*` and `?` as wildcards, such as `MyMod!*`. 'Assemblies...' lists the assemblies of the running mods and each one's Harmony prefixes, postfixes and finalizers, but not its transpilers. Harmony's own assemblies are always left out.
+- **Parts of a method, or a name of your own:** use a scope (namespace `Waylith.Profiling`, 1.7 only). Give it a constant text, and dispose it on the same thread, before any `yield return`:
+
+```csharp
+static void Postfix()
+{
+    using (FrameProfiler.Scope("MyMod: CanReserve patch"))
+    {
+        // ...
+    }
+}
+```
+
+- **On all versions:** `IlyvionMod.Profile("CanReserve patch")` of ilyvion's Laboratory 0.39.0 makes the same scope on 1.7, with the mod's name in front, and also shows average times in the Laboratory's mod health window. Without the Laboratory, put the scope in `#if v1_7_OR_GREATER`. 1.6 has no such profiler.
+- **Threads:** only the main thread is recorded until 'Main thread only' is turned off in the settings.
+
+**Why:** a scope does nothing but a few checks while the profiler isn't recording. Automatically timed calls under 5 µs that allocate nothing are dropped, and their time counts for the caller. With 'Auto-mute trivial scopes', a method with 2,000 or more dropped calls and few longer ones is no longer timed. Neither happens to scopes in code, however short they are.
+
+## `ProfilerBlock` measures nothing, and on 1.7 neither do `ProfilerMarker` and `Profiler.BeginSample`
+<!-- hint cs: \b(ProfilerBlock|ProfilerMarker|Profiler\.BeginSample)\b -->
+<!-- hint search: \b(ProfilerBlock|ProfilerMarker)\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Do:** don't use them to measure a mod, and don't expect the scopes that the game makes with `ProfilerBlock` in a profiler. On 1.7, use `FrameProfiler.Scope`, as in "On 1.7, measure with the debug action 'Frame profiler', and name parts of a method with `FrameProfiler.Scope`".
+
+**Why:** the constructor and `Dispose` of `Verse.ProfilerBlock` are empty on 1.6 and 1.7. On 1.7, so are Unity's `ProfilerMarker` and `Profiler.BeginSample`. On both versions, calls to `Profiler.BeginSample` are left out when the mod is compiled, unless it defines `ENABLE_PROFILER` (`[Conditional("ENABLE_PROFILER")]`).
+
+**Unverified:** whether `ProfilerMarker.Auto()` records anything on 1.6. It calls Unity's native code, which the decompiler can't show; attaching Unity's profiler to the game would.
