@@ -51,17 +51,28 @@ bump_check_tree() {
     echo "$tree"
 }
 
-# Identifies the content under check: every tracked and untracked, non-ignored file in the working
-# tree, committed or not, except documentation (*.md, SteamDescription.txt), the markers, and
-# .savedatafolder (game launches rewrite its tracked config files).
-# Call it as a plain assignment (`fingerprint="$(bump_check_fingerprint)"`) so a failure stops the
-# caller under `set -e`.
-bump_check_fingerprint() {
+# Lists the content under check, as `git ls-tree -r` does: every tracked and untracked, non-ignored
+# file in the working tree, committed or not, except documentation (*.md, SteamDescription.txt), the
+# markers, and .savedatafolder (game launches rewrite its tracked config files).
+# Call it as a plain assignment (`listing="$(bump_check_listing)"`) so a failure stops the caller
+# under `set -e`.
+bump_check_listing() {
     local tree listing
     tree="$(bump_check_tree)" || return 1
     listing="$(git ls-tree -r "$tree")" || return 1
-    grep -vP '\t(\.savedatafolder/|\.full_suite$|\.rimbridge_run(_partial)?$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing" \
-        | sha1sum | cut -c1-16
+    grep -vP '\t(\.savedatafolder/|\.full_suite$|\.rimbridge_run(_partial)?$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing"
+}
+
+# The fingerprint of the listing on stdin.
+bump_check_hash() {
+    sha1sum | cut -c1-16
+}
+
+# Identifies the content under check. Call it as a plain assignment, like bump_check_listing.
+bump_check_fingerprint() {
+    local listing
+    listing="$(bump_check_listing)" || return 1
+    bump_check_hash <<<"$listing"
 }
 
 # The `fingerprint:` value recorded in a marker file, empty if it has none.

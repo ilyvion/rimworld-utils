@@ -10,16 +10,18 @@ effort: medium
 
 `bump_version.sh` refuses to release without a `.full_suite` file in the mod's root. This skill earns it: every test run the release needs, passed on the current code. `full_suite.sh` (next to this file, reachable from the mod as `.claude/skills/bump-check-full-suite/full_suite.sh`) lists the runs, runs each, records its result and writes the marker. Run it from the mod's repository root.
 
-Results are tied to a fingerprint of the mod's files (documentation excluded), so don't change code during the check: any change makes every recorded result count as not run. **Don't fix failures as part of this skill**; report them.
+Each result counts until a file that can affect that run changes: a changed in-game test repeats the suites and the test plans that can run it, but no unit tests or smoke runs, while a change to the mod itself repeats everything. The script decides this (its header has the rules). Don't change code during the check. **Don't fix failures as part of this skill**; report them.
+
+After a fix, start again at step 1: `plan` lists only the runs that the fix made necessary. Don't repeat any others.
 
 ## 1. Prepare
 
-1. `full_suite.sh plan` prints the framework, the versions, each run's command, and results recorded so far. Runs already `passed` on the current code needn't be repeated. If it says the mod has no test project and supports no version before 1.6, stop: `bump_version.sh` doesn't require the marker then.
+1. `full_suite.sh plan` prints the framework, the versions, the command of each run still to do, and the results recorded so far. If it says the mod has no test project and supports no version before 1.6, stop: `bump_version.sh` doesn't require the marker then.
 2. RimTest Redux projects: check that RimTest Redux is enabled in each version's `.savedatafolder/<version>/Config/ModsConfig.xml` (`running-tests.md`, "RimTest Redux").
 
-## 2. Run every run, one at a time
+## 2. Do the listed runs, one at a time
 
-For each run `plan` lists, in order:
+For each run that `plan` lists as still to do, in order:
 
 1. `full_suite.sh run <version> <run>` with the Bash tool in the foreground, `timeout: 600000`. It runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed`. Its exit codes are run_tests.sh's (`running-tests.md`, "Exit codes"); on top of that:
    - **124** (timed out): the run may still be going. `full_suite.sh wait <version> <run>` waits for the same run again and records it. For a plan expected to take over 10 minutes, pass a larger `--timeout` and use `run_in_background: true`, then end the turn until the completion notification arrives.

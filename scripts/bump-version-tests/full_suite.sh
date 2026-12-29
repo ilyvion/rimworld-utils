@@ -149,6 +149,86 @@ run "$full_suite" status
 exited 0 && ! logged "other code"
 check "saving logs doesn't make the results outdated"
 
+OLD_VERSIONS="1.5 1.6" setup_mod reruns unit game
+mkdir TestPlans Source/Mod
+# Writes a self-contained test fixture named $1 in the in-game test project.
+fixture() {
+    printf '%s\n' 'using DevTools.Testing;' '' 'namespace Mod.Tests;' '' '[TestFixture(TestType.MainMenu)]' \
+        "internal sealed class $1" '{' "    // ${2:-}" '}' >"Source/Mod.Tests/$1.cs"
+}
+plan() {
+    echo "<TestPlan><name>$1</name><jobs><li><name>Job</name><commandLineArgs>--test$2</commandLineArgs></li></jobs></TestPlan>" \
+        >"TestPlans/$1.xml"
+}
+fixture MenuTests
+fixture OtherTests
+fixture BulkLoadTests
+echo 'internal static class Helper;' >Source/Mod.Tests/Helper.cs
+echo 'class Code;' >Source/Mod/Code.cs
+plan Exact ' --where "class == OtherTests"'
+plan Part ' --where "class =~ Bulk || class == OtherTests"'
+plan Whole ''
+git add . && git commit -qm "test: add tests"
+all_runs=$(run "$full_suite" plan && rg -o '(?<=full_suite.sh run )\S+ \S+$' --pcre2 "$log" | sort)
+# Counts every run as passed on the current code.
+pass_all() {
+    local version run_name
+    while read -r version run_name; do
+        "$full_suite" skip "$version" "$run_name" test >/dev/null
+    done <<<"$all_runs"
+}
+# Whether the change made only the runs that the arguments match (a regular expression) outdated, then
+# takes it back.
+outdated() {
+    run "$full_suite" plan
+    git add -A -- ':!.savedatafolder' && git reset -q --hard
+    diff <(rg -o '(?<=full_suite.sh run )\S+ \S+$' --pcre2 "$log" | sort) <(rg -- "$1" <<<"$all_runs") >>"$log"
+}
+pass_all
+run "$full_suite" plan
+exited 0 && [ "$(wc -l <<<"$all_runs")" = 10 ] && logged "(none; write the marker" && ! logged "run 1.7"
+check "a plan lists only the runs still to do"
+fixture MenuTests changed
+outdated 'suite|Whole'
+check "a changed test repeats the suites, and only the plans that can run it"
+fixture OtherTests changed
+outdated 'suite|plan'
+check "a changed test repeats the plans that select it"
+fixture BulkLoadTests changed
+outdated 'suite|Part|Whole'
+check "a changed test repeats the plans that select part of its name"
+echo '// changed' >>Source/Mod.Tests/Helper.cs
+outdated 'suite|plan'
+check "a changed helper of the tests repeats every in-game test run"
+fixture OtherTests MenuTests && git commit -qam "test: mention" && pass_all
+fixture MenuTests changed
+outdated 'suite|plan'
+check "a changed test that another file mentions repeats every plan"
+echo '[HarmonyPatch]' >>Source/Mod.Tests/BulkLoadTests.cs
+outdated 'suite|plan'
+check "a changed test with a patch repeats every plan"
+echo 'class New;' >Source/Mod.UnitTests/New.cs
+outdated 'unit'
+check "a changed unit test repeats only the unit tests"
+echo '<!-- changed -->' >>TestPlans/Exact.xml
+outdated 'Exact'
+check "a changed test plan repeats only that plan"
+mkdir -p .github && echo 'changed' >.github/workflow.yml
+outdated '^$'
+check "a changed workflow repeats nothing"
+echo '// changed' >>Source/Mod/Code.cs
+outdated .
+check "a change to the mod repeats everything"
+echo '<Compile Include="..\Mod.Tests\Helper.cs" />' >>Source/Mod.UnitTests/Mod.UnitTests.csproj
+git commit -qam "test: share" && pass_all
+echo '// changed' >>Source/Mod.Tests/Helper.cs
+outdated 'unit|suite|plan'
+check "unit tests that use a file of the in-game tests are repeated with it"
+fixture MenuTests changed
+run "$full_suite" finish
+exited 1 && [ ! -e .full_suite ]
+check "a changed test keeps the marker from being written until its runs are repeated"
+
 setup_mod none
 run "$full_suite" plan
 exited 0 && logged "no test project"

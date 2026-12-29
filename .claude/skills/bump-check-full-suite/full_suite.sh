@@ -6,7 +6,7 @@
 #
 # Usage: full_suite.sh <command> [args]
 #
-#   plan                          List the runs, the command for each, and their recorded results.
+#   plan                          List the command for each run still to do, and all recorded results.
 #   run all unit                  Run the unit tests on every supported version with
 #                                 scripts/run_unit_tests.sh and record their result.
 #   run <version> smoke [--timeout SECONDS]
@@ -24,8 +24,15 @@
 #   finish                        Write .full_suite if `status` succeeds.
 #   reset                         Forget all recorded results.
 #
-# Results are kept in .savedatafolder/bump-check-full-suite.state, each with the code fingerprint
-# it ran on; a result recorded on other code doesn't count.
+# Results are kept in .savedatafolder/bump-check-full-suite.state, each with a fingerprint of the files
+# that can affect the run; a result counts until one of those changes. These files can't affect a run:
+#   - every run: .github/ and .git-blame-ignore-revs
+#   - unit: the in-game test projects (Source/*.Tests/) and TestPlans/
+#   - smoke: all test projects and TestPlans/
+#   - suite: the unit test projects (Source/*.UnitTests/) and TestPlans/
+#   - plan:<Name>: the unit test projects, the other test plans, and, if every job of the plan selects
+#     its tests only by class, the self-contained fixture files (see isolated_fixtures) of other classes
+# A test project that a project outside of the ones listed here refers to does count.
 #
 # Every launch replaces the logs in .savedatafolder/<version>/ (.savedatafolder/smoke/<version>/ for a
 # smoke run), so when a run that starts the game ends, its logs are copied to .savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/ (with
@@ -51,17 +58,135 @@ FRAMEWORK="$(bump_check_test_framework)"
 UNIT_TESTS="$(bump_check_unit_test_projects)"
 mapfile -t VERSIONS < <(bump_check_test_versions)
 mapfile -t SMOKE_VERSIONS < <(bump_check_smoke_versions)
-FINGERPRINT="$(bump_check_fingerprint)"
+LISTING="$(bump_check_listing)"
+# Of the whole mod, for the marker.
+FINGERPRINT="$(bump_check_hash <<<"$LISTING")"
 
-# Each test plan's name (the first <name> in its file, which run_tests.sh --plan matches).
-plan_names() {
-    [[ "$FRAMEWORK" == DevTools && -d TestPlans ]] || return 0
-    local file
+# Each test plan's name (the first <name> in its file, which run_tests.sh --plan matches), and its file.
+PLANS=()
+declare -A PLAN_FILES=()
+if [[ "$FRAMEWORK" == DevTools && -d TestPlans ]]; then
     while IFS= read -r file; do
-        grep -oP '(?<=<name>)[^<]+' "$file" | head -n 1 || true
+        name="$(grep -oP '(?<=<name>)[^<]+' "$file" | head -n 1 || true)"
+        [[ -n "$name" ]] || continue
+        PLANS+=("$name")
+        PLAN_FILES[$name]="$file"
     done < <(find TestPlans -name '*.xml' | sort)
+fi
+
+# The paths in the listing that match a regular expression.
+listed() {
+    cut -f2- <<<"$LISTING" | grep -P -- "$1" || true
 }
-mapfile -t PLANS < <(plan_names)
+
+# The listing without the given files and folders (which end with a slash).
+listing_without() {
+    printf '%s\n' "$@" | awk -F'\t' '
+        NR == FNR { if ($0 ~ /\/$/) folders[$0]; else files[$0]; next }
+        $2 in files { next }
+        { for (folder in folders) if (index($2, folder) == 1) next; print }
+    ' - <(printf '%s\n' "$LISTING")
+}
+
+# The folders of the test projects whose name ends with one of the given suffixes, except those that
+# the build files of other projects refer to.
+unused_projects() {
+    local suffix folder name file found=true
+    local -A unused=()
+    for suffix in "$@"; do
+        for folder in Source/*"$suffix"/; do
+            [[ ! -d "$folder" ]] || unused[$folder]=1
+        done
+    done
+    local build_files
+    mapfile -t build_files < <(listed '\.(csproj|props|targets)$')
+    while [[ "$found" == true ]]; do
+        found=false
+        for folder in "${!unused[@]}"; do
+            name="$(basename "$folder")"
+            for file in "${build_files[@]}"; do
+                [[ -f "$file" && ! -v "unused[$(cut -d/ -f1-2 <<<"$file")/]" ]] || continue
+                if grep -qF -e "$name/" -e "$name\\" "$file"; then
+                    unset "unused[$folder]"
+                    found=true
+                    break
+                fi
+            done
+        done
+    done
+    [[ ${#unused[@]} -eq 0 ]] || printf '%s\n' "${!unused[@]}" | sort
+}
+
+# The files of in-game tests that affect only the tests in them: they hold a single top-level type, a
+# test fixture named like the file, which no other source file mentions and which does nothing when the
+# game starts.
+isolated_fixtures() {
+    local file name line files sources
+    local -A candidates=() mentions=()
+    mapfile -t files < <(listed '^Source/[^/]+\.Tests/.*\.cs$')
+    mapfile -t sources < <(listed '^Source/.*\.(cs|csproj)$')
+    for file in "${files[@]}"; do
+        name="$(basename "$file" .cs)"
+        [[ -f "$file" && "$name" =~ ^[A-Za-z0-9_]+$ ]] || continue
+        # Every top-level type, whose modifiers can be on the lines before it.
+        line="$(grep -P '^(?:\w+ )*(?:class|struct|interface|enum|record|delegate)\b' "$file" || true)"
+        if [[ "$line" =~ ^([a-z]+\ )*class\ $name([^A-Za-z0-9_]|$) && "$line" != *$'\n'* \
+            && ! "$line" =~ (^|\ )static\  ]] \
+            && grep -qP '^namespace [\w.]+;' "$file" && grep -qP '^\[(.*\W)?TestFixture\b' "$file" \
+            && ! grep -qP '^global using|^\[(assembly|module):|HarmonyPatch|StaticConstructorOnStartup|ModuleInitializer' "$file"; then
+            candidates[$file]="$name"
+        fi
+    done
+    [[ ${#candidates[@]} -gt 0 ]] || return 0
+    while IFS= read -r name; do
+        mentions[$name]=$((${mentions[$name]:-0} + 1))
+    done < <(grep -owHF -f <(printf '%s\n' "${candidates[@]}") -- "${sources[@]}" 2>/dev/null \
+        | sort -u | sed 's/.*://')
+    for file in "${!candidates[@]}"; do
+        [[ "${mentions[${candidates[$file]}]:-0}" != 1 ]] || echo "$file"
+    done | sort
+}
+
+# The classes that the jobs of the plan in file $1 select, one per line. Fails if a job can run others.
+plan_classes() {
+    local args job filter
+    mapfile -t args < <(grep -oP '(?<=<commandLineArgs>).*?(?=</commandLineArgs>)' "$1")
+    [[ ${#args[@]} -gt 0 && "$(grep -o '<commandLineArgs' "$1" | wc -l)" == "${#args[@]}" ]] || return 1
+    for job in "${args[@]}"; do
+        filter="${job//&quot;/\"}"
+        [[ "$filter" =~ ^--test\ --where\ \"(class\ (==|=~)\ [A-Za-z0-9_]+(\ \|\|\ class\ (==|=~)\ [A-Za-z0-9_]+)*)\"$ ]] || return 1
+        grep -oP '(?<=[=~] )\w+' <<<"${BASH_REMATCH[1]}"
+    done
+}
+
+# Sets RUN_FINGERPRINTS to the fingerprint of the files that can affect each run. Runs that differ
+# only in their version have the same one.
+declare -A RUN_FINGERPRINTS=()
+fingerprint_runs() {
+    local run plan paths listing unit all fixtures classes other
+    local common=(.github/ .git-blame-ignore-revs)
+    mapfile -t unit < <(unused_projects .UnitTests)
+    mapfile -t all < <(unused_projects .UnitTests .Tests)
+    mapfile -t fixtures < <([[ ${#PLANS[@]} -eq 0 ]] || isolated_fixtures)
+    local -A without=()
+    without[unit]="$(unused_projects .Tests)"$'\n'TestPlans/
+    without[smoke]="$(printf '%s\n' "${all[@]}")"$'\n'TestPlans/
+    without[suite]="$(printf '%s\n' "${unit[@]}")"$'\n'TestPlans/
+    for plan in "${PLANS[@]}"; do
+        other="$(listed '^TestPlans/' | grep -vxF -- "${PLAN_FILES[$plan]}" || true)"
+        if [[ ${#fixtures[@]} -gt 0 ]] && classes="$(plan_classes "${PLAN_FILES[$plan]}")"; then
+            # A class filter with =~ also matches part of a name, a namespace or an assembly, so a file
+            # counts if its text or path has the filter's value anywhere.
+            other+=$'\n'"$(grep -LiF -- "$classes" "${fixtures[@]}" | grep -viF -- "$classes" || true)"
+        fi
+        without[plan:$plan]="$(printf '%s\n' "${unit[@]}")"$'\n'"$other"
+    done
+    for run in "${!without[@]}"; do
+        mapfile -t paths < <(grep . <<<"${without[$run]}")
+        listing="$(listing_without "${common[@]}" "${paths[@]}")"
+        RUN_FINGERPRINTS[$run]="$(bump_check_hash <<<"$listing")"
+    done
+}
 
 # Every run the release needs, as "<version> <run>".
 runs() {
@@ -88,7 +213,7 @@ recorded() {
 record() {
     # The folder is missing in a mod whose game was never launched.
     mkdir -p "$(dirname "$STATE")"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$FINGERPRINT" "${4:-}" >>"$STATE"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${RUN_FINGERPRINTS[$2]}" "${4:-}" >>"$STATE"
 }
 
 valid_run() {
@@ -150,6 +275,13 @@ record_status() {
     exit "$status"
 }
 
+# Whether a run passed or was skipped, and nothing that can affect it changed since.
+is_done() {
+    local result run_fingerprint detail
+    IFS=$'\t' read -r result run_fingerprint detail <<<"$(recorded "$1" "$2")"
+    [[ "$run_fingerprint" == "${RUN_FINGERPRINTS[$2]}" && ("$result" == passed || "$result" == skipped) ]]
+}
+
 # Prints the table of runs; returns 0 only if every run passed or was skipped on the current code.
 show_status() {
     local version run entry result run_fingerprint detail complete=0
@@ -161,7 +293,7 @@ show_status() {
             continue
         fi
         IFS=$'\t' read -r result run_fingerprint detail <<<"$entry"
-        if [[ "$run_fingerprint" != "$FINGERPRINT" ]]; then
+        if [[ "$run_fingerprint" != "${RUN_FINGERPRINTS[$run]}" ]]; then
             printf '  %-4s %-40s %s\n' "$version" "$run" "$result on other code (rerun)"
             complete=1
         else
@@ -181,6 +313,8 @@ require_tests() {
         echo "About/About.xml supports none of ${BUMP_CHECK_TEST_VERSIONS[*]}, so there is no version to run the suite on." >&2
         exit 4
     fi
+    # Before a run starts, so that a change during the run makes its result outdated.
+    fingerprint_runs
 }
 
 command="${1:-}"
@@ -195,10 +329,14 @@ case "$command" in
         [[ ${#SMOKE_VERSIONS[@]} -eq 0 ]] || echo "Smoke run versions: ${SMOKE_VERSIONS[*]}"
         echo "Code fingerprint: $FINGERPRINT"
         echo
-        echo "Runs, one at a time:"
+        echo "Runs still to do, one at a time:"
+        remaining=0
         while read -r version run; do
+            is_done "$version" "$run" && continue
             echo "  $0 run $version $run"
+            remaining=$((remaining + 1))
         done < <(runs)
+        [[ "$remaining" -gt 0 ]] || echo "  (none; write the marker with: $0 finish)"
         echo
         echo "Recorded results:"
         show_status || true
