@@ -18,9 +18,9 @@
 # What the texts in the game mean:
 # - «Šééťťíňğš», with « and »: the mod's own text, translated.
 # - Accents without « and »: a text of the game or another mod, which has no pseudo-language. The game adds
-#   these accents in development mode.
-# - Plain English: written in the code, or from a def. A def's text can be translated, but the language
-#   has it only if the mod has a Languages/English/DefInjected file with it.
+#   these accents only in development mode; without it, these texts are in plain English.
+# - Plain English, in development mode: written in the code, or from a def. A def's text can be translated,
+#   but the language has it only if the mod has a Languages/English/DefInjected file with it.
 #
 # Exit codes: 0 done, 1 the save folder can't be changed, 2 usage error.
 #
