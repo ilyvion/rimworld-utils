@@ -80,6 +80,7 @@
 # From that build's install step until the game has loaded (for a test plan, until the plan has
 # finished), the script holds the lock Mods/.install-lock, which other mods' builds wait for before
 # installing: they delete every mod's test assemblies.
+# Under GABS on 1.6, it also replaces a broken library of the installed RimBridgeServer (fix_rimbridge.py).
 # While another game started by this script is running, for any mod, it starts nothing and exits with 7
 # (take_game_lock in launch_lib.sh). run_tests.sh and smoke.sh wait for that game themselves, and pass
 # the open file descriptor of the lock they took as GAME_LOCK_FD.
@@ -183,6 +184,10 @@ fi
 without_game_lock env OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" TEST_PLAN="$TEST_PLAN" \
     SKIP_PSEUDO_LANGUAGE="$SKIP_PSEUDO_LANGUAGE" "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
     | tee "$SAVE_DIR/launch-build.log"
+
+if [[ "$RIMWORLD_VERSION" == 1.6 && -n "${GABP_SERVER_PORT:-}" ]]; then
+    "$PROJECT_DIR/scripts/fix_rimbridge.py" "$STEAM_COMMON" 2>&1 | tee -a "$SAVE_DIR/launch-build.log" || true
+fi
 
 RUNNING_TESTS=false
 CONFIG_NAME=UnitTestConfig

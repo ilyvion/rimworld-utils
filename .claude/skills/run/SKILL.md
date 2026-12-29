@@ -47,7 +47,7 @@ Use `games_tool_names` (with a `query` filter, e.g. `"mod"`, `"screenshot"`, `"d
 
 Leave out `outputDirectory` when calling `rimworld/take_screenshot`: the file then goes to `.savedatafolder/<version>/Screenshots`. The game runs in Flatpak with a `/tmp` of its own, which is `/run/user/1000/.flatpak/com.valvesoftware.Steam/tmp` on the host, so a file it writes to a `/tmp` path isn't at that path outside the game. The `clipX`/`clipY`/`clipWidth`/`clipHeight` arguments work on 1.7 only; on 1.6, crop the file with `magick`. On 1.6, give each screenshot a new `fileName`: with the name of an existing file, the tool can report success with the old picture.
 
-On 1.6, use only ASCII characters in a tool's arguments. RimBridgeServer's 1.6 build counts a message's length in characters where GABS counts bytes, so a call with an accented letter, `«` or `…` times out, and later calls can get lost too. If calls keep timing out after one, run `games_connect` again.
+RimBridgeServer's 1.6 build ships a library that loses tool calls with non-ASCII arguments. `gabs-launch.sh` replaces it with a fixed one (`scripts/fix_rimbridge.py`). Only if `launch-build.log` says "Could not fix RimBridgeServer's Lib.GAB", use only ASCII characters in a tool's arguments on 1.6.
 
 ## Investigating a UI/layout bug efficiently
 

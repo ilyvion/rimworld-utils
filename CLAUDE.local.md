@@ -32,6 +32,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/build_all.sh` | `test_build_all.py` and `test_install_state.py` in `scripts/build-tests/`, and run it in one mod |
 | `scripts/run_tests.sh`, `scripts/wait_for_game.sh` | `scripts/launch-tests/test_game_lock.py`, and for `run_tests.sh` also a filtered test run of one mod from its root |
 | `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/launch-tests/test_game_lock.py`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
+| `scripts/fix_rimbridge.py`, or its call in `scripts/gabs-launch.sh` | `scripts/fix-rimbridge-tests/test_fix_rimbridge.py`. For another version of the library, also a live session on 1.6 that calls a tool with accented letters |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` and `scripts/test-history-tests/test_test_history.py` |
