@@ -12,6 +12,15 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "check_devtools_docs.py"
 
 
+EXPECT = """public static class Expect
+{
+  public static void AreEqual<T>(T expected, T actual, string message = null)
+  public static T Throws<T>([InstantHandle] Action action) where T : Exception
+  private static void Signal(bool result)
+}
+"""
+
+
 class CheckDevToolsDocsTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -25,7 +34,8 @@ class CheckDevToolsDocsTests(unittest.TestCase):
 
         self.devtools.mkdir(parents=True)
         self.git("init", "-q", "-b", "develop")
-        self.checked = self.commit("DevTools/Testing/Expect.cs", "one")
+        self.checked = self.commit("DevTools/Testing/Expect.cs", EXPECT)
+        self.document("assertions.md", "`AreEqual<T>(T expected, T actual)`, `Throws`\n")
         self.record(self.checked)
 
     def git(self, *args):
@@ -53,6 +63,9 @@ class CheckDevToolsDocsTests(unittest.TestCase):
     def record(self, commit):
         self.overview.write_text(f"# Overview\n\n<!-- devtools checked: {commit} -->\n\nText é\n", encoding="utf-8")
 
+    def document(self, name, text):
+        (self.overview.parent / name).write_text(text, encoding="utf-8")
+
     def run_check(self, *args, scripts="rimworld-utils/scripts"):
         return subprocess.run(
             [sys.executable, self.base / scripts / "check_devtools_docs.py", *args],
@@ -68,7 +81,7 @@ class CheckDevToolsDocsTests(unittest.TestCase):
         self.assert_result(0, "no committed changes", self.run_check())
 
     def test_change_is_reported_with_the_command_that_shows_it(self):
-        head = self.commit("DevTools/Testing/Expect.cs", "two")
+        head = self.commit("DevTools/Testing/Expect.cs", EXPECT + "// two")
         result = self.run_check()
         self.assert_result(1, "DevTools/Testing/Expect.cs", result)
         self.assertIn(f"git -C {self.devtools} diff {self.checked} {head} -- DevTools ", result.stdout)
@@ -95,7 +108,7 @@ class CheckDevToolsDocsTests(unittest.TestCase):
         self.assert_result(1, "no longer has the commit", self.run_check())
 
     def test_mark_checked_records_the_commit_that_is_checked_out(self):
-        head = self.commit("DevTools/Testing/Expect.cs", "two")
+        head = self.commit("DevTools/Testing/Expect.cs", EXPECT + "// two")
         expected = self.overview.read_text(encoding="utf-8").replace(self.checked, head)
         self.assert_result(0, head, self.run_check("--mark-checked"))
         self.assertEqual(expected, self.overview.read_text(encoding="utf-8"))
@@ -114,8 +127,61 @@ class CheckDevToolsDocsTests(unittest.TestCase):
     def test_called_through_a_mods_symlink(self):
         (self.base / "mod").mkdir()
         (self.base / "mod" / "scripts").symlink_to("../rimworld-utils/scripts")
-        self.commit("DevTools/Testing/Expect.cs", "two")
+        self.commit("DevTools/Testing/Expect.cs", EXPECT + "// two")
         self.assert_result(1, "Expect.cs", self.run_check(scripts="mod/scripts"))
+
+    def test_name_that_devtools_lacks_is_reported_with_its_first_line(self):
+        self.document("gotchas.md", "Prose Words\n\n`Gone.Method` and `new Gone()`\n")
+        result = self.run_check()
+        self.assert_result(1, "devtools/gotchas.md:3: Gone\n", result)
+        self.assertIn("devtools/gotchas.md:3: Method\n", result.stdout)
+        self.assertEqual(1, result.stdout.count("Gone"))
+        self.assertNotIn("Prose", result.stdout)
+
+    def test_name_in_a_code_block_is_checked(self):
+        self.document("gotchas.md", "1. Step:\n   ```csharp\n   new Gone();\n   ```\n   Prose\n")
+        result = self.run_check()
+        self.assert_result(1, "devtools/gotchas.md:3: Gone\n", result)
+        self.assertNotIn("Prose", result.stdout)
+
+    def test_known_names_are_not_reported(self):
+        self.commit("DevTools/Attributes.cs", "class RetryAttribute;")
+        self.commit("Test_DevTools/Test_Labels.cs", "class HiddenThere;")
+        self.record(self.git("rev-parse", "HEAD"))
+        for name in ("TestKit/TestScene.cs", "scripts/run.sh", "scripts/run-tests/test_run.py"):
+            path = self.base / "rimworld-utils" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"In_{path.stem}", encoding="utf-8")
+        names = "`[Retry(2)]` `Test_Labels.cs` `TestScene` `In_TestScene` `In_run` `JobDefOf`"
+        self.document("gotchas.md", names)
+        self.assert_result(0, "no committed changes", self.run_check())
+        self.document("gotchas.md", names + " `HiddenThere` `In_test_run`")
+        result = self.run_check()
+        self.assert_result(1, "gotchas.md:1: HiddenThere", result)
+        self.assertIn("gotchas.md:1: In_test_run", result.stdout)
+
+    def test_only_committed_names_count(self):
+        self.write("DevTools/New.cs", "class Uncommitted;")
+        self.document("gotchas.md", "`Uncommitted`")
+        self.assert_result(1, "gotchas.md:1: Uncommitted", self.run_check())
+
+    def test_unknown_names_are_reported_next_to_changes(self):
+        self.document("gotchas.md", "`Gone`")
+        self.commit("DevTools/Other.cs", "two")
+        result = self.run_check()
+        self.assert_result(1, "gotchas.md:1: Gone", result)
+        self.assertIn("DevTools has changed", result.stdout)
+
+    def test_expect_method_that_assertions_lacks(self):
+        self.document("assertions.md", "`AreEqual`, but Throws only in prose\n")
+        result = self.run_check()
+        self.assert_result(1, "lacks methods of Expect:\n  Throws\n", result)
+        self.assertNotIn("Signal", result.stdout)
+
+    def test_expect_without_methods_is_an_error(self):
+        self.record(self.commit("DevTools/Testing/Expect.cs", "moved"))
+        self.document("assertions.md", "")
+        self.assert_result(2, "found no public methods", self.run_check())
 
     def test_unknown_argument(self):
         self.assert_result(2, "Usage:", self.run_check("--unknown"))

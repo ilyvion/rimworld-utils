@@ -82,7 +82,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 
 ## Keeping `devtools/` up to date
 
-`devtools/` describes DevTools, which is developed in its own repository, `../Third-Party/DevTools`. `scripts/check_devtools_docs.py` lists what has been committed there since the two were last compared, and `scripts/test_tools.sh lint` prints the same as a note. If the task isn't about `devtools/`, only tell the user about the note. Otherwise compare the listed changes with `devtools/`, correct it, and run the script with `--mark-checked`. The commit that it records in `overview.md` is the only DevTools commit or version that `devtools/` names.
+`devtools/` describes DevTools, which is developed in its own repository, `../Third-Party/DevTools`. `scripts/check_devtools_docs.py` lists what has been committed there since the two were last compared, the names in code in `devtools/` that don't exist, and the methods of `Expect` that `assertions.md` lacks. A name from the game, a mod or an example goes in the script's `OTHER_NAMES`. `scripts/test_tools.sh lint` prints the same as a note. If the task isn't about `devtools/`, only tell the user about the note. Otherwise compare the listed changes with `devtools/`, correct it, and run the script with `--mark-checked`. The commit that it records in `overview.md` is the only DevTools commit or version that `devtools/` names.
 
 ## Effect on the mods
 

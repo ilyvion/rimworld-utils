@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Lists what changed in DevTools since the files in devtools/ were last compared with its source.
+"""Lists what changed in DevTools since the files in devtools/ were last compared with its source, and the
+names in devtools/ that don't exist.
 
 Usage: scripts/check_devtools_docs.py [--mark-checked]
 
@@ -11,15 +12,22 @@ devtools/overview.md. Its content is compared with the commit that is checked ou
 DevTools' develop that changes no code isn't reported. Only the parts of DevTools that devtools/ describes
 count. Uncommitted changes there are listed, but don't count.
 
+A name is a capitalized word in code in devtools/*.md. It has to occur in that commit's source or file
+names, with or without the "Attribute" suffix, in TestKit/ or scripts/, or in OTHER_NAMES below. The public
+methods of DevTools' Expect that assertions.md doesn't name are listed too.
+
 It always checks rimworld-utils itself, also when called through a mod's scripts symlink.
 
-Exit codes: 0 nothing changed, or DevTools isn't on this machine; 1 something changed, or the recorded
-commit no longer exists; 2 usage error, no valid comment in overview.md, or git failed.
+Exit codes: 0 nothing to report, or DevTools isn't on this machine; 1 something changed, the recorded commit
+no longer exists, or a name is unknown or missing; 2 usage error, no valid comment in overview.md, no
+methods found in Expect.cs, or git failed.
 """
 
+import io
 import re
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +35,40 @@ DEVTOOLS = ROOT.parent / "Third-Party" / "DevTools"
 OVERVIEW = ROOT / "devtools" / "overview.md"
 # The parts of DevTools that devtools/ describes.
 PATHS = ["DevTools", "DevTools.TestAdapter", "Directory.Build.props"]
+EXPECT = "DevTools/Testing/Expect.cs"
+WORD_RE = re.compile(r"[A-Za-z_]\w*")
+NAME_RE = re.compile(r"\b[A-Z]\w+")
+INLINE_CODE_RE = re.compile(r"(`+)(.+?)\1")
+EXPECT_METHOD_RE = re.compile(r"^\s*public static [^(=\n]*?(\w+)(?:<[^>(\n]*>)?\(", re.MULTILINE)
+# Names in devtools/ that are meant to be there, although neither DevTools nor this repository has them.
+OTHER_NAMES = set(
+    # The game, .NET, MSBuild and other tools
+    """
+    AnyThing AssemblyBuilderAccess Biotech CountHeldOf DefOfHelper FilePathForSavedGame ForceTo GABP_
+    GenFilePaths Getter HarmonyPatch IfModActive IsDisabledFor JobDefOf LogException OutputPath PauseOnLoad
+    PersistedAssemblyBuilder ProduceReferenceAssembly RebindAllDefOfs SIGKILL SaveGame SetPriority ThingsOfDef
+    ThinkTreeDef TradePriceImprovement TradeSession Tradeable TryExecute TryOpenComms TypeLoadException
+    WorkTypeIsDisabled
+    """.split()
+    # Other mods
+    + """
+    Achtung BiotechForGravship BiotechForGravshipTests CancelTradeFromShuttle Capture EndToEndTests
+    ExpectSaleCompleted ExtraMapPool FixtureAssemblyBuilder GameSaveLoadSceneTests Gravship ManagerJobProductionSceneTests MapTests
+    NeuralSuperchargerOwnership PatchAttributeScannerTests RealisticOrbitalTrade Sale SellAndWaitForCompletion
+    SettingsSnapshot SocialEXPFromTrade StripScene SuperchargerScene TacticsModeRedux TradeScene
+    WaitForPartialLoad
+    """.split()
+    # RimTest Redux, and what the docs say that DevTools doesn't have
+    + """
+    AfterEach BeforeEach BetweenExclusive BetweenInclusive Contain EqualTo Explicit Ignore Is IsInstanceOf
+    SameReferenceAs SameValueAs ShouldThrow TestSuite ThatCollection ThatFunc Throw Timeout
+    """.split()
+    # Placeholders and examples
+    + """
+    AndWaitForLanding BarTests Copies CopiesAllFields FixtureName Inspect MyMod NOT OtherMod PawnStartsWaiting
+    ReturnsNullBoundsWhenTradeableHasNoThing SomeComp TestName Thing_Human XScene
+    """.split()
+)
 CHECKED_RE = re.compile(r"<!-- devtools checked: ([0-9a-f]{40}) -->")
 
 
@@ -39,6 +81,70 @@ def git(*args):
     if result.returncode != 0:
         raise RuntimeError(f"git {args[0]} failed: {result.stderr.strip()}")
     return result.stdout.rstrip("\n")
+
+
+def words(text):
+    return set(WORD_RE.findall(text))
+
+
+def known_names(commit):
+    """The words in DevTools' source at a commit, in the names of all its files, and in TestKit/ and scripts/."""
+    archive = subprocess.run(["git", "-C", DEVTOOLS, "archive", commit], capture_output=True)
+    if archive.returncode != 0:
+        raise RuntimeError(f"git archive failed: {archive.stderr.decode(errors='replace').strip()}")
+    names = set()
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+        for file in files:
+            names |= words(file.name)
+            if file.isfile() and any(file.name == path or file.name.startswith(f"{path}/") for path in PATHS):
+                names |= words(files.extractfile(file).read().decode("utf-8", errors="ignore"))
+    for folder in ("TestKit", "scripts"):
+        for path in (ROOT / folder).rglob("*"):
+            parts = path.relative_to(ROOT).parts
+            if path == Path(__file__).resolve() or any(p.endswith("-tests") or p in ("bin", "obj") for p in parts):
+                continue
+            if path.is_file():
+                names |= words(path.name) | words(path.read_text(encoding="utf-8", errors="ignore"))
+    return names
+
+
+def names_in_code(path):
+    """The capitalized words in a Markdown file's code, each with the first line it is on."""
+    names = {}
+    in_block = False
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            in_block = not in_block
+            continue
+        for code in [line] if in_block else [match[2] for match in INLINE_CODE_RE.finditer(line)]:
+            for name in NAME_RE.findall(code):
+                names.setdefault(name, number)
+    return names
+
+
+def name_problems(commit):
+    known = known_names(commit) | OTHER_NAMES
+    documented = {path: names_in_code(path) for path in sorted(OVERVIEW.parent.glob("*.md"))}
+    problems = []
+    unknown = [
+        f"{path.relative_to(ROOT)}:{line}: {name}"
+        for path, names in documented.items()
+        for name, line in names.items()
+        if name not in known and f"{name}Attribute" not in known
+    ]
+    if unknown:
+        problems.append(
+            "devtools/ has names that DevTools doesn't have. Correct them, or add a name from the game, a mod or\n"
+            "an example to OTHER_NAMES in scripts/check_devtools_docs.py:\n" + indent("\n".join(unknown))
+        )
+
+    methods = dict.fromkeys(EXPECT_METHOD_RE.findall(git("show", f"{commit}:{EXPECT}")))
+    if not methods:
+        raise RuntimeError(f"found no public methods in DevTools' {EXPECT}")
+    missing = [name for name in methods if name not in documented.get(OVERVIEW.parent / "assertions.md", {})]
+    if missing:
+        problems.append("devtools/assertions.md lacks methods of Expect:\n" + indent("\n".join(missing)))
+    return problems
 
 
 def indent(text):
@@ -72,6 +178,10 @@ def main(args):
     if uncommitted:
         print(f"Uncommitted changes in DevTools, which aren't compared:\n{indent(uncommitted)}")
 
+    problems = name_problems(head)
+    if problems:
+        print("\n".join(problems))
+
     then = "correct devtools/ where it differs, and run scripts/check_devtools_docs.py --mark-checked"
     if run_git("cat-file", "-e", f"{checked}^{{commit}}").returncode != 0:
         print(
@@ -83,7 +193,7 @@ def main(args):
     changes = git("diff", "--stat", checked, head, "--", *PATHS)
     if not changes:
         print("DevTools has no committed changes since devtools/ was last compared with it")
-        return 0
+        return 1 if problems else 0
     print(
         f"DevTools has changed since devtools/ was last compared with it:\n{indent(changes)}\n"
         f"Read the changes, {then}:\n"

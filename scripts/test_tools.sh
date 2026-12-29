@@ -9,7 +9,8 @@
 #            and the steamdown checkout that steam_markup.sh describes
 #   lint     shellcheck (warnings and errors), ruff, actionlint and csharpier's format check, over
 #            tracked and new files, and check_agent_docs.py; needs dotnet. Also prints a note, which
-#            isn't a failure, when check_devtools_docs.py finds that DevTools has changed
+#            isn't a failure, when check_devtools_docs.py finds that DevTools has changed or a
+#            name in devtools/ doesn't exist
 #   lore     check_lore_samples.py, without the samples that need ilyvion.Laboratory
 #   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes,
 #            then check_lore_samples.py with the samples that need ilyvion.Laboratory
@@ -35,7 +36,7 @@ for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint | lore | testkit) groups+=("$arg") ;;
         -h | --help)
-            sed -n '2,20s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,21s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -127,7 +128,7 @@ for i in "${!names[@]}"; do
     fi
 done
 
-# Only a notice: a change in DevTools' repository is no mistake in this one.
+# Only a notice: a change in DevTools' repository is no mistake in this one, and CI can't check it.
 if selected lint && ! notice=$(scripts/check_devtools_docs.py 2>&1); then
     echo "note  devtools/ may be outdated (not a failure)"
     sed 's/^/      /' <<<"$notice"
