@@ -40,7 +40,7 @@
     <ItemGroup Condition="'$(T4Enabled)'=='true'">
         <PackageDownload Include="dotnet-t4" Version="[$(T4Version)]" />
     </ItemGroup>
-    <!-- Resolve the DLL path under the packages folder (probe net8 then net6) -->
+    <!-- The only framework folder that dotnet-t4 $(T4Version) has; TransformTextTemplates reports a missing one -->
     <PropertyGroup Condition="'$(T4Enabled)'=='true'">
         <T4PkgToolsDir>$(NuGetPackageRoot)dotnet-t4/$(T4Version)/tools/</T4PkgToolsDir>
         <T4Dll Condition="Exists('$(T4PkgToolsDir)net6.0/any/t4.dll')"
@@ -80,6 +80,11 @@
         Inputs="@(TextTemplate -&gt; '%(FullPath)');@(TextTemplate -&gt; '%(AdditionalInputs)');@(T4Include -&gt; '%(FullPath)')"
         Outputs="@(TextTemplate -&gt; '%(OutputPath)')"
     >
+        <Error
+            Condition="'$(T4Dll)'==''"
+            Code="T4TOOL"
+            Text="The T4 tool isn't at $(T4PkgToolsDir)net6.0/any/t4.dll, where rimworld-utils' Common.targets looks for it. If T4Version changed, the package may have another framework folder."
+        />
         <!-- Create per-template output dirs -->
         <MakeDir Directories="@(TextTemplate -&gt; '%(OutputDir)')" />
         <!-- Run the pinned local tool once per template (MSBuild batching) -->
@@ -193,5 +198,4 @@
             StdOutEncoding="utf-8"
         />
     </Target>
-    <!-- <Import Project="Krafs.targets" /> -->
 </Project>

@@ -280,7 +280,6 @@ class DoctorTests(unittest.TestCase):
 
     def test_python_packages(self):
         self.assert_missing(sometimes=["PyYAML for python3"], NO_MODULE="yaml")
-        self.assert_missing(sometimes=["Beautiful Soup (bs4) for python3"], NO_MODULE="bs4")
 
     def test_signing_key(self):
         name = "a key that git can sign with"

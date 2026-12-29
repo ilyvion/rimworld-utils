@@ -43,6 +43,10 @@
             >..\..\..</ProjectDependenciesBasePath>
         <RimWorldSteamWorkshopFolderPath Condition="'$(RimWorldSteamWorkshopFolderPath)'==''"
             >..\..\.deps\refs</RimWorldSteamWorkshopFolderPath>
+        <!-- Where Krafs.Rimworld.Ref.Local finds the versions that setup_games.py installs; it finds Steam's by itself -->
+        <RimWorldDirectory
+            Condition="'$(RimWorldDirectory)'=='' And Exists('$(MSBuildThisFileDirectory)Games/$(RimWorldVersion)/RimWorld')"
+            >$(MSBuildThisFileDirectory)Games/$(RimWorldVersion)/RimWorld</RimWorldDirectory>
         <DefaultItemExcludes>$(DefaultItemExcludes);obj/**</DefaultItemExcludes>
         <BaseIntermediateOutputPath>obj/$(RimWorldVersion)</BaseIntermediateOutputPath>
     </PropertyGroup>
@@ -149,6 +153,8 @@
         <PackageReference Include="Krafs.Rimworld.Ref" Version="$(RimWorldVersion).*">
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
+        <!-- In Debug builds, takes the assemblies from the installed game instead if it is the same build, so that an IDE shows the game's code -->
+        <PackageReference Include="Krafs.Rimworld.Ref.Local" Version="1.0.0" PrivateAssets="all" />
         <PackageReference Include="Krafs.Publicizer" Version="2.2.1">
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
             <PrivateAssets>all</PrivateAssets>

@@ -5,7 +5,7 @@
 # Usage: scripts/test_tools.sh [dotnet|scripts|lint|lore|testkit]...
 #
 #   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects
-#   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs dotnet, PyYAML,
+#   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs dotnet, PyYAML, uv
 #            and the steamdown checkout that steam_markup.sh describes
 #   lint     shellcheck (warnings and errors), ruff, actionlint and csharpier's format check, over
 #            tracked and new files, and check_agent_docs.py; needs dotnet. Also prints a note, which
@@ -49,7 +49,7 @@ done
 selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 
 needed=(dotnet) # Every group uses it.
-selected scripts && needed+=(jq node python3 rg ssh-keygen)
+selected scripts && needed+=(jq node python3 rg ssh-keygen uv)
 { selected lore || selected testkit; } && needed+=(python3)
 selected lint && needed+=(python3 uvx)
 missing=()

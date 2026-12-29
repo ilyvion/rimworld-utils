@@ -38,6 +38,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` and `scripts/test-history-tests/test_test_history.py` |
 | `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
+| `html_to_steam.py`, `json_to_md.py` | The test script of the same name in `scripts/steam-tools-tests/` |
 | `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
@@ -70,7 +71,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/steam_change_note.py`, `scripts/steam_markup.sh`, `scripts/steam_changelog_check.sh`, or the change note and description size steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/change_note.sh` and `scripts/bump-version-tests/changelog.sh`, and for `steam_change_note.py` also `scripts/doc-check-tests/test_doc_check.py` and `scripts/release-workflow-tests/test_steam_workshop_update.py` |
 | The `CheckLaboratoryVersion` and `CheckLaboratoryXml` properties and the XML files of the Laboratory check in `Common.props` | `scripts/build-tests/test_laboratory_version_check.sh`, and the "Build Mod" step's check for `BuiltModPath` |
 | `scripts/replay_warnings.py`, or the saved warnings in `Common.targets` | `scripts/build-tests/test_warning_replay.py`, and the last row |
-| The RimWorld version choices in `Common.props` | `scripts/build-tests/test_rimworld_versions.sh`, and the next row |
+| The RimWorld version choices, `RimWorldDirectory` or the `Krafs.Rimworld.Ref` packages in `Common.props` | `scripts/build-tests/test_rimworld_versions.sh`, and the last row |
+| The T4 template parts of `Common.targets` | `scripts/build-tests/test_t4_tool.sh`, and the next row, with a mod that has a `.tt` file, such as LoadingProgress |
 | `Common.props`, `Common.targets` and other files that mods compile or import | `scripts/check_testkit.sh` imports them, but uses only some of their options, so build one mod that uses the changed part, from that mod's root |
 
 ## Keeping `devtools/` up to date

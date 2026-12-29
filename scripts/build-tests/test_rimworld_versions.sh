@@ -67,6 +67,39 @@ for version in 1.3 1.4 1.5 1.6 1.7; do
     check "$version uses the newest stable reference assemblies"
 done
 
+# A copy of the shared files whose Games folder has only 1.5.
+mkdir -p "$base/utils/Games/1.5/RimWorld" "$base/Source/Local"
+cp "$root/Common.props" "$root/Common.targets" "$base/utils/"
+cat >"$base/Source/Local/Local.csproj" <<EOF
+<Project>
+    <Import Project="$base/utils/Common.props" />
+    <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+    <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>
+EOF
+# Prints the folder that Krafs.Rimworld.Ref.Local is told to take the game's assemblies from.
+game_folder() {
+    dotnet msbuild "$base/Source/Local/Local.csproj" -nologo -getProperty:RimWorldDirectory \
+        -property:ImportDirectoryBuildProps=false -property:ImportDirectoryBuildTargets=false \
+        "-property:RimWorldVersion=$1" "${@:2}"
+}
+
+output=$(game_folder 1.5 2>&1) && [[ "$output" -ef "$base/utils/Games/1.5/RimWorld" ]]
+check "1.5 is built against the game in Games/1.5"
+for version in 1.6 1.7; do
+    output=$(game_folder "$version" 2>&1) && [[ -z "$output" ]]
+    check "$version has no game folder of its own when Games doesn't have it"
+done
+output=$(RimWorldDirectory=/elsewhere game_folder 1.5 2>&1) && [[ "$output" == /elsewhere ]]
+check "a RimWorldDirectory that is already set is kept"
+
+for version in 1.3 1.4 1.5 1.6 1.7; do
+    output=$(dotnet msbuild -nologo -getItem:PackageReference "-property:RimWorldVersion=$version" 2>&1) &&
+        jq -e '.Items.PackageReference[] | select(.Identity == "Krafs.Rimworld.Ref.Local")
+            | .PrivateAssets == "all" and .Version != ""' <<<"$output" >/dev/null
+    check "$version can be built against the installed game"
+done
+
 # Prints the warnings that project $1 turns off for RimWorld version $2.
 suppressed_warnings() {
     dotnet msbuild "$1" -nologo -getProperty:NoWarn "-property:RimWorldVersion=$2"

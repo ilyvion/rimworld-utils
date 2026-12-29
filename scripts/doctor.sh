@@ -184,7 +184,7 @@ check sometimes refasmer "generate_refs.sh and check_refs.sh, for mods that buil
 check sometimes jq "check_harmony.sh, release_preflight.sh, run_on_game_runtime.sh, run_unit_tests.sh, fetch-description.sh, doctor.sh's check of the MCP servers" \
     "$package" has jq
 check sometimes curl "check_harmony.sh, fetch-description.sh" "$package" has curl
-check sometimes "uv and uvx" "release_preflight.sh, steam_workshop_update.py, test_tools.sh lint" \
+check sometimes "uv and uvx" "release_preflight.sh, steam_workshop_update.py, html_to_steam.py, test_tools.sh lint and scripts" \
     "https://docs.astral.sh/uv/" has uv uvx
 check sometimes "a key that git can sign with" "bump_version.sh, which signs the release's tag" \
     "set user.signingkey with git config, and have its secret key" can_sign
@@ -203,7 +203,6 @@ fi
 check sometimes "magick (ImageMagick)" "cropping screenshots in live game checks" "$package" has magick
 check sometimes ssh-keygen "test_tools.sh scripts" "$package" has ssh-keygen
 check sometimes "PyYAML for python3" "test_tools.sh scripts" "$package" python3 -c "import yaml"
-check sometimes "Beautiful Soup (bs4) for python3" "html_to_steam.py" "$package" python3 -c "import bs4"
 
 # The programs that .mcp.json starts. Servers with a URL have none.
 if has jq >/dev/null; then

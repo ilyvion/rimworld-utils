@@ -69,6 +69,7 @@ Options in `Directory.Build.props`, set before the import, or in a project:
 | `UseLanguageData` | Generates a class from the translation keys: [GUIDE.md](LanguageDataGenerator/GUIDE.md) |
 | `UseTaggedUnions` | Generates the code of `[TaggedUnion]` classes: [GUIDE.md](TaggedUnions/GUIDE.md) |
 | `UseTestKit` | Compiles the shared test helpers into an in-game test project: [project-setup.md](devtools/project-setup.md) |
+| `UseLocalRimWorldAssemblies` | `false` builds against the `Krafs.Rimworld.Ref` reference assemblies only. By default, a Debug build uses the installed game's assemblies if they are the same build, so that an IDE shows the game's code. |
 
 ## GitHub workflows
 
@@ -91,6 +92,8 @@ Agents drive a running game through GABS, which needs an entry for each mod. The
 - [CLAUDE.md](CLAUDE.md): how to work on a mod: conventions, building and testing
 - [running-tests.md](running-tests.md) and [tests.md](tests.md): running and writing tests
 - [lore/](lore): pitfalls of RimWorld modding
+- `steam_comment_extractor.py` and `json_to_md.py`: save a Workshop item's comments, and convert them to Markdown
+- `html_to_steam.py`: converts HTML to Steam's markup
 - `scripts/test_tools.sh`: runs this repository's own checks
 
 ## License
