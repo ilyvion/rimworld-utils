@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for how run_unit_tests.sh runs the tests for RimWorld 1.7, and for UnitTestRunner. Run this file directly.
+"""Tests for how run_unit_tests.sh runs the tests, and for UnitTestRunner. Run this file directly.
 
-ScriptTests use a fake dotnet command and run_on_game_runtime.sh. RunnerTests build UnitTestRunner and a small test
+ScriptTests use a fake dotnet command, container engine and run_on_game_runtime.sh.RunnerTests build UnitTestRunner and a small test
 project and run them on standard .NET. RealGameTests use the installed game and Harmony mod, and are skipped where
 these are missing, as in CI.
 """
@@ -31,6 +31,14 @@ if [[ "$1" == --check ]]; then
 fi
 echo "game $*" >>"$CALLS"
 exit "${GAME_STATUS:-0}"
+"""
+
+# Writes a byte order mark to both streams, as Mono does for xunit's console runner.
+FAKE_CONTAINER_ENGINE = r"""#!/usr/bin/env bash
+printf '\xEF\xBB\xBF' >&2
+printf '\xEF\xBB\xBF  Discovering: Mød\n'
+echo "an error" >&2
+exit "$MONO_STATUS"
 """
 
 
@@ -106,6 +114,15 @@ class ScriptTests(unittest.TestCase):
     def test_the_games_runtime_is_only_for_its_version(self):
         self.run_script("1.8")
         self.assertTrue(self.calls[0].startswith("dotnet test "), self.calls)
+
+    def test_monos_output_has_no_byte_order_marks_and_keeps_its_exit_code(self):
+        self.write("bin/engine", FAKE_CONTAINER_ENGINE)
+        for status in (0, 1):
+            with self.subTest(status):
+                result = self.run_script("1.6", CONTAINER_ENGINE="engine", MONO_STATUS=str(status))
+                self.assertEqual(status, result.returncode, result.stdout)
+                self.assertIn("\n  Discovering: Mød\nan error\n", result.stdout)
+                self.assertNotIn("\ufeff", result.stdout)
 
     def test_nothing_runs_after_a_failed_build(self):
         self.assertEqual(1, self.run_script("1.7", BROKEN="build").returncode)

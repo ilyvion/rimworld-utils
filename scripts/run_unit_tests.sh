@@ -136,10 +136,12 @@ run_tests() {
         echo "Running the tests for RimWorld $version needs podman or docker." >&2
         return 1
     fi
+    # Mono writes a byte order mark to stdout and stderr when xunit sets the output encoding; sed
+    # removes them.
     "$container_engine" run --rm --security-opt label=disable \
         --volume "$PWD/$(dirname "$project")/bin/$version:/tests:ro" "$MONO_IMAGE" \
         mono --debug /tests/xunit.console.exe "/tests/$assembly.dll" -noshadow -nologo \
-        ${filter:+-method "*$filter*"}
+        ${filter:+-method "*$filter*"} 2>&1 | LC_ALL=C sed -u 's/\xEF\xBB\xBF//g'
 }
 
 failed=()
