@@ -290,6 +290,18 @@ On 1.7, the game needs none of this.
 
 Laboratory's `InlinedCallersTests` check this: in the game on 1.6 and 1.7, and outside it for every version, on both of 1.7's runtimes.
 
+## On 1.5 and 1.6, `GetOriginalMethodFromStackframe` returns null for a constructor that isn't patched
+<!-- hint cs,search: \bGet(Original)?MethodFromStackframe\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Symptom:** code that goes through a stack trace skips constructors, static ones included, and takes the method that called the constructor for the one it looks for.
+
+**Do:** fall back to the frame's own method: `Harmony.GetOriginalMethodFromStackframe(frame) ?? frame.GetMethod()`. The result can still be null.
+
+**Why:** in the Harmony of 1.6, `HarmonySharedState.GetStackFrameMethod` only passes on a frame's method if it is a `MethodInfo`, which a constructor isn't. On 1.7, it returns the frame's own method in the end. `GetMethodFromStackframe` uses the same code.
+
+Laboratory's `CacheMeterTests` cover this outside the game for every version. Without the fallback, they fail on 1.5 and 1.6 only.
+
 ## Before 1.7, `UnpatchAll(id)` also removes other Harmony ids' patches that use the same patch methods
 <!-- hint cs: \bUnpatchAll\( -->
 <!-- checked: 1.6, 1.7 -->
