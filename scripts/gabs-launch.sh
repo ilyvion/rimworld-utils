@@ -33,6 +33,8 @@
 # DevTools test runs show no window: 1.7 and later use -NoWindow, 1.6 and earlier run on a hidden
 # display made by gamescope (with a visible window if gamescope isn't installed).
 #
+# On 1.7 and later, every launch uses X11 (through Xwayland) instead of Wayland; see LAUNCH_ENV below.
+#
 # run_tests.sh also runs this script directly, without GABS, for test runs; the GABP variables are
 # then not set and not forwarded. With TEST_RAND_SEED set in its environment, a DevTools test run
 # uses that run seed (the config's randSeed) instead of a random one.
@@ -194,6 +196,10 @@ CONFIG_NAME=UnitTestConfig
 HAS_PID=false
 HIDDEN_STATUS=""
 LAUNCH_ENV=()
+# Makes 1.7 and later use X11 instead of Wayland. On Wayland, a hidden window renders no frames and so
+# runs no OnGUI, and only real mouse or keyboard input lets a program write to the clipboard, which
+# clicks made by a tool aren't.
+[[ "$HAS_LOGFILE" == true ]] || LAUNCH_ENV+=(WAYLITH_BACKEND=x11)
 for arg in "${FORWARDED_ARGS[@]}"; do
     case "$arg" in
         --test|-t) RUNNING_TESTS=true; CONFIG_NAME=UnitTestConfig ;;
@@ -210,11 +216,8 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     fi
     # -NoWindow (headless-style launch) exists in 1.7+; 1.6 and earlier are not known to support it
     # and run on a hidden display instead (HIDDEN_STATUS).
-    # WAYLITH_BACKEND=x11 makes the game use X11 instead of Wayland, where a hidden window renders
-    # no frames and so runs no OnGUI.
     if [[ "$HAS_LOGFILE" == false ]]; then
         FORWARDED_ARGS+=(-NoWindow)
-        LAUNCH_ENV+=(WAYLITH_BACKEND=x11)
     else
         HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
     fi

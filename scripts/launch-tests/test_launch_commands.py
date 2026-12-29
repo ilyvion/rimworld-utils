@@ -229,6 +229,16 @@ class LaunchCommands(unittest.TestCase):
         _, args = self.gabs("1.7", GABP_SERVER_PORT="1234", GABP_TOKEN="token")
         self.assertIn("--env=GABP_SERVER_PORT=1234", args)
 
+    def test_only_games_that_agents_drive_use_x11(self):
+        x11 = "--env=WAYLITH_BACKEND=x11"
+        for extra in ({}, {"GABP_SERVER_PORT": "1234", "GABP_TOKEN": "token"}):
+            with self.subTest(extra=extra):
+                self.assertIn(x11, self.gabs("1.7", **extra)[1])
+        self.assertNotIn(x11, self.gabs("1.6")[1])
+        for launch in (self.debug, self.hot_reload, self.vscode_17):
+            with self.subTest(launch=launch.__name__):
+                self.assertNotIn(x11, launch("1.7")[1])
+
     def test_only_the_rimworld_config_uses_the_games_own_saves(self):
         _, args = self.vscode("Rimworld", "1.6")
         self.assertFalse([arg for arg in args if arg.startswith("-savedatafolder")])

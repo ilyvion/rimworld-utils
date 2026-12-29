@@ -62,6 +62,12 @@ RimBridgeServer's 1.6 build ships a library that loses tool calls with non-ASCII
 
 Run `scripts/lang_pseudo.sh on <version>` before `games_start`. The mod's translated texts then have accents, are about 40% longer and stand between « and »; the script's header says what other texts mean. Look for the mod's texts in plain English, and for texts that are cut off or overlap. After stopping the game, run `scripts/lang_pseudo.sh off <version>`.
 
+## Clipboard
+
+On 1.7, `gabs-launch.sh` starts the game with X11 instead of Wayland, so that buttons that copy to the clipboard also work when a tool clicks them. Wayland only lets a program write to the clipboard after real mouse or keyboard input. The clipboard is the user's own: a tool that reads it must only return text that the check itself put there.
+
+The user's own launches (VS Code, Steam) use Wayland on a Wayland desktop. A problem that only they see can be specific to it.
+
 ## Stopping
 
 Stop the game as soon as the session no longer needs it: other mods' test runs and live sessions wait until it has exited.
