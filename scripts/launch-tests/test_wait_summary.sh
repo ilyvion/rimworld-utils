@@ -66,6 +66,16 @@ expect "tests missing from DevTools' totals are counted from their lines" 1 \
     "Passed: 0, Failed: 1, Canceled: 1, NotRun: 1"
 
 run <<'LOG'
+[Failed]    FooTests (0 ms)  Test.Fail  Failed to set up FooTests!
+--~[Skipped]   A (0 ms)
+
+Tests finished in 20 ms with 0 Failed, 0 Passed
+Test runner finished. Result: Failed
+LOG
+expect "the failure of a fixture without failed tests is printed" 1 \
+    "[Failed]    FooTests (0 ms)  Test.Fail  Failed to set up FooTests!"
+
+run <<'LOG'
 --~[Passed]    A (1 ms)
 --~[Passed]    B (1 ms)
 

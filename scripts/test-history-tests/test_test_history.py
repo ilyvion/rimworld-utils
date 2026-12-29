@@ -158,6 +158,71 @@ class TestHistory(unittest.TestCase):
                 self.assertNotEqual(self.git("rev-parse", "HEAD"), commit)
                 self.assertEqual({(r["commit"], r["dirty"]) for r in self.records()}, {(commit, dirty)})
 
+    def fingerprint(self, *plan):
+        """The fingerprint that a launch at this moment would record."""
+        self.save_dir.mkdir(parents=True, exist_ok=True)
+        result = self.run_script("test_history.py", "launch", str(self.save_dir), *plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return json.loads((self.save_dir / "test-launch.json").read_text())["fingerprint"]
+
+    def commit_all(self, repository):
+        self.git("init", "-q", str(repository))
+        self.git("-C", str(repository), "add", ".")
+        self.git("-C", str(repository), "commit", "-q", "-m", "All")
+
+    def test_the_fingerprint_changes_only_with_the_code(self):
+        self.assertIsNone(self.fingerprint())
+        self.commit_all(self.mod)
+        first = self.fingerprint()
+        self.assertTrue(first)
+        self.write(self.mod / "TODO.md", "Notes")
+        self.assertEqual(self.fingerprint(), first)
+        self.write(self.mod / "Source/New.cs", "// 1")
+        second = self.fingerprint()
+        self.write(self.mod / "Source/New.cs", "// 2")
+        third = self.fingerprint()
+        self.assertEqual(len({first, second, third}), 3)
+        self.commit_all(self.mod)
+        self.assertEqual(self.fingerprint(), third)
+        self.run_tests(PASSED)
+        self.assertEqual({r["fingerprint"] for r in self.records()}, {third})
+
+    def test_the_fingerprint_changes_with_the_code_of_the_users_other_mods(self):
+        about = (
+            "<ModMetaData><packageId>{}</packageId><supportedVersions><li>1.7</li></supportedVersions>"
+            "<modDependencies>{}</modDependencies></ModMetaData>"
+        )
+        needed = "<li><packageId>test.needed</packageId></li>"
+        self.write(self.mod / "About/About.xml", about.format("test.mod", needed))
+        self.write(
+            self.save_dir / "Config/ModsConfig.xml",
+            "<ModsConfigData><activeMods><li>test.listed</li></activeMods></ModsConfigData>",
+        )
+        self.write(
+            self.mod / "TestPlans/Other.xml",
+            "<TestPlans><plan><name>Other</name><mods><li>test.planned</li></mods></plan></TestPlans>",
+        )
+        self.commit_all(self.mod)
+        for name in ("Needed", "Listed", "Planned", "Unused"):
+            other = self.base / name
+            self.write(other / "About/About.xml", about.format(f"test.{name.lower()}", ""))
+            self.write(other / ".vscode/build_config.sh", f"MOD_NAME={name}\n")
+            (other / "scripts").symlink_to(SCRIPTS)
+            self.commit_all(other)
+        for name, plan, changes in (
+            ("Needed", [], True),
+            ("Listed", [], True),
+            ("Planned", [], False),
+            ("Planned", ["Other"], True),
+            ("Unused", ["Other"], False),
+        ):
+            with self.subTest(name=name, plan=plan):
+                before = self.fingerprint(*plan)
+                self.assertTrue(before)
+                with open(self.base / name / "New.cs", "a", encoding="utf-8") as file:
+                    file.write("// Changed\n")
+                self.assertEqual(self.fingerprint(*plan) != before, changes)
+
     def test_failed_tests_and_those_before_a_crash_are_added(self):
         failed = (
             "Starting tests with seed: 7\n\n"
@@ -173,6 +238,42 @@ class TestHistory(unittest.TestCase):
         self.history.unlink()
         self.run_tests(failed, code=2)
         self.assertEqual([(r["test"], r["outcome"], r["ms"]) for r in self.records()], expected)
+
+    def test_a_fixture_that_fails_outside_its_tests_is_added_without_a_test(self):
+        self.run_tests(
+            "Starting tests with seed: 7\n\n"
+            "[Failed]    BrokenSetUp (0 ms)  Test.Fail  Failed to set up BrokenSetUp!\n"
+            "--\t[Skipped]   A (0 ms)\n\n"
+            "[Failed]    BrokenTearDown (4 ms)  Test.Fail  Failed to tear down BrokenTearDown!\n"
+            "--\t[Passed]    A (4 ms)\n\n"
+            "[Failed]    FailedTest (2 ms)  AreEqual\n"
+            "--\t[Passed]    A (1 ms)\n--\t[Failed]    B (1 ms)  AreEqual\n\n"
+            "Test runner finished. Result: Failed\n",
+            code=1,
+        )
+        self.assertEqual(
+            [(r["fixture"], r["test"], r["outcome"], r["seed"]) for r in self.records()],
+            [
+                ("BrokenSetUp", None, "Failed", 7),
+                ("BrokenSetUp", "A", "Skipped", 7),
+                ("BrokenTearDown", None, "Failed", 7),
+                ("BrokenTearDown", "A", "Passed", 7),
+                ("FailedTest", "A", "Passed", 7),
+                ("FailedTest", "B", "Failed", 7),
+            ],
+        )
+
+    def test_a_plans_failed_job_is_not_a_failed_fixture(self):
+        self.run_tests(
+            "Starting tests with seed: 1\n\n[Failed]    FooTests (1 ms)  AreEqual\n"
+            "--\t[Failed]    A (1 ms)  AreEqual\n\nTest runner finished. Result: Failed\n"
+            "[Failed]    Alone (9 ms)  IsTrue\n--\t[Failed]    WaitForProcess (9 ms)  IsTrue\n\n"
+            "Test plan finished. Result: Failed\n",
+            "--plan",
+            "Other",
+            code=1,
+        )
+        self.assertEqual([(r["job"], r["fixture"], r["test"]) for r in self.records()], [("Alone", "FooTests", "A")])
 
     def test_a_plans_tests_name_their_job_and_seed(self):
         jobs = "".join(
@@ -238,6 +339,99 @@ class TestHistory(unittest.TestCase):
         result = self.run_script("run_tests.sh", "--slowest", "1.7")
         self.assertEqual(result.returncode, 1)
         self.assertIn("No passed tests on RimWorld 1.7", result.stdout)
+
+    def add_runs(self, test, outcomes, code="a", first_seed=1, same_runs=False, **values):
+        """Adds a run for each letter of outcomes, such as "PF", with seeds that count up.
+
+        With same_runs, adds the test to the runs of the previous call.
+        """
+        if not same_runs:
+            self.minute = getattr(self, "minute", 0) + 1
+        for index, outcome in enumerate(outcomes):
+            self.add(
+                test,
+                1,
+                started=f"2026-12-{index + 1:02}T10:{self.minute:02}:00.000+00:00",
+                outcome={"P": "Passed", "F": "Failed", "S": "Skipped"}[outcome],
+                seed=first_seed + index,
+                **({"fingerprint": code} if code != "unrecorded" else {}),
+                **values,
+            )
+
+    def flaky(self, code=0):
+        result = self.run_script("run_tests.sh", "--flaky", "1.7")
+        self.assertEqual(result.returncode, code, result.stdout)
+        return result.stdout
+
+    def test_only_tests_with_both_outcomes_for_the_same_code_are_flaky(self):
+        self.save_dir.mkdir(parents=True)
+        self.add_runs("Fixed", "FF", code="broken")
+        self.add_runs("Fixed", "PP", code="fixed")
+        self.add_runs("BeforeFingerprints", "PF", code="unrecorded")
+        self.add_runs("NoCommit", "PF", code=None)
+        self.add_runs("Skipped", "SF")
+        self.add_runs("OtherVersion", "P")
+        self.add_runs("OtherVersion", "F", version="1.6")
+        self.add_runs("OtherJob", "P", plan="Other", job="One")
+        self.add_runs("OtherJob", "F", plan="Other", job="Two")
+        self.assertIn("ran more than once with the same code: 1\n", self.flaky(code=1))
+        self.add_runs("Seldom", "PPPF", first_seed=10)
+        self.add_runs("Seldom", "FFF", code="broken")
+        self.add_runs("Often", "FPF", first_seed=20)
+        self.assertEqual(
+            [line.split(maxsplit=4) for line in self.flaky().splitlines()[2:]],
+            [
+                ["2", "of", "3", "2026-12-03", "FooTests.Often  (failed with seeds 22, 20)"],
+                ["1", "of", "4", "2026-12-04", "FooTests.Seldom  (failed with seed 13)"],
+            ],
+        )
+
+    def test_a_fixture_that_sometimes_fails_outside_its_tests_is_flaky(self):
+        self.save_dir.mkdir(parents=True)
+        self.add_runs("A", "PSP")
+        self.add_runs(None, "SFS", same_runs=True)
+        self.assertEqual(
+            [line.split(maxsplit=4)[4] for line in self.flaky().splitlines()[2:]],
+            ["FooTests (outside its tests)  (failed with seed 2)"],
+        )
+
+    def test_tests_with_the_same_name_in_one_run_are_not_flaky(self):
+        self.save_dir.mkdir(parents=True)
+        for _ in range(2):
+            self.add_runs("A", "PP")
+            self.add_runs("A", "FF", same_runs=True)
+        self.flaky(code=1)
+
+    def test_a_failed_run_says_how_often_its_failed_tests_failed_before(self):
+        def log(*outcomes):
+            lines = "".join(f"--\t[{outcome}]    {name} (1 ms)\n" for name, outcome in outcomes)
+            return (
+                f"Starting tests with seed: 99\n\n[Failed]    FooTests (1 ms)\n{lines}\n"
+                "Test runner finished. Result: Failed\n"
+            )
+
+        self.commit_all(self.mod)
+        first = self.run_tests(log(("New", "Failed"), ("B", "Failed")), code=1)
+        self.assertNotIn("Recorded runs", first)
+        self.history.unlink()
+        self.add_runs("Old", "F" * 5, code="broken")
+        self.add_runs("Old", "P" * 18, code="fixed", first_seed=6)
+        self.add_runs("Old", "F", code="broken again", first_seed=24)
+        self.add_runs("SameCode", "PF", code=self.fingerprint())
+        output = self.run_tests(log(("New", "Failed"), ("Old", "Failed"), ("SameCode", "Failed")), code=1)
+        expected = (
+            "Recorded runs of the failed tests on RimWorld 1.7, this one included:\n"
+            "  FooTests.SameCode: failed 2 of the last 3 runs, with seeds 99, 2; "
+            "flaky: it both passed and failed with the same code\n"
+            "  FooTests.Old: failed 2 of the last 20 runs, with seeds 99, 24\n"
+            "Passed: 0, Failed: 3\n"
+        )
+        self.assertIn(expected, output)
+        # Waiting again for the run prints the same.
+        self.assertIn(expected, self.run_script("wait_for_test_runner.sh", "1.7").stdout)
+        # Results that aren't in the history aren't mixed up with those of the newest recorded run.
+        self.write(self.save_dir / "Test.log", log(("Old", "Failed")))
+        self.assertNotIn("Recorded runs", self.run_script("wait_for_test_runner.sh", "1.7").stdout)
 
 
 if __name__ == "__main__":

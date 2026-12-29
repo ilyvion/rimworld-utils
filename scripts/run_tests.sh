@@ -7,6 +7,7 @@
 #                             [--wait SECONDS] [--keep-running] [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #        scripts/run_tests.sh --slowest [VERSION]
+#        scripts/run_tests.sh --flaky [VERSION]
 #
 #   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
 #                   .vscode/build_config.sh, else 1.7.
@@ -23,6 +24,7 @@
 #   --stop          Stop this project's game for VERSION, as games_stop would, and exit.
 #   --slowest       DevTools only: list the slowest tests of the runs recorded for VERSION, and exit (with
 #                   1 if there are none). Starts no game.
+#   --flaky         The same for the tests that both passed and failed with the same code.
 #
 # Exit codes are wait_for_test_runner.sh's, plus:
 #   6  a game or launch for this project is already running (GABS-launched or not); nothing started
@@ -47,7 +49,7 @@ TIMEOUT=""
 WAIT="$GAME_LOCK_WAIT"
 KEEP_RUNNING=false
 STOP=false
-SLOWEST=false
+REPORT=""
 VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -57,7 +59,7 @@ while [[ $# -gt 0 ]]; do
         --wait) WAIT="${2:?--wait needs a value}"; shift 2 ;;
         --keep-running) KEEP_RUNNING=true; shift ;;
         --stop) STOP=true; shift ;;
-        --slowest) SLOWEST=true; shift ;;
+        --slowest|--flaky) REPORT="${1#--}"; shift ;;
         --seed) SEED="${2:?--seed needs a value}"; shift 2 ;;
         -h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$SCRIPT"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
@@ -77,8 +79,8 @@ fi
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
 STOP_COMMAND="scripts/run_tests.sh --stop $VERSION"
 
-if [[ "$SLOWEST" == true ]]; then
-    exec "$PROJECT_DIR/scripts/test_history.py" slowest "$SAVE_DIR"
+if [[ -n "$REPORT" ]]; then
+    exec "$PROJECT_DIR/scripts/test_history.py" "$REPORT" "$SAVE_DIR"
 fi
 
 # The bracket keeps the pattern from matching the pkill/pgrep command line itself.

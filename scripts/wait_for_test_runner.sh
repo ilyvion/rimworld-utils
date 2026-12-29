@@ -15,7 +15,8 @@
 #
 # Exit codes:
 #   0    the tests ran and passed
-#   1    the tests ran and at least one failed; the failures and the run seed are printed
+#   1    the tests ran and at least one failed; the failures, the run seed and how often the failed
+#        tests failed in earlier runs are printed
 #   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse), or
 #        the filter matched no test; see Player.log
 #   3    the launch failed before the game started, usually in the build; launch-build.log's errors
@@ -40,7 +41,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -209,7 +210,8 @@ count() {
 
 passed="$(count Passed)"
 failed="$(count Failed)"
-if ((failed > 0)); then
+# A fixture can fail without a failed test, such as in [OneTimeSetUp].
+if ((failed > 0)) || grep -q '^\[Failed\]' "$LOG"; then
     echo "Failures in $LOG (stack frames omitted):"
     # Each [Failed] line and its message, up to the next test or fixture line.
     awk '
@@ -221,6 +223,8 @@ if ((failed > 0)); then
     if [[ -n "$seeds" ]]; then
         echo "Run seed: $seeds (repeat a failure with scripts/run_tests.sh --seed <seed> --filter '<the failed test>')"
     fi
+    "$PROJECT_DIR/scripts/test_history.py" failures "$DIR" \
+        || echo "Warning: the failed tests couldn't be looked up in the test history"
 fi
 summary="Passed: $passed, Failed: $failed"
 for status in Skipped Canceled NotRun Pending; do

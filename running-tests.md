@@ -8,12 +8,14 @@ Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has 
 scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
 scripts/run_tests.sh --stop [<version>]
 scripts/run_tests.sh --slowest [<version>]
+scripts/run_tests.sh --flaky [<version>]
 ```
 
 - `--filter`: a DevTools filter expression; full grammar in `devtools/launching.md`, "Filter expressions".
 - `--plan`: runs `TestPlans/<name>.xml`. It can't be combined with `--filter`, since a plan job's tests are chosen by the `--where` in its `commandLineArgs`.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
 - `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.
+- `--flaky`: lists the recorded tests that both passed and failed with the same code, with the newest seeds they failed with, without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 
 It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Stack frames are in `.savedatafolder/<version>/Test.log`.
@@ -34,11 +36,13 @@ It prints the passed and failed counts (and skipped, canceled or not run ones, i
 
 ### Test history
 
-Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
+Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, a fingerprint of the code, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
 
-- Search it with `rg '"test": "<name>"' .savedatafolder/test-history.jsonl` to see whether a test failed before, and with which seeds.
+- A failed run prints how many of the last 20 runs of each failed test failed, and with which seeds. The runs can be of different code, so a test that is being fixed has failures too. `flaky` after a test means that it both passed and failed with the same code: repeat the failure with one of the seeds before looking for the cause in your change.
+- "The same code" is that of the mod and of the user's other mods that are installed with it. An update of the game or of a Workshop mod, or a changed mod list, can make a test look flaky.
 - A run that timed out is added once `scripts/wait_for_test_runner.sh` has seen it end. After a crash, the tests of the fixtures that finished are added.
-- A fixture that fails outside its tests, such as in `[OneTimeSetUp]`, isn't recorded as a failure.
+- A fixture that fails outside its tests, such as in `[OneTimeSetUp]`, is recorded as a failure with `"test": null`, unless one of its tests failed in the same run.
+- A test with `[Retry]` is recorded with its last attempt only.
 
 ### RimTest Redux
 
