@@ -101,8 +101,8 @@ committed so CI can build. Set it up as:
 ```
 
 List the referenced Workshop IDs in `ORIGINALS` in `.deps/originals_config.sh`, then run
-`scripts/link_originals.sh` followed by `scripts/generate_refs.sh` from the repo root
-(`link_originals.sh` keeps `.deps/README.md`'s ID list in sync). Delete older per-project scripts this replaces
+`scripts/link_originals.sh --yes` from the repo root, which adds the symlinks, brings `.deps/README.md`'s
+ID list in sync and runs `scripts/generate_refs.sh` if a symlink changed. Delete older per-project scripts this replaces
 (`update_originals.*`, `generate_refs.ps1`, `backups/`). Existing committed `refs/`
 content can stay if the regenerated output matches.
 
