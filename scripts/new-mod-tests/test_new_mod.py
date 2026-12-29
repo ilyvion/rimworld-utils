@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Tests the files new_mod.sh creates, and that it refuses unsuitable folders, without building a mod.
+
+Usage: scripts/new-mod-tests/test_new_mod.py
+"""
+
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import yaml
+
+UTILS = Path(__file__).resolve().parents[2]
+NAME = "Some.NewHTTPMod"
+
+
+class NewMod(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="new-mod.")
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        (self.base / "rimworld-utils").symlink_to(UTILS)
+        about = self.base / "ilyvion.Laboratory/About/About.xml"
+        about.parent.mkdir(parents=True)
+        about.write_text(
+            '<ModMetaData>\n    <modVersion IgnoreIfNoMatchingField="True">2.13.4</modVersion>\n</ModMetaData>\n',
+            "utf-8",
+        )
+        self.mod = self.base / "folder"
+        self.mod.mkdir()
+        self.git("init", "-q")
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", *args], cwd=self.mod, check=True, capture_output=True, text=True
+        ).stdout
+
+    def run_script(self, *args, status=0):
+        result = subprocess.run(
+            ["../rimworld-utils/scripts/new_mod.sh", *args],
+            cwd=self.mod,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def read(self, path):
+        return (self.mod / path).read_text("utf-8")
+
+    def files(self):
+        return {
+            path
+            for path in self.mod.rglob("*")
+            if ".git" not in path.relative_to(self.mod).parts and not path.is_dir()
+        }
+
+    def test_the_shared_files_are_links_that_work(self):
+        self.run_script(NAME)
+        links = {
+            str(path.relative_to(self.mod)): path.resolve()
+            for path in self.mod.rglob("*")
+            if path.is_symlink()
+        }
+        self.assertEqual(
+            links,
+            {
+                ".claude/skills": UTILS / ".claude/skills",
+                ".editorconfig": UTILS / ".editorconfig",
+                ".mcp.json": UTILS / ".mcp.json",
+                ".vscode/launch.json": UTILS / "launch.json",
+                ".vscode/tasks.json": UTILS / "tasks.json",
+                "CLAUDE.md": UTILS / "CLAUDE.md",
+                f"{NAME}.code-workspace": UTILS / "mod.code-workspace",
+                "scripts": UTILS / "scripts",
+            },
+        )
+        for link in links:
+            self.assertFalse((self.mod / link).readlink().is_absolute(), link)
+
+    def test_all_xml_can_be_parsed_and_all_names_are_filled_in(self):
+        self.run_script(NAME)
+        for path in self.files():
+            if path.is_symlink():
+                continue
+            with self.subTest(file=str(path.relative_to(self.mod))):
+                text = path.read_text("utf-8")
+                self.assertNotIn("RealisticOrbitalTrade", text)
+                if path.suffix in (".xml", ".csproj", ".props", ".targets"):
+                    ET.fromstring(text.encode("utf-8"))
+        about = ET.fromstring(self.read("About/About.xml").encode("utf-8"))
+        self.assertEqual(about.findtext("packageId"), f"ilyvion.{NAME}")
+        self.assertEqual(about.findtext("name"), "Some New HTTP Mod")
+
+    def test_the_version_check_asks_for_the_laboratory_next_to_the_mod(self):
+        # Without the def, the first build has a warning.
+        self.run_script(NAME)
+        check = ET.fromstring(self.read("Common/Defs/VersionCheck.xml").encode("utf-8"))[0]
+        self.assertEqual(check.findtext("defName"), "SomeNewHTTPMod_VersionCheck")
+        self.assertEqual(
+            (check.findtext("majorVersion"), check.findtext("minorVersion")), ("2", "13")
+        )
+
+    def test_the_projects_that_the_solution_names_exist(self):
+        self.run_script(NAME)
+        projects = re.findall(
+            r'^Project\(.*?\) = ".*?", "(.*?)", "(\{.*?\})"$', self.read(f"{NAME}.sln"), re.M
+        )
+        self.assertEqual(len(projects), 2)
+        for project, _ in projects:
+            self.assertTrue((self.mod / project.replace("\\", "/")).is_file(), project)
+        self.assertNotEqual(projects[0][1], projects[1][1])
+
+    def test_a_release_build_skips_the_tests(self):
+        self.run_script(NAME)
+        solution = self.read(f"{NAME}.sln")
+        guids = dict(re.findall(r'^Project\(.*?\) = "(.*?)", ".*?", "(.*?)"$', solution, re.M))
+        self.assertIn(f"{guids[NAME]}.Release|Any CPU.Build.0", solution)
+        self.assertIn(f"{guids[NAME + '.Tests']}.Debug|Any CPU.Build.0", solution)
+        self.assertNotIn(f"{guids[NAME + '.Tests']}.Release|Any CPU.Build.0", solution)
+
+    def test_paths_in_the_test_project_are_complete(self):
+        self.run_script(NAME)
+        project = ET.fromstring(self.read(f"Source/{NAME}.Tests/{NAME}.Tests.csproj"))
+        mod, devtools = project.iter("ProjectReference")
+        self.assertEqual(mod.get("Include"), f"..\\{NAME}\\{NAME}.csproj")
+        self.assertEqual(
+            devtools.get("Include"),
+            r"$(ProjectDependenciesBasePath)\Third-Party\DevTools\DevTools\DevTools.csproj",
+        )
+        self.assertEqual(
+            devtools.get("AdditionalProperties"),
+            r"RimWorldVersion=$(RimWorldVersion);"
+            r"OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies" + "\\",
+        )
+
+    def test_the_workflows_pass_inputs_that_the_shared_ones_have(self):
+        self.run_script(NAME)
+        called = set()
+        for path in (self.mod / ".github/workflows").iterdir():
+            for job in yaml.safe_load(path.read_text("utf-8"))["jobs"].values():
+                name = re.fullmatch(
+                    r"ilyvion/rimworld-utils/\.github/workflows/(.+)@main", job["uses"]
+                )[1]
+                called.add(name)
+                shared = yaml.safe_load((UTILS / ".github/workflows" / name).read_text("utf-8"))
+                # YAML reads the key 'on' as true.
+                inputs = shared[True]["workflow_call"]["inputs"]
+                with self.subTest(workflow=path.name, calls=name):
+                    self.assertLessEqual(set(job["with"]), set(inputs))
+                    required = {key for key, value in inputs.items() if value.get("required")}
+                    self.assertLessEqual(required, set(job["with"]))
+        self.assertEqual(called, {"build_mod.yml", "release_mod.yml", "update_steam_description.yml"})
+
+    def test_the_changelog_can_be_released(self):
+        self.git("remote", "add", "origin", "git@github.com:someone/some-repo.git")
+        output = self.run_script(NAME)
+        self.assertIn(
+            "[Unreleased]: https://github.com/someone/some-repo/compare/v0.1.0...HEAD",
+            self.read("CHANGELOG.md"),
+        )
+        self.assertNotIn("guess", output)
+        subprocess.run(["scripts/changelog_add.sh", "Added", "A thing"], cwd=self.mod, check=True, capture_output=True)
+        lint = subprocess.run(["scripts/changelog_lint.py"], cwd=self.mod, capture_output=True, text=True)
+        self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
+
+    def test_without_a_remote_the_url_is_a_guess(self):
+        output = self.run_script(NAME)
+        self.assertIn("https://github.com/ilyvion/some-new-http-mod", output)
+        self.assertIn("guess", output)
+
+    def test_each_version_gets_a_save_folder_that_git_keeps(self):
+        self.run_script(NAME)
+        visible = self.git("status", "--porcelain", "-uall", ".savedatafolder").split()[1::2]
+        self.assertEqual(
+            set(visible),
+            {".savedatafolder/.gitignore"}
+            | {
+                f".savedatafolder/{version}/Config/{file}.xml"
+                for version in ("1.6", "1.7")
+                for file in ("ModsConfig", "Prefs")
+            },
+        )
+        for version in ("1.6", "1.7"):
+            config = ET.fromstring(
+                self.read(f".savedatafolder/{version}/Config/ModsConfig.xml").encode("utf-8")
+            )
+            self.assertTrue(config.findtext("version").startswith(version))
+            self.assertIn("ilyvion.some.newhttpmod", [mod.text for mod in config.find("activeMods")])
+
+    def test_existing_files_stop_it_before_it_writes_anything(self):
+        for existing in ("README.md", ".mcp.json", "LICENSE.MIT"):
+            with self.subTest(existing=existing):
+                path = self.mod / existing
+                # A broken link counts too.
+                path.symlink_to("nowhere")
+                self.assertIn(existing, self.run_script(NAME, status=1))
+                self.assertEqual(self.files(), {path})
+                path.unlink()
+
+    def test_an_unsuitable_folder_stops_it_before_it_writes_anything(self):
+        laboratory = self.base / "ilyvion.Laboratory"
+        laboratory.rename(self.base / "elsewhere")
+        self.assertIn("ilyvion.Laboratory", self.run_script(NAME, status=1))
+        (self.base / "elsewhere").rename(laboratory)
+        (self.mod / ".git").rename(self.base / "git")
+        self.assertIn("git init", self.run_script(NAME, status=1))
+        self.assertEqual(self.files(), set())
+
+    def test_usage_errors(self):
+        for args in ((), ("lowerCase",), ("With Space",), ("Trailing.",), ("One", "Two")):
+            with self.subTest(args=args):
+                self.assertIn("Usage", self.run_script(*args, status=2))
+        self.assertEqual(self.files(), set())
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

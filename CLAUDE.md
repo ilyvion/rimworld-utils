@@ -23,6 +23,7 @@ Agents can't start these skills and don't see them in their skill list. When a t
 
 | Skill | What it does |
 | --- | --- |
+| `/new-rimworld-mod` | Creates a new, empty mod |
 | `/add-devtools-tests` | Adds an in-game test project to a mod without one |
 | `/rimtest-to-devtools` | Converts RimTest Redux tests to DevTools |
 | `/add-unit-tests` | Adds a project for tests that run without the game, and moves suitable tests there |

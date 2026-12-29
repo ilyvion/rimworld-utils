@@ -44,7 +44,6 @@ OTHER_FILES = {
 PERSONAL_SKILLS = {
     "address-task",
     "commit-message",
-    "convert-rimworld-shared",
     "decompiler-mcp",
     "find-rimworld-mod",
 }

@@ -19,7 +19,7 @@ Check these first and stop with an explanation if one fails:
 - **No in-game test project exists yet.** A `<Mod>.UnitTests` project (xunit, runs without the game) doesn't count.
   - A `<Mod>.Tests` project referencing `RimTestRedux.csproj` needs the `rimtest-to-devtools` skill instead; ask the user to type `/rimtest-to-devtools` (agents can't start it).
   - One referencing `DevTools.csproj` means there's nothing to do.
-- **The mod uses the shared tooling:** `Directory.Build.props` imports `../rimworld-utils/Common.props`. If it doesn't, the `convert-rimworld-shared` command comes first.
+- **The mod uses the shared tooling:** `Directory.Build.props` imports `../rimworld-utils/Common.props`. If it doesn't, the `convert-rimworld-shared` skill comes first.
 - **DevTools can build for at least one supported version.** DevTools supports only RimWorld 1.6 and 1.7.
   - "The DevTools versions" below means whichever of those are in the mod's `About/About.xml` `<supportedVersions>`.
   - "The other versions" means the remaining supported versions (e.g. 1.4, 1.5).
@@ -58,7 +58,7 @@ Do the same for any integration project that gets a test project.
 
 - Build every version in `<supportedVersions>` with `OBJ_DIR=obj/agent scripts/build_all.sh`.
 - On the DevTools versions, `DevTools.dll` and `<Mod>.Tests.dll` must land in `<version>/Assemblies`.
-- **The one expected warning** is `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` on the DevTools versions. It goes away once the test project has its own `Publicize` items. Leave it, and mention it to the user.
+- **The one expected warning** is `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` on the DevTools versions. It goes away with the first test file. Leave it, and mention it to the user.
 - Any other warning must be fixed. On the other versions the `NoWarn` group must silence `CS0436`, so those builds report `0 Warning(s)`.
 - Format only the files you touched (`csharpier format <file>`). Running it on the whole repo can reformat unrelated files.
 

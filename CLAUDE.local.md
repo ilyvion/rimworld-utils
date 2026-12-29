@@ -49,7 +49,9 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
-| `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
+| `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` and `scripts/new-mod-tests/test_new_mod.py` |
+| `scripts/new_mod.sh`, or a change to what a mod consists of, such as a new shared file or workflow, which `new_mod.sh` and `README.md` have to follow | `scripts/new-mod-tests/test_new_mod.py`. For a change to the files that take part in the build, also run it in a new folder next to this repository, with `TARGET` in the new `build_config.sh` outside the game's `Mods`, build it with `scripts/build_all.sh`, and delete the folder |
+| `build_config.example.sh`, or a variable that a script reads from `build_config.sh`, which the example has to list | `scripts/build-tests/test_build_config_example.py` |
 | `scripts/lang_pseudo.sh`, `scripts/pseudo_language.py`, or `SKIP_PSEUDO_LANGUAGE` in `scripts/build.sh` and `scripts/gabs-launch.sh` | `scripts/lang-pseudo-tests/test_lang_pseudo.py` |
 | `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py`, and for `launch.json` also `scripts/launch-tests/test_launch_commands.py` |
 | Any shell script, Python script, workflow, or file that `csharpier` formats (C#, MSBuild and other XML) | `scripts/test_tools.sh lint` |

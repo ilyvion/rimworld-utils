@@ -252,7 +252,7 @@ class InstallState(unittest.TestCase):
             # Sourced files are read whole anyway.
             if (
                 "-tests/" in name
-                or name.startswith(".deps/")
+                or name.endswith(".example.sh")
                 or name.endswith("_lib.sh")
             ):
                 continue
