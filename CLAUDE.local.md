@@ -49,6 +49,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` |
+| `scripts/lang_pseudo.sh`, `scripts/pseudo_language.py`, or `SKIP_PSEUDO_LANGUAGE` in `scripts/build.sh` and `scripts/gabs-launch.sh` | `scripts/lang-pseudo-tests/test_lang_pseudo.py` |
 | `tasks.json`, `launch.json` | `scripts/vscode-tests/test_vscode_configs.py`, and for `launch.json` also `scripts/launch-tests/test_launch_commands.py` |
 | Any shell script, Python script, workflow, or file that `csharpier` formats (C#, MSBuild and other XML) | `scripts/test_tools.sh lint` |
 | A new shell script, or the first or last lines of one | `scripts/build-tests/test_install_state.py`, which checks that the whole script is in a `{ }` group that ends with `exit` |

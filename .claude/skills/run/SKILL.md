@@ -56,6 +56,10 @@ Leave out `outputDirectory` when calling `rimworld/take_screenshot`: the file th
 - **Reproduce with the smallest change that can trigger the bug** before building out a full realistic scenario. For a scrollview-bottom-padding bug, the fix was verifiable by adding just enough tasks to overflow the default window height and scrolling to the bottom — there was no need to replicate the exact task set/values from the original screenshot.
 - **A rebuild+restart cycle to verify a one-line fix is expensive** (`games_stop` → `games_start` → `games_connect` → `rimworld/load_game` → `wait_for_game_loaded`, then re-driving the UI back to the same test state, since in-memory task list edits aren't persisted unless you explicitly save). Before restarting, consider whether it is truly necessary; if a restart is unavoidable, keep the pre-fix repro steps minimal so replaying them post-fix is cheap.
 
+## Checking for hard-coded texts and tight layouts
+
+Run `scripts/lang_pseudo.sh on <version>` before `games_start`. The mod's translated texts then have accents, are about 40% longer and stand between « and »; the script's header says what other texts mean. Look for the mod's texts in plain English, and for texts that are cut off or overlap. After stopping the game, run `scripts/lang_pseudo.sh off <version>`.
+
 ## Stopping
 
 Stop the game as soon as the session no longer needs it: other mods' test runs and live sessions wait until it has exited.

@@ -154,9 +154,13 @@ if [[ -z "${GAME_LOCK_FD:-}" ]]; then
 fi
 
 TEST_PLAN=""
+# Tests expect English texts, so only live sessions, which GABS starts, get the pseudo-language.
+SKIP_PSEUDO_LANGUAGE=true
+[[ -z "${GABP_SERVER_PORT:-}" ]] || SKIP_PSEUDO_LANGUAGE=false
 for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
     case "${FORWARDED_ARGS[i]}" in
-        --test-plan|-p) TEST_PLAN="${FORWARDED_ARGS[i + 1]:-}" ;;
+        --test-plan|-p) TEST_PLAN="${FORWARDED_ARGS[i + 1]:-}"; SKIP_PSEUDO_LANGUAGE=true ;;
+        --test|-t|--smoke-test|-s) SKIP_PSEUDO_LANGUAGE=true ;;
     esac
 done
 
@@ -177,7 +181,7 @@ if [[ "$(basename "$(dirname "$TARGET")")" == Mods ]]; then
 fi
 
 without_game_lock env OBJ_DIR="${OBJ_DIR:-obj/agent}" INSTALL_LOCK_FD="$INSTALL_LOCK_FD" TEST_PLAN="$TEST_PLAN" \
-    "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
+    SKIP_PSEUDO_LANGUAGE="$SKIP_PSEUDO_LANGUAGE" "$PROJECT_DIR/scripts/build.sh" "$RIMWORLD_VERSION" 2>&1 \
     | tee "$SAVE_DIR/launch-build.log"
 
 RUNNING_TESTS=false

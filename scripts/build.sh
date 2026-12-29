@@ -38,6 +38,8 @@
 # - SKIP_LISTED_MODS: If set to true, only mods that this one depends on are installed with it.
 # - SMOKE_SAVE_DIR: Save folder of a smoke run, used in place of .savedatafolder/<version>.
 # - TEST_PLAN: Name of the DevTools test plan that is about to be launched.
+# - SKIP_PSEUDO_LANGUAGE: If set to true, the pseudo-language isn't installed even if the save folder's
+#   Prefs.xml selects it (see lang_pseudo.sh).
 # - INSTALL_LOCK_FD: Set by gabs-launch.sh: its open file descriptor for the install lock,
 #   Mods/.install-lock, which stays locked after this script exits, until that launcher closes it.
 #
@@ -350,6 +352,15 @@ done
 (cd "$TARGET" && find . -name '*.Tests.dll' -not -path "*/$RIMWORLD_VERSION/*" -delete)
 
 find "$TARGET" -iname '*.dll' -exec touch {}.hotswap \;
+
+# The pseudo-language is only for looking at the game, so it is made here and not in the repository.
+find "$TARGET" -path '*/Languages/Pseudo' -prune -exec rm -rf -- {} +
+if [[ "${SKIP_PSEUDO_LANGUAGE:-false}" != true ]] \
+    && grep -qs '<langFolderName>Pseudo</langFolderName>' ".savedatafolder/$RIMWORLD_VERSION/Config/Prefs.xml"; then
+    echo "Adding the pseudo-language, which scripts/lang_pseudo.sh has switched on"
+    python3 "$UTILS_DIR/scripts/pseudo_language.py" "$TARGET" \
+        || echo "Warning: The pseudo-language is incomplete."
+fi
 
 # Written last, so an install that was cut short counts as outdated.
 {

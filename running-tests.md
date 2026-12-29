@@ -69,6 +69,8 @@ The scripts allow one game at a time on the whole computer, across sessions: a t
 
 `scripts/setup_savedata.sh [<version>...]` creates a default `Prefs.xml` for each supported version without one; without that file, 1.3 and 1.4 start in full screen.
 
+`scripts/lang_pseudo.sh on|off [<version>]` switches the game's language in that `Prefs.xml` to a pseudo-language for a live session, which shows texts that can't be translated and layouts that are too tight. Test runs stay in English. Its header says what the texts in the game then mean.
+
 ## Smoke runs on 1.3 to 1.5
 
 In-game tests don't run on versions before 1.6. `scripts/smoke.sh [--timeout SECONDS] [--wait SECONDS] [<version>...]` checks there that the mod loads: it builds and installs the mod, starts the game hidden with only the mod, its dependencies and the official content, goes to the main menu, opens the mod's settings windows, makes a small map, runs 2000 ticks, opens the mod's main tabs, and fails if the game logged an error. Without a version, it runs every supported version before 1.6; it also accepts 1.6.
