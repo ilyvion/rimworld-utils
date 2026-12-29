@@ -208,6 +208,16 @@ Replace a postfix on `ShouldHaveNeed` or `AddOrRemoveNeedsAsAppropriate` that ad
 
 **Why:** `GiveAllShortHashes` runs once while the game loads, before the static constructors, and is the only caller of `InitializeShortHashDictionary`, which fills the dictionary. `DefDatabase<T>.Add` does neither. Roofs, deep resources, rivers, roads, tile mutators and biomes are looked up with `GetByShortHash`; terrain and compressed things such as rocks have lookups of their own, made from `AllDefs`.
 
+## After adding a TerrainDef in code, call `WealthWatcher.ResetStaticData()`, or counting wealth throws
+<!-- hint cs,search: \bDefDatabase<TerrainDef>\.Add\b|\bnew TerrainDef\b|\bcachedTerrainMarketValue\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Symptom:** an `IndexOutOfRangeException` in `WealthWatcher.CalculateWealthFloors`, over and over, on a map that has terrain whose def was created in code, such as in a `[StaticConstructorOnStartup]` class.
+
+**Do:** call the public `WealthWatcher.ResetStaticData()` once, after all such defs are in `DefDatabase<TerrainDef>`. The defs also need a short hash, as in the entry about `GetByShortHash`. Terrain defs from XML, and implied ones, need neither.
+
+**Why:** `CalculateWealthFloors` looks up each cell's market value in an array with one place for each terrain def's `index`. `ResetStaticData` makes that array. The game calls it in `PlayDataLoader.ResetStaticDataPost`, before the static constructors, so the index of a def added later is past the end. A failed count doesn't update the time of the last one, so each later use of the map's wealth counts and throws again.
+
 ## Defs loaded from XML keep their field initializers: `RecipeDef.fixedIngredientFilter` is never null
 <!-- hint cs,search: \bfixedIngredientFilter\b -->
 <!-- checked: 1.6, 1.7 -->
