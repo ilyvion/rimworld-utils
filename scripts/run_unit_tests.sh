@@ -6,8 +6,8 @@
 #
 # 1.7 has a modified .NET runtime, on which Harmony patches, string hashes and assembly loading
 # behave differently. Where the game and the Harmony mod are installed, the tests for 1.7 run on
-# that runtime, with that Harmony. Elsewhere, as in CI, they run on standard .NET with
-# 'dotnet test'. The output says which one ran them.
+# that runtime, with that Harmony, and then on standard .NET with 'dotnet test'. Elsewhere, as in
+# CI, they run only on standard .NET. The output says which ones ran them, and which failed.
 #
 # Compiling waits until no other script is compiling a mod (build_lock_lib.sh).
 #
@@ -23,8 +23,8 @@
 # - --filter: Run only the tests whose full name contains <text>.
 # - --configuration: The build configuration. Defaults to Debug.
 # - --no-dependencies: Test the mod as it was last built, without building it.
-# - --standard-dotnet: Run the tests for 1.7 on standard .NET, as CI does, also where the game is
-#   installed.
+# - --standard-dotnet: Run the tests for 1.7 only on standard .NET, as CI does, also where the game
+#   is installed.
 # - --property: Passed to dotnet. Can be repeated.
 # - <version>: Defaults to every version in About/About.xml's <supportedVersions>.
 #
@@ -117,23 +117,29 @@ runs_on_dotnet() {
 run_tests() {
     local project=$1 version=$2
     shift 2
-    local assembly missing
+    local assembly missing result=0
     assembly=$(basename "$project" .csproj)
     if [[ $version == 1.7 ]] && ! $standard_dotnet; then
         if missing=$(scripts/run_on_game_runtime.sh --check 2>&1); then
             echo "Running on the game's own .NET runtime."
-            scripts/run_on_game_runtime.sh --files "$(dirname "$project")/bin/$version" \
+            if ! scripts/run_on_game_runtime.sh --files "$(dirname "$project")/bin/$version" \
                 "$(dirname "$(readlink -f scripts)")/UnitTestRunner/UnitTestRunner.csproj" \
-                "$assembly.dll" ${filter:+"$filter"}
-            return
+                "$assembly.dll" ${filter:+"$filter"}; then
+                echo "Failed on the game's own .NET runtime." >&2
+                result=1
+            fi
+        else
+            echo "Can't run on the game's own .NET runtime: $missing"
         fi
-        echo "Can't run on the game's own .NET runtime: $missing"
     fi
     if runs_on_dotnet "$version"; then
         echo "Running on standard .NET."
-        dotnet test --no-build --nologo "$@" ${filter:+--filter "FullyQualifiedName~$filter"} \
-            "$project"
-        return
+        if ! dotnet test --no-build --nologo "$@" \
+            ${filter:+--filter "FullyQualifiedName~$filter"} "$project"; then
+            echo "Failed on standard .NET, which CI uses." >&2
+            result=1
+        fi
+        return "$result"
     fi
 
     if [[ -z $container_engine ]]; then

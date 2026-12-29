@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <!--
         Dev-only tests of code that needs neither RimWorld nor Unity, run by
-        scripts/run_unit_tests.sh, also in CI: for RimWorld 1.7 on the game's .NET runtime, or with
-        'dotnet test' where the game isn't installed, and for earlier versions on Mono, since they run
-        on Unity's fork of it. CI only has the game's reference assemblies, which can't be used at run
+        scripts/run_unit_tests.sh, also in CI: for RimWorld 1.7 on the game's .NET runtime, where
+        the game is installed, and on standard .NET, and for earlier versions on Mono, since they run on
+        Unity's fork of it. CI only has the game's reference assemblies, which can't be used at run
         time, so a test that needs a game type goes in __MOD__.Tests.
 
         __SLN__.sln deliberately omits a Release|Any CPU.Build.0 line for this project's GUID, so a

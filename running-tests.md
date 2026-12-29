@@ -88,7 +88,7 @@ OBJ_DIR=obj/agent scripts/run_unit_tests.sh [--filter <part of a test's full nam
 ```
 
 - It runs every supported version by default: 1.7 on .NET, earlier ones on Mono in a container, which needs podman or docker.
-- The tests for 1.7 run on the game's own, modified .NET runtime with the Harmony mod's Harmony, or, where these aren't installed, as in CI, on standard .NET. The output says which. Harmony patches, string hashes and assembly loading differ between them (`lore/runtime-17.md`, `lore/harmony.md`), so a test that depends on one of these can fail in CI only: repeat it with `--standard-dotnet`.
+- The tests for 1.7 run twice: on the game's own, modified .NET runtime with the Harmony mod's Harmony, and on standard .NET. Where the game or the Harmony mod isn't installed, as in CI, they run only on standard .NET, and `--standard-dotnet` does the same anywhere. Harmony patches, string hashes and assembly loading differ between the two (`lore/runtime-17.md`, `lore/harmony.md`), and only the game's runtime can load the game's assemblies, so a test can fail on one of them only. It has to pass on both; the output names the one it failed on.
 - Run them on every version: versions before 1.7 have code paths of their own that in-game runs on 1.7 don't cover.
-- A failure to load `Assembly-CSharp`, `UnityEngine` or `UnityStubs` means the code under test uses a game type (`Mathf` included).
+- A failure to load `Assembly-CSharp`, `UnityEngine`, `UnityStubs` or `Waylith` means the code under test uses a game type (`Mathf` included).
 - `.claude/skills/add-unit-tests/SKILL.md` lists what behaves differently in xunit and on Mono.

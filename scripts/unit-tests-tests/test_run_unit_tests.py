@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests for how run_unit_tests.sh runs the tests, and for UnitTestRunner. Run this file directly.
 
-ScriptTests use a fake dotnet command, container engine and run_on_game_runtime.sh.RunnerTests build UnitTestRunner and a small test
-project and run them on standard .NET. RealGameTests use the installed game and Harmony mod, and are skipped where
+ScriptTests use a fake dotnet command, container engine and run_on_game_runtime.sh. RunnerTests build UnitTestRunner and a
+small test project and run them on standard .NET. RealGameTests use the installed game and Harmony mod, and are skipped where
 these are missing, as in CI.
 """
 
@@ -83,16 +83,21 @@ class ScriptTests(unittest.TestCase):
         self.calls = calls.read_text().splitlines()[1:]
         return result
 
-    def test_the_games_runtime_runs_the_built_tests_where_the_game_is_installed(self):
+    def test_both_runtimes_run_the_built_tests_where_the_game_is_installed(self):
         result = self.run_script("1.7")
         self.assertEqual(0, result.returncode, result.stdout)
         runner = self.base / "rimworld-utils/UnitTestRunner/UnitTestRunner.csproj"
-        self.assertEqual([f"game --files Source/Mod.UnitTests/bin/1.7 {runner} Mod.UnitTests.dll"], self.calls)
+        self.assertEqual(2, len(self.calls), self.calls)
+        self.assertEqual(f"game --files Source/Mod.UnitTests/bin/1.7 {runner} Mod.UnitTests.dll", self.calls[0])
+        self.assertTrue(self.calls[1].startswith("dotnet test --no-build "), self.calls)
         self.assertIn("Running on the game's own .NET runtime.\n", result.stdout)
+        self.assertIn("Running on standard .NET.\n", result.stdout)
 
-    def test_the_filter_is_passed_to_the_runner(self):
-        self.run_script("--filter", "Some Test", "1.7")
-        self.assertTrue(self.calls[0].endswith(" Mod.UnitTests.dll Some Test"), self.calls)
+    def test_the_filter_is_passed_to_both_runtimes(self):
+        self.run_script("--filter", "Some", "1.7")
+        self.assertEqual(2, len(self.calls), self.calls)
+        self.assertTrue(self.calls[0].endswith(" Mod.UnitTests.dll Some"), self.calls)
+        self.assertIn(" --filter FullyQualifiedName~Some ", self.calls[1])
 
     def test_failing_tests_on_the_games_runtime_fail_the_run(self):
         for status in ("1", "125", "134"):
@@ -100,7 +105,15 @@ class ScriptTests(unittest.TestCase):
                 result = self.run_script("1.7", GAME_STATUS=status)
                 self.assertEqual(1, result.returncode)
                 self.assertIn("Failed for RimWorld: 1.7\n", result.stdout)
-                self.assertEqual(1, len(self.calls), "they aren't tried again on standard .NET")
+                self.assertIn("Failed on the game's own .NET runtime.\n", result.stdout)
+                self.assertNotIn("Failed on standard .NET", result.stdout)
+                self.assertEqual(2, len(self.calls), "standard .NET's result is shown too")
+
+    def test_failing_tests_on_standard_dotnet_fail_the_run(self):
+        result = self.run_script("1.7", BROKEN="test")
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("Failed on standard .NET, which CI uses.\nFailed for RimWorld: 1.7\n", result.stdout)
+        self.assertNotIn("Failed on the game's own", result.stdout)
 
     def test_standard_dotnet_runs_them_without_the_game(self):
         result = self.run_script("--filter", "Some", "1.7", NO_GAME="It isn't installed.")
@@ -115,6 +128,7 @@ class ScriptTests(unittest.TestCase):
     def test_standard_dotnet_can_be_chosen(self):
         result = self.run_script("--standard-dotnet", "1.7")
         self.assertEqual(0, result.returncode, result.stdout)
+        self.assertEqual(1, len(self.calls), self.calls)
         self.assertTrue(self.calls[0].startswith("dotnet test "), self.calls)
         self.assertNotIn("the game's own", result.stdout)
 
