@@ -34,18 +34,33 @@ internal static class EnumResolver
         Compilation compilation
     )
     {
-        var type = Candidates(name, rootNamespace)
-            .Select(candidate => FindType(compilation, candidate))
-            .FirstOrDefault(t => t != null);
-        if (type == null)
+        var types = Candidates(name, rootNamespace)
+            .Select(candidate => FindTypes(compilation, candidate))
+            .FirstOrDefault(t => t.Count > 0);
+        if (types == null)
         {
             return new EnumResolution(name, null, $"no type '{name}' was found");
         }
+        var accessible = types
+            .Where(t => compilation.IsSymbolAccessibleWithin(t, compilation.Assembly))
+            .ToList();
+        if (accessible.Count > 1)
+        {
+            var assemblies = accessible
+                .Select(t => t.ContainingAssembly.Name)
+                .OrderBy(n => n, StringComparer.Ordinal);
+            return new EnumResolution(
+                name,
+                null,
+                $"'{accessible[0].ToDisplayString()}' is ambiguous: it is in {string.Join(" and ", assemblies)}"
+            );
+        }
+        var type = accessible.FirstOrDefault() ?? types[0];
         if (type.TypeKind != TypeKind.Enum)
         {
             return new EnumResolution(name, null, $"'{type.ToDisplayString()}' is not an enum");
         }
-        if (!compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+        if (accessible.Count == 0)
         {
             return new EnumResolution(
                 name,
@@ -80,20 +95,32 @@ internal static class EnumResolver
         yield return name;
     }
 
-    /// <summary>Looks a dotted name up, trying each split into namespace and nested types.</summary>
-    private static INamedTypeSymbol? FindType(Compilation compilation, string dottedName)
+    /// <summary>
+    /// Looks a dotted name up, trying each split into namespace and nested types. Returns several
+    /// types when several referenced assemblies define the name and the project itself doesn't.
+    /// </summary>
+    private static IReadOnlyList<INamedTypeSymbol> FindTypes(
+        Compilation compilation,
+        string dottedName
+    )
     {
         var name = dottedName;
         while (true)
         {
+            // Prefers the project's own type, and is null when several references define the name.
             if (compilation.GetTypeByMetadataName(name) is { } type)
             {
-                return type;
+                return [type];
+            }
+            var types = compilation.GetTypesByMetadataName(name);
+            if (types.Length > 0)
+            {
+                return types;
             }
             var dot = name.LastIndexOf('.');
             if (dot < 0)
             {
-                return null;
+                return [];
             }
             name = name.Substring(0, dot) + "+" + name.Substring(dot + 1);
         }

@@ -73,10 +73,12 @@ internal static class GeneratorTestHelper
         IEnumerable<(string Path, string Text)> files,
         string? stripPrefixes = null,
         string? rootNamespace = "Sample",
-        string consumer = ""
+        string consumer = "",
+        IEnumerable<(string Name, string Source)>? libraries = null
     )
     {
-        var compilation = CreateCompilation(consumer);
+        var compilation = CreateCompilation(consumer)
+            .AddReferences((libraries ?? []).Select(l => CompileLibrary(l.Name, l.Source)));
 
         var globalOptions = new Dictionary<string, string>();
         if (stripPrefixes != null)
@@ -187,15 +189,32 @@ internal static class GeneratorTestHelper
         );
     }
 
+    /// <summary>Compiles <paramref name="source"/> into an assembly a project can reference.</summary>
+    private static PortableExecutableReference CompileLibrary(string name, string source)
+    {
+        var compilation = CSharpCompilation.Create(
+            name,
+            [CSharpSyntaxTree.ParseText(source)],
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
     public static GeneratorRun Run(
         string languageFile,
         string? stripPrefixes = null,
-        string consumer = ""
+        string consumer = "",
+        IEnumerable<(string Name, string Source)>? libraries = null
     ) =>
         Run(
             [("/mod/Languages/English/Keyed/Test.xml", languageFile)],
             stripPrefixes,
-            consumer: consumer
+            consumer: consumer,
+            libraries: libraries
         );
 
     /// <summary>Reads a static property or calls a static method of a generated nested class.</summary>

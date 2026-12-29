@@ -46,11 +46,22 @@ class MainTests(unittest.TestCase):
         argv = ["convert_langdata.py", "--version", "1.7", str(self.source.parent)]
         with mock.patch.object(convert_langdata, "generate", return_value=generated), \
                 mock.patch.object(sys, "argv", argv), \
-                contextlib.redirect_stdout(io.StringIO()):
+                contextlib.redirect_stdout(io.StringIO()) as output:
             convert_langdata.main()
+        return output.getvalue()
 
     def test_key_literal_is_replaced(self):
         self.run_main(ONE_KEY)
+        self.assertIn("S => LanguageData.A;", self.source.read_text(encoding="utf-8"))
+
+    def test_each_left_out_group_is_printed_with_its_reason(self):
+        messages = ["Key group 'My.{a: Gone}' is left out of this project: no type 'Gone' was found",
+                    "Key group 'My.{b: C}' is left out of this project: 'Sample.C' is not an enum"]
+        comments = "".join(f"// LanguageData left out: {message}\n" for message in messages)
+        output = self.run_main(comments + ONE_KEY)
+        self.assertIn("1 keys, 0 key groups", output)
+        self.assertEqual([f"  left-out group: {message}" for message in messages],
+                         output.splitlines()[1:])
         self.assertIn("S => LanguageData.A;", self.source.read_text(encoding="utf-8"))
 
     def test_generated_class_without_keys_is_an_error(self):

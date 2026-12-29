@@ -19,7 +19,8 @@ $/@ prefix; comments and raw strings are left alone.
 
 A key built at runtime is reported, not changed: an interpolated string whose text parts match keys
 ($"Prefix.{value}"), or a literal that is the start of keys ("Prefix." + value). Prints a summary,
-every argument-count mismatch and every such dynamic key; nothing else.
+every key group the project leaves out because it can't use the group's enum, with the reason, every
+argument-count mismatch and every such dynamic key; nothing else.
 """
 
 import argparse
@@ -73,11 +74,18 @@ Accessor = collections.namedtuple("Accessor", "key_path member_path params")
 Group = collections.namedtuple("Group", "member_path enums params")
 
 GROUP_COMMENT = "// LanguageData group:"
+LEFT_OUT_COMMENT = "// LanguageData left out:"
 
 CLASS_RE = re.compile(r"^(?:\w+ )*class (\w+)$")
 CONST_RE = re.compile(r'^internal const string (\w+) = "(.*)";$')
 MEMBER_RE = re.compile(r"^internal static global::Verse\.TaggedString (\w+)( \{|\()")
 KEYREF_RE = re.compile(r"LanguageData\.Keys\.([\w.]+)[,)]")
+
+
+def left_out_groups(source):
+    """Returns the generator's message for each key group the project can't use the enum of."""
+    return [line[len(LEFT_OUT_COMMENT):].strip() for line in source.splitlines()
+            if line.startswith(LEFT_OUT_COMMENT)]
 
 
 def parse_generated(source):
@@ -418,7 +426,8 @@ def main():
     for project in args.projects:
         project = os.path.normpath(project)
         version = args.version or latest_version(project)
-        namespace, accessors, groups = parse_generated(generate(project, version))
+        generated = generate(project, version)
+        namespace, accessors, groups = parse_generated(generated)
         if not accessors:
             sys.exit(f"{project}: the generated LanguageData has no keys. Are there Keyed files in "
                      "LanguageDataDir?")
@@ -444,6 +453,8 @@ def main():
               f"{report['translate']} Translate calls, {report['groups']} key group calls and "
               f"{report['keys']} other key literals replaced in {report['files']} files"
               + (" (dry run)" if args.dry_run else ""))
+        for message in left_out_groups(generated):
+            print(f"  left-out group: {message}")
         for mismatch in report["mismatches"]:
             print(f"  mismatch (left as LanguageData.Keys....Translate): {mismatch}")
         for grouped in report["grouped"]:

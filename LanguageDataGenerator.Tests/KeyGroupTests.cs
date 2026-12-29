@@ -420,6 +420,54 @@ public class KeyGroupTests
         Assert.Equal("My.Mode.First", Invoke(run.Load(), "Sample.Use", "R0"));
     }
 
+    private const string SharedModeGroup = """
+        <!-- group: My.Mode.{mode: Shared.Mode} -->
+        <My.Mode.First>First</My.Mode.First>
+        """;
+
+    [Theory]
+    [InlineData("public", "public", "'Shared.Mode' is ambiguous: it is in LibraryA and LibraryB")]
+    [InlineData("internal", "internal", "'Shared.Mode' is not accessible")]
+    public void GroupWhoseEnumIsInSeveralAssembliesIsLeftOutWithTheReason(
+        string accessInA,
+        string accessInB,
+        string reason
+    )
+    {
+        var run = Run(
+            File(SharedModeGroup),
+            stripPrefixes: "My.",
+            consumer: Consumer("", "LanguageData.Mode.First"),
+            libraries:
+            [
+                ("LibraryB", $"namespace Shared {{ {accessInB} enum Mode {{ First }} }}"),
+                ("LibraryA", $"namespace Shared {{ {accessInA} enum Mode {{ First }} }}"),
+            ]
+        );
+
+        Assert.Equal(["LD0015"], Ids(run));
+        Assert.Contains(reason, Message(run, "LD0015"), StringComparison.Ordinal);
+        Assert.Equal("My.Mode.First", Invoke(run.Load(), "Sample.Use", "R0"));
+    }
+
+    [Fact]
+    public void EnumIsFoundWhenOnlyOneOfSeveralAssembliesMakesItAccessible()
+    {
+        var run = Run(
+            File(SharedModeGroup),
+            stripPrefixes: "My.",
+            consumer: Consumer("", "LanguageData.Mode(Shared.Mode.First)"),
+            libraries:
+            [
+                ("LibraryA", "namespace Shared { internal enum Mode { Other } }"),
+                ("LibraryB", "namespace Shared { public enum Mode { First } }"),
+            ]
+        );
+
+        Assert.Empty(run.GeneratorDiagnostics);
+        Assert.Empty(run.CompileDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
     [Fact]
     public void EachEnumOfAGroupThatCannotBeUsedIsReportedOnce()
     {
@@ -496,6 +544,27 @@ public class KeyGroupTests
         var run = Run(File($"<!-- group: {body} --><My.A>A</My.A>"), consumer: Consumer(Mode));
 
         Assert.Equal(["LD0007"], Ids(run));
+    }
+
+    [Fact]
+    public void LeftOutGroupIsNamedOnOneLineForTheConversionScript()
+    {
+        var run = Run(
+            File(
+                """
+                <!-- group: My.Mode.{mode:
+                     Missing} -->
+                <My.Mode.First>First</My.Mode.First>
+                """
+            ),
+            consumer: Consumer(Mode)
+        );
+
+        Assert.Contains(
+            "// LanguageData left out: Key group 'My.Mode.{mode: Missing}' is left out of this project: no type 'Missing' was found",
+            run.Source!.Split('\n').Select(l => l.TrimEnd('\r'))
+        );
+        Assert.Empty(run.CompileDiagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
     }
 
     [Fact]

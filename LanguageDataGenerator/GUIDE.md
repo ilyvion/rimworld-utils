@@ -85,9 +85,9 @@ The group becomes one method that takes the enums, then the keys' placeholder pa
 | LD0012 | A key group lists a name after `except` that isn't a member of the hole's enum, in the game version being built |
 | LD0013 | A `params:` comment has no key after it |
 | LD0014 | A string literal in the code equals a key; use the key's `LanguageData` member, or its `LanguageData.Keys` const where an API takes a key |
-| LD0015 | A key group's enum wasn't found, isn't an enum or isn't accessible, so this project leaves the group out |
+| LD0015 | A key group's enum wasn't found, isn't an enum, isn't accessible or is ambiguous (several referenced assemblies have an accessible type of that name), so this project leaves the group out |
 
-LD0015 is an Info, since leaving a group out can be intended; the others are warnings. `dotnet build` prints it only with `-v:d`, and only when it compiles the project (`--no-incremental`).
+LD0015 is an Info, since leaving a group out can be intended; the others are warnings. `dotnet build` prints it only with `-v:d`, and only when it compiles the project (`--no-incremental`). The generated `LanguageData.g.cs` also starts with a `// LanguageData left out:` line for each, which the convert-langdata script prints.
 
 LD0014 covers the keys of every language file the project reads, wherever the literal stands (a `Translate` call, a const, an attribute). A key without a dot is reported only where it is passed as a key to `Translate` and the game's other translation methods, or to `TipRegionByKey`, since unrelated text can equal it. A literal that is one piece of a longer string (`$"Prefix.{value}"`, `"Prefix." + value`) isn't reported.
 
