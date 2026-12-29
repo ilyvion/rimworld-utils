@@ -76,6 +76,8 @@ class WarningReplay(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name).resolve() / "a mod"
         self.dir.mkdir()
+        # Without it, dotnet uses the newest installed SDK there. .NET 11's has no CA rules for preview-all.
+        shutil.copy(ROOT / "global.json", self.dir)
         self.write("Example.csproj", PROJECT)
         self.write(
             "Directory.Build.targets",

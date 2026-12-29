@@ -10,6 +10,8 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 base=$(mktemp -d -t version-tests.XXXXXX)
 trap 'rm -rf "$base"' EXIT
 mkdir -p "$base/Source/Mod"
+# Without it, dotnet uses the newest installed SDK there.
+cp "$root/global.json" "$base" || exit 1
 echo "<Project><Import Project=\"$root/Common.props\" /></Project>" >"$base/Directory.Build.props"
 echo "<Project><Import Project=\"$root/Common.targets\" /></Project>" >"$base/Directory.Build.targets"
 echo '<Project Sdk="Microsoft.NET.Sdk" />' >"$base/Source/Mod/Mod.csproj"
