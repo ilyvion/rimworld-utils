@@ -78,6 +78,45 @@ public class GeneratedCodeTests
         Assert.Equal("Unreachable: unknown case of Response.", exception.Message);
     }
 
+    [Theory]
+    [InlineData("Result<string>.Group.Extra")]
+    [InlineData("Result<int>.Text")]
+    public void NestedClassThatIsNotACaseThrows(string strayType)
+    {
+        var assembly = GeneratorTestHelper.Load(
+            $$"""
+            namespace Sample;
+
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Result<T>
+            {
+                private Result() { }
+
+                public sealed partial class OK(T Value) : Result<T>;
+                public sealed class Text : Result<string>;
+
+                public static class Group
+                {
+                    public sealed class Extra : Result<T>;
+                }
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    Result<string> result = new {{strayType}}();
+                    return result.Match(ok: o => o.Value);
+                }
+            }
+            """
+        );
+
+        Assert.Throws<InvalidOperationException>(() =>
+            GeneratorTestHelper.Invoke(assembly, "Sample.Probe", "Run")
+        );
+    }
+
     [Fact]
     public void NullForNonNullableShorthandParameterThrows()
     {

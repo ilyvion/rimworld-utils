@@ -212,6 +212,93 @@ public class DiagnosticTests
         Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
     }
 
+    [Theory]
+    [InlineData("public static class Group { public sealed class Extra : Result<T>; }")]
+    [InlineData("public struct Group { public sealed class Extra : Result<T>; }")]
+    [InlineData("public static class A { public class B<U> { public class Extra : Result<U>; } }")]
+    [InlineData("public sealed class Extra : Result<string>;")]
+    [InlineData("public sealed class Extra<U> : Result<U>;")]
+    [InlineData(
+        "public sealed class Pending : Result<T> { public sealed class Extra : Result<T>; }"
+    )]
+    public void NestedClassThatIsNotACaseIsReportedAsWarning(string members)
+    {
+        var source = $$"""
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Result<T>
+            {
+                private Result() { }
+
+                public sealed partial class OK(T Value) : Result<T>;
+                {{members}}
+            }
+            """;
+        var (compilation, diagnostics) = GeneratorTestHelper.RunGenerator(source);
+
+        var warning = Assert.Single(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.Equal("TU0014", warning.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        var span = warning.Location.SourceSpan;
+        Assert.Equal("Extra", source.Substring(span.Start, span.Length));
+        Assert.Contains(
+            "derive it from 'Result<T>'",
+            warning.GetMessage(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal
+        );
+        Assert.Single(compilation.GetTypeByMetadataName("Result`1")!.GetMembers("Match"));
+    }
+
+    [Fact]
+    public void NestedClassThatIsNotACaseIsReportedInAUnionInAGenericType()
+    {
+        var (_, diagnostics) = GeneratorTestHelper.RunGenerator(
+            """
+            public partial class Outer<T>
+            {
+                [TaggedUnions.TaggedUnion]
+                public abstract partial class Response
+                {
+                    private Response() { }
+
+                    public sealed partial class OK(T Value) : Response;
+                    public sealed class Extra : Outer<int>.Response;
+                }
+            }
+            """
+        );
+
+        var warning = Assert.Single(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+        Assert.Equal("TU0014", warning.Id);
+    }
+
+    [Fact]
+    public void NestedTypesThatDoNotDeriveFromTheUnionAreNotReported()
+    {
+        var (_, diagnostics) = GeneratorTestHelper.RunGenerator(
+            """
+            [TaggedUnions.TaggedUnion]
+            public abstract partial class Result<T>
+            {
+                private Result() { }
+
+                public sealed partial class OK(T Value) : Result<T>
+                {
+                    public class Details;
+                    public sealed class MoreDetails : Details;
+                }
+
+                public static class Group
+                {
+                    public sealed class List : System.Collections.Generic.List<Result<T>>;
+                    public enum Kind { First }
+                }
+            }
+            """
+        );
+
+        Assert.DoesNotContain(diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+    }
+
     [Fact]
     public void PragmaSuppressesAWarning()
     {

@@ -166,6 +166,26 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             );
         }
 
+        // A private constructor doesn't keep out classes nested in the union.
+        foreach (
+            var nested in NestedTypes(union)
+                .Where(t =>
+                    SymbolEqualityComparer.Default.Equals(t.BaseType?.OriginalDefinition, union)
+                    && !cases.Contains(t, SymbolEqualityComparer.Default)
+                )
+        )
+        {
+            diagnostics.Add(
+                DiagnosticInfo.Create(
+                    Diagnostics.NestedClassIsNotACase,
+                    nested,
+                    nested.Name,
+                    union.Name,
+                    NameWithTypeParameters(union)
+                )
+            );
+        }
+
         var caseInfos = new List<CaseInfo>();
         var hasError = false;
 
@@ -392,6 +412,10 @@ public sealed class TaggedUnionGenerator : IIncrementalGenerator
             Cases: new([.. caseInfos.Select(ToModel)])
         );
     }
+
+    /// <summary>The types nested in <paramref name="type"/>, at any depth.</summary>
+    private static IEnumerable<INamedTypeSymbol> NestedTypes(INamedTypeSymbol type) =>
+        type.GetTypeMembers().SelectMany(t => NestedTypes(t).Prepend(t));
 
     private static CaseModel ToModel(CaseInfo caseInfo) =>
         new(

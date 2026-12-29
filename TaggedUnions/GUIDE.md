@@ -68,7 +68,7 @@ public abstract partial class DecryptResponse
 }
 ```
 
-Give the union a private constructor, as here. Without one, a class outside the union could derive from it, and `Match` and `Switch` would throw an `InvalidOperationException` for it at runtime; the generator warns about that with `TU0013`.
+Give the union a private constructor, as here. Without one, a class outside the union could derive from it, and `Match` and `Switch` would throw an `InvalidOperationException` for it at runtime; the generator warns about that with `TU0013`. They also throw for a class inside the union that derives from it without being a case, which `TU0014` warns about: one nested deeper, such as in a static class or in another case, or one that derives from a generic union with other type arguments (`Text : Result<string>` in `Result<T>`).
 
 The generator adds a second partial part to `DecryptResponse` with:
 
@@ -155,6 +155,7 @@ With the attribute present, the case is built with `new Waiting(conditions)` at 
 | `TU0011` | Two cases would have the same parameter name in `Match` and `Switch` |
 | `TU0012` | A case has type parameters of its own |
 | `TU0013` | (warning) The union has a constructor that isn't private, such as the default one of a class that declares none, so a class outside it can derive from it |
+| `TU0014` | (warning) A class inside the union derives from it but isn't a case, because it is nested deeper or derives from the union with other type arguments |
 
 ## Known limitations
 

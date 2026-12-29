@@ -120,4 +120,13 @@ internal static class Diagnostics
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    public static readonly DiagnosticDescriptor NestedClassIsNotACase = new(
+        id: "TU0014",
+        title: "Class nested in a tagged union derives from it without being a case",
+        messageFormat: "Class '{0}' derives from tagged union '{1}' but is not one of its cases, so Match and Switch throw on it; nest it directly in the union and derive it from '{2}'",
+        category: "TaggedUnions",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }
