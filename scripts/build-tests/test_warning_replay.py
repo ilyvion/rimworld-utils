@@ -132,6 +132,17 @@ class WarningReplay(unittest.TestCase):
         self.assertEqual(self.build(), first)
         self.assertTrue(saved.exists())
 
+    def test_damaged_saved_warnings_fail_one_build_that_says_what_to_do(self):
+        first = self.build()
+        (saved,) = self.dir.glob("obj/**/*.sarif")
+        # As two compilers leave it that write it at the same time.
+        saved.write_bytes(saved.read_bytes() + b'2.1.0"\n    }\n  ]\n}')
+        errors = self.build(code=1)
+        self.assertTrue(any(str(saved) in line and "Build again" in line for line in errors), errors)
+        self.assertNotIn("Traceback", self.output)
+        self.assertEqual(self.build(), first)
+        self.assertEqual(self.build(), first)
+
     def test_a_repeated_warning_fails_a_build_with_warnings_as_errors(self):
         first = self.build()
         errors = [line.replace(": warning ", ": error ") for line in first]

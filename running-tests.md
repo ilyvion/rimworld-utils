@@ -56,7 +56,7 @@ The scripts allow one game at a time on the whole computer, across sessions: a t
 
 - `run_tests.sh` and `smoke.sh` wait up to `--wait` seconds (default 240) for another mod's game to exit, then give up with exit code 7. Do other work first and run them again later, or, with nothing else to do, run them with a longer `--wait` and `run_in_background: true`: a release check in a live game can take an hour.
 - A live session doesn't wait: its launch fails, and `launch-build.log` names the mod whose game is running. `scripts/wait_for_game.sh [--wait SECONDS]` returns once that game has exited.
-- Builds of different mods can run at the same time. A build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
+- `build.sh` and `run_unit_tests.sh` compile one at a time on the whole computer: one that waits prints `Waiting for another build to finish: <folder>`. A build waits to install its mod while another mod's game is starting or running a test plan, and its output (`launch-build.log` for a launch) names that mod.
 
 ## What gets installed
 

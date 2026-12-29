@@ -5,11 +5,13 @@ Usage: replay_warnings.py <file.sarif>
 
 Common.targets runs it for each project that a build doesn't recompile, and MSBuild turns the lines
 into warnings of that build. The log is the SARIF 2.1 file that the compiler's ErrorLog option writes.
+If it isn't valid JSON, the script deletes it, prints an error that says to build again, and exits with 1.
 """
 
 import json
 import re
 import sys
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 
@@ -48,8 +50,16 @@ def message(result, rules):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    with open(sys.argv[1], encoding="utf-8-sig") as file:
-        runs = json.load(file)["runs"]
+    path = Path(sys.argv[1]).resolve()
+    try:
+        runs = json.loads(path.read_text(encoding="utf-8-sig"))["runs"]
+    except ValueError:
+        # Common.targets recompiles a project that has no log.
+        path.unlink(missing_ok=True)
+        sys.exit(
+            f"{path}: error LOG0001: This project's saved warnings were damaged, probably by two builds at once, "
+            "and have been deleted. Build again, which recompiles the project."
+        )
     for run in runs:
         rules = run["tool"]["driver"].get("rules", [])
         for result in run["results"]:

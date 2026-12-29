@@ -141,7 +141,7 @@ check always ".NET SDK" "building and testing" \
     "https://dotnet.microsoft.com/download, a version that suits $utils/global.json" has_dotnet_sdk
 check always python3 "building, launching the game, the changelog scripts" "$package" has python3
 check always "rg (ripgrep)" "run_tests.sh, doc_check.sh, steam_markup.sh, searches by agents" "$package" has rg
-check always "flock (util-linux)" "installing a mod, launching the game" "$package" has flock
+check always "flock (util-linux)" "building or installing a mod, launching the game" "$package" has flock
 check always flatpak-spawn "run_tests.sh, smoke.sh, live game sessions" "$package" has flatpak-spawn
 check always "flatpak, pgrep and pkill (procps)" "launching and stopping the game" "$package" \
     host_has flatpak pgrep pkill

@@ -9,6 +9,8 @@
 # that runtime, with that Harmony. Elsewhere, as in CI, they run on standard .NET with
 # 'dotnet test'. The output says which one ran them.
 #
+# Compiling waits until no other script is compiling a mod (build_lock_lib.sh).
+#
 # Run it as scripts/run_unit_tests.sh, through the project's scripts symlink to
 # rimworld-utils/scripts. The add-unit-tests skill sets up a mod for it.
 #
@@ -42,6 +44,8 @@ MONO_IMAGE=docker.io/library/mono:6.12
 
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=build_lock_lib.sh
+source scripts/build_lock_lib.sh
 
 usage_error() {
     echo "$1" >&2
@@ -153,7 +157,7 @@ for version in "${versions[@]}"; do
     fi
     for project in "${projects[@]}"; do
         echo "=== $(basename "$project" .csproj), RimWorld $version ==="
-        if ! dotnet build --nologo --verbosity quiet "${dotnet_args[@]}" "$project" ||
+        if ! with_build_lock dotnet build --nologo --verbosity quiet "${dotnet_args[@]}" "$project" ||
             ! run_tests "$project" "$version" "${dotnet_args[@]}"; then
             failed+=("$version")
         fi

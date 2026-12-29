@@ -43,6 +43,8 @@
 # - INSTALL_LOCK_FD: Set by gabs-launch.sh: its open file descriptor for the install lock,
 #   Mods/.install-lock, which stays locked after this script exits, until that launcher closes it.
 #
+# Compiling waits until no other script is compiling a mod (build_lock_lib.sh).
+#
 # Installing into a Mods folder waits for the install lock, which another mod's build.sh holds while
 # it installs, and its gabs-launch.sh until the game has started. The other mods are checked and
 # installed under the same lock, so no other build can replace them before this mod's game starts.
@@ -86,6 +88,8 @@ esac
 
 PROJECT_DIR="$(pwd -P)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+# shellcheck source=build_lock_lib.sh
+source "$UTILS_DIR/scripts/build_lock_lib.sh"
 
 # Lists the content of a repository's working tree, committed or not, or only of the given paths in it.
 tree_content() (
@@ -240,25 +244,28 @@ if [[ -n "${OBJ_DIR:-}" ]]; then
     OBJ_DIR_PROPERTY=(--property "BaseIntermediateOutputPath=$OBJ_DIR/$RIMWORLD_VERSION/")
 fi
 
-# Deleting the intermediate assemblies makes their projects recompile. MSBuild's Rebuild target is not
-# used: its Clean step deletes shared outputs such as <version>/Assemblies/DevTools.dll while other
-# projects in the same build are compiling against them.
-REBUILD="${REBUILD:-false}"
-case "${REBUILD,,}" in
-    true|1|yes|on)
-        find . -path "*/${OBJ_DIR:-obj}/$RIMWORLD_VERSION/$CONFIGURATION/*" -name '*.dll' \
-            ! -path '*/PublicizedAssemblies/*' ! -path './.git/*' -print -delete
-        ;;
-esac
-
-# Build the project. The build servers it leaves running must not inherit the install lock.
+# The build servers that dotnet leaves running must not inherit the install lock.
 if [[ -n "${INSTALL_LOCK_FD:-}" ]]; then
     dotnet() { command dotnet "$@" {INSTALL_LOCK_FD}>&-; }
 fi
-dotnet build --configuration "$CONFIGURATION" \
-    --property "RimWorldVersion=$RIMWORLD_VERSION" \
-    "${OBJ_DIR_PROPERTY[@]}" \
-    "$MOD_NAME.sln"
+
+build_solution() {
+    # Deleting the intermediate assemblies makes their projects recompile. MSBuild's Rebuild target is not
+    # used: its Clean step deletes shared outputs such as <version>/Assemblies/DevTools.dll while other
+    # projects in the same build are compiling against them.
+    REBUILD="${REBUILD:-false}"
+    case "${REBUILD,,}" in
+        true|1|yes|on)
+            find . -path "*/${OBJ_DIR:-obj}/$RIMWORLD_VERSION/$CONFIGURATION/*" -name '*.dll' \
+                ! -path '*/PublicizedAssemblies/*' ! -path './.git/*' -print -delete
+            ;;
+    esac
+    dotnet build --configuration "$CONFIGURATION" \
+        --property "RimWorldVersion=$RIMWORLD_VERSION" \
+        "${OBJ_DIR_PROPERTY[@]}" \
+        "$MOD_NAME.sln"
+}
+with_build_lock build_solution
 
 # Installing changes the Mods folder that every game loads from. The other mods come first: each
 # install deletes every mod's test assemblies, and this mod has to keep its own.

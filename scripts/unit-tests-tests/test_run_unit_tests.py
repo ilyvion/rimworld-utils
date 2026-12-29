@@ -55,7 +55,8 @@ class ScriptTests(unittest.TestCase):
         self.base = Path(folder.name).resolve()
         self.write("bin/dotnet", FAKE_DOTNET)
         self.write("rimworld-utils/scripts/run_on_game_runtime.sh", FAKE_ON_GAME_RUNTIME)
-        shutil.copy(UTILS / "scripts/run_unit_tests.sh", self.base / "rimworld-utils/scripts")
+        for script in ("run_unit_tests.sh", "build_lock_lib.sh"):
+            shutil.copy(UTILS / "scripts" / script, self.base / "rimworld-utils/scripts")
         self.write("mod/Source/Mod.UnitTests/Mod.UnitTests.csproj", '<PackageReference Include="xunit" />')
         (self.base / "mod/scripts").symlink_to("../rimworld-utils/scripts")
 
@@ -70,7 +71,13 @@ class ScriptTests(unittest.TestCase):
         calls.write_text("")
         result = run(
             [self.base / "mod/scripts/run_unit_tests.sh", *args],
-            env={**os.environ, "PATH": f"{self.base}/bin:{os.environ['PATH']}", "CALLS": str(calls), **env},
+            env={
+                **os.environ,
+                "PATH": f"{self.base}/bin:{os.environ['PATH']}",
+                "HOME": str(self.base / "home"),
+                "CALLS": str(calls),
+                **env,
+            },
         )
         # Without the build, which comes first.
         self.calls = calls.read_text().splitlines()[1:]

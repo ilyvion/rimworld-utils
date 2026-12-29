@@ -234,6 +234,7 @@ class InstallState(unittest.TestCase):
         script = copy / "build.sh"
         script.write_text((SCRIPTS / "build.sh").read_text("utf-8"), "utf-8")
         script.chmod(0o755)
+        (copy / "build_lock_lib.sh").symlink_to(SCRIPTS / "build_lock_lib.sh")
         self.write("Library/scripts/own_mods.py", "")
         self.build("1.7", mod="Library", EDIT_SCRIPT=str(script))
         self.assertTrue(script.read_text("utf-8").startswith("exit 99"))

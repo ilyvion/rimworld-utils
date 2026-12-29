@@ -169,7 +169,7 @@ class DoctorTests(unittest.TestCase):
         self.assert_missing(["flock (util-linux)"], ["refasmer", "jq"])
         output = self.doctor().stdout
         self.assertIn(
-            "  flock (util-linux)\n      Needed for: installing a mod, launching the game\n"
+            "  flock (util-linux)\n      Needed for: building or installing a mod, launching the game\n"
             "      To get it: with the system's package manager\n",
             output,
         )
