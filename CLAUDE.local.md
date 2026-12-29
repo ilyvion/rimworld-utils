@@ -28,19 +28,21 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_harmony.sh`, or how `HarmonyCheck/` is run | `scripts/bump-version-tests/harmony.sh`, and run it in one mod |
 | `scripts/release_preflight.sh`, `discord_release_notes.sh`, the build that `AssetPackBaker/Waylith/NOTICE.md` names, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
 | `steam_workshop_update.py`, `steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
+| A script that starts using `rg`, which has to call `require_rg` from `scripts/lib.sh` first, or a workflow that runs one, which has to install ripgrep | `scripts/launch-tests/test_defaults.sh` |
+| `scripts/lib.sh` | `scripts/launch-tests/test_defaults.sh`, `scripts/refs-tests/link_originals.sh`, `scripts/bump-version-tests/markers.sh`, and the checks for `scripts/build.sh`, `scripts/bump_check_lib.sh`, `scripts/launch_lib.sh` and `scripts/wait_for_test_runner.sh`, which source it. A new release marker goes in its `BUMP_CHECK_MARKERS` |
 | `scripts/build_lock_lib.sh` | `scripts/build-tests/test_build_lock.py`, and the checks for `scripts/build.sh` and `scripts/run_unit_tests.sh`, which source it |
 | `scripts/build.sh`, `scripts/own_mods.py` | `test_about_files.sh`, `test_assembly_cleanup.sh`, `test_build_lock.py` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
 | `scripts/build_all.sh` | `test_build_all.py` and `test_install_state.py` in `scripts/build-tests/`, and run it in one mod |
 | The version of csharpier, which `scripts/build_all.sh`, `scripts/test_tools.sh` and `.github/workflows/build_mod.yml` name | `scripts/test-tools-tests/test_tools.sh`, which checks that they agree, `scripts/doctor-tests/test_doctor.py` and `scripts/test_tools.sh lint` |
-| `scripts/run_tests.sh`, `scripts/wait_for_game.sh` | `scripts/launch-tests/test_game_lock.py`, and for `run_tests.sh` also a filtered test run of one mod from its root |
+| `scripts/run_tests.sh`, `scripts/wait_for_game.sh` | `scripts/launch-tests/test_game_lock.py`, and for `run_tests.sh` also `scripts/launch-tests/test_defaults.sh` and a filtered test run of one mod from its root |
 | `scripts/gabs-launch.sh`, `scripts/launch_lib.sh` | `scripts/launch-tests/test_launch_commands.py`, `scripts/launch-tests/test_install_lock.sh`, `scripts/launch-tests/test_game_lock.py`, `scripts/smoke-tests/test_smoke.py`, and a filtered test run of one mod from its root, on 1.6 and 1.7 |
 | `scripts/fix_rimbridge.py`, or its call in `scripts/gabs-launch.sh` | `scripts/fix-rimbridge-tests/test_fix_rimbridge.py`. For another version of the library, also a live session on 1.6 that calls a tool with accented letters |
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh` | `scripts/launch-tests/test_launch_commands.py` |
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
-| `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh` and `scripts/test-history-tests/test_test_history.py` |
+| `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh`, `scripts/launch-tests/test_defaults.sh` and `scripts/test-history-tests/test_test_history.py` |
 | `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
 | `html_to_steam.py`, `json_to_md.py` | The test script of the same name in `scripts/steam-tools-tests/` |
-| `scripts/generate_refs.sh` | `scripts/refs-tests/generate_refs.sh` |
+| `scripts/generate_refs.sh`, `scripts/link_originals.sh` | The test script of the same name in `scripts/refs-tests/` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |

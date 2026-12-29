@@ -41,6 +41,7 @@ SCRIPT="${BASH_SOURCE[0]}"
 PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
 # shellcheck source=launch_lib.sh
 source "$PROJECT_DIR/scripts/launch_lib.sh"
+require_rg
 
 FILTER=""
 PLAN=""
@@ -68,12 +69,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$VERSION" ]]; then
-    VERSION="$(
-        set +eu
-        [[ -f "$PROJECT_DIR/.vscode/build_config.sh" ]] && source "$PROJECT_DIR/.vscode/build_config.sh" >/dev/null 2>&1
-        echo "${RIMWORLD_VERSION:-}"
-    )"
-    VERSION="${VERSION:-1.7}"
+    VERSION="$(default_rimworld_version "$PROJECT_DIR")" || exit 4
 fi
 
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
@@ -113,16 +109,7 @@ if [[ "$STOP" == true ]]; then
     exit 0
 fi
 
-FRAMEWORK=""
-for csproj in "$PROJECT_DIR"/Source/*.Tests/*.csproj; do
-    [[ -f "$csproj" ]] || continue
-    if rg -q 'DevTools.csproj' "$csproj"; then
-        FRAMEWORK=DevTools
-    elif rg -q 'RimTestRedux.csproj' "$csproj"; then
-        FRAMEWORK=RimTest
-    fi
-    [[ -n "$FRAMEWORK" ]] && break
-done
+FRAMEWORK="$(detect_test_framework "$PROJECT_DIR")"
 if [[ -z "$FRAMEWORK" ]]; then
     echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
     exit 4
@@ -202,7 +189,7 @@ STATUS=$?
 set -e
 
 # An outdated mod can be why tests failed.
-rg --no-config '^Warning: Could not install' "$SAVE_DIR/launch-build.log" 2>/dev/null || true
+rg --no-line-number '^Warning: Could not install' "$SAVE_DIR/launch-build.log" 2>/dev/null || true
 
 if [[ "$STATUS" == 5 ]] || [[ "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == false && "$STATUS" != 124 ]]; then
     if game_running; then

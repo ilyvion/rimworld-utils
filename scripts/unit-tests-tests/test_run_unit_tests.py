@@ -55,7 +55,7 @@ class ScriptTests(unittest.TestCase):
         self.base = Path(folder.name).resolve()
         self.write("bin/dotnet", FAKE_DOTNET)
         self.write("rimworld-utils/scripts/run_on_game_runtime.sh", FAKE_ON_GAME_RUNTIME)
-        for script in ("run_unit_tests.sh", "build_lock_lib.sh"):
+        for script in ("run_unit_tests.sh", "build_lock_lib.sh", "lib.sh"):
             shutil.copy(UTILS / "scripts" / script, self.base / "rimworld-utils/scripts")
         self.write("mod/Source/Mod.UnitTests/Mod.UnitTests.csproj", '<PackageReference Include="xunit" />')
         (self.base / "mod/scripts").symlink_to("../rimworld-utils/scripts")

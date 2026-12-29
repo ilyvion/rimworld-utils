@@ -42,17 +42,18 @@ print_group() {
 
 # Prints the files that differ between two trees, grouped by whether they need an in-game check.
 print_changed_files() {
-    local old="$1" new="$2" file files changed_lines
+    local old="$1" new="$2" file files changed_lines markers
     local ui=() tests=() content=() other=()
+    mapfile -t markers < <(release_marker_names)
     files="$(git diff --name-only --no-renames "$old" "$new" -- . \
-        ':(exclude).savedatafolder' ':(exclude).full_suite' ":(exclude)$MARKER" ":(exclude)$PARTIAL")"
+        ':(exclude).savedatafolder' "${markers[@]/#/:(exclude)}")"
     while IFS= read -r file; do
         [[ -n "$file" ]] || continue
         case "$file" in
             Source/*.Tests/*|Source/*.BridgeTools/*|TestPlans/*) tests+=("$file") ;;
             *.cs)
-                changed_lines="$(git diff --no-renames "$old" "$new" -- "$file" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' || true)"
-                if grep -qE "$UI_PATTERN" <<<"$changed_lines"; then
+                changed_lines="$(git diff --no-renames "$old" "$new" -- "$file" | rg '^[+-]' | rg -v '^(\+\+\+|---) ' || true)"
+                if rg -q "$UI_PATTERN" <<<"$changed_lines"; then
                     ui+=("$file")
                 else
                     other+=("$file")

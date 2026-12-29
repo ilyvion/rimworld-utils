@@ -33,13 +33,16 @@ case "${1:-}" in
 esac
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib.sh
+source "$repo_root/scripts/lib.sh"
+require_rg 2
 deps_dir="$repo_root/.deps"
 cd "$deps_dir"
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/check_refs.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
 
-mapfile -t tracked < <(git ls-files -- refs | grep -i '\.dll$' | sed 's:^refs/::')
+mapfile -t tracked < <(git ls-files -- refs | rg -i '\.dll$' | sed 's:^refs/::')
 if [[ ${#tracked[@]} -eq 0 ]]; then
     echo "No tracked refs in $deps_dir/refs."
     exit 0

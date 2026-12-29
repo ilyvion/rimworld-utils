@@ -17,7 +17,7 @@
 # Exit codes:
 #   0  no problems (keyword hits are not problems)
 #   1  a problem with <modVersion> or SteamDescription.txt; each is printed with PROBLEM
-#   4  usage error
+#   4  usage error, or ripgrep is missing
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -30,6 +30,10 @@ case "${1:-}" in
     -h|--help) sed -n '2,20p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Unknown option: $1" >&2; exit 4 ;;
 esac
+
+# shellcheck source=lib.sh
+source "$PROJECT_DIR/scripts/lib.sh"
+require_rg
 
 cd "$PROJECT_DIR"
 problems=0

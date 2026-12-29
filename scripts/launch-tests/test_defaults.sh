@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Tests which RimWorld version and test framework run_tests.sh and wait_for_test_runner.sh find for a mod,
+# in throwaway folders. No game is started.
+#
+# Usage: scripts/launch-tests/test_defaults.sh
+set -uo pipefail
+
+src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+base=$(mktemp -d -t launch-tests.XXXXXX)
+unset RIMWORLD_VERSION
+
+# The commands that the scripts need, and a stand-in that finds no running game.
+mkdir "$base/bin"
+for command in basename bash cat dirname readlink rg sed; do
+    ln -s "$(command -v "$command")" "$base/bin/$command"
+done
+printf '#!/usr/bin/env bash\nexit 1\n' >"$base/bin/flatpak-spawn"
+chmod +x "$base/bin/flatpak-spawn"
+
+# Creates a mod with the config given on stdin, and a test project that references $2, if given.
+setup() {
+    echo "## $1"
+    mkdir -p "$base/$1/.vscode" "$base/$1/Source/Mod.Tests"
+    cd "$base/$1" || exit 1
+    ln -s "$src" scripts
+    cat >.vscode/build_config.sh
+    [ -z "${2:-}" ] || echo "<ProjectReference Include=\"$2\" />" >Source/Mod.Tests/Mod.Tests.csproj
+}
+
+run() {
+    output=$(PATH="$base/bin" "$@" 2>&1 </dev/null)
+    code=$?
+}
+
+failed=0
+# Reports whether the command before it succeeded.
+check() {
+    if [ $? = 0 ]; then
+        echo "ok    $1"
+    else
+        echo "FAIL  $1 (exit code $code)"
+        printf '%s\n' "$output" | sed 's/^/      /'
+        failed=1
+    fi
+}
+
+# Both scripts say which version they use.
+uses_version() {
+    run scripts/run_tests.sh --stop
+    [[ "$code" = 0 && "$output" == "No game for RimWorld $1 is running"* ]] || return 1
+    run scripts/wait_for_test_runner.sh --timeout 0
+    [[ "$code" = 124 && "$output" == "Waiting for the DevTools test run on RimWorld $1 "* ]]
+}
+
+setup version DevTools.csproj <<<'RIMWORLD_VERSION=1.6'
+uses_version 1.6
+check "the default version is the config's"
+RIMWORLD_VERSION=1.5 uses_version 1.6
+check "the config's version is used whatever the environment has"
+
+setup no-version DevTools.csproj <<<'MOD_NAME=Mod'
+uses_version 1.7
+check "the default version is 1.7 when the config has none"
+rm .vscode/build_config.sh
+uses_version 1.7
+check "the default version is 1.7 without a config"
+
+setup broken-config DevTools.csproj <<<'return 1'
+run scripts/run_tests.sh --stop
+[ "$code" = 4 ] && [[ "$output" == *build_config.sh* ]] && run scripts/wait_for_test_runner.sh --timeout 0 \
+    && [ "$code" = 4 ] && [[ "$output" == *build_config.sh* ]]
+check "a config that fails to load is named, and isn't reported as failed tests"
+
+setup rimtest '..\RimTestRedux.csproj' <<<''
+run scripts/run_tests.sh --filter x
+[ "$code" = 4 ] && [[ "$output" == *"need a DevTools test project"* ]]
+check "run_tests.sh finds a RimTest project"
+run scripts/wait_for_test_runner.sh --timeout 0
+[ "$code" = 124 ] && [[ "$output" == "Waiting for the RimTest test run"* ]]
+check "wait_for_test_runner.sh finds a RimTest project"
+
+setup no-framework Other.csproj <<<''
+for script in run_tests.sh wait_for_test_runner.sh; do
+    run "scripts/$script"
+    [ "$code" = 4 ] && [[ "$output" == "No test project"* ]]
+    check "$script stops without a test project it knows"
+done
+
+setup no-ripgrep DevTools.csproj <<<'MOD_NAME=Mod'
+rm "$base/bin/rg"
+# Every script that uses ripgrep and isn't only sourced.
+mapfile -t scripts < <(cd "$src" && rg -l '^[^#]*\brg -' ./*.sh | rg -v 'lib\.sh$')
+[ "${#scripts[@]}" -gt 10 ]
+check "the scripts that use ripgrep are found"
+for script in "${scripts[@]}"; do
+    # They stop before they look at their arguments or the mod.
+    run "scripts/$script"
+    [ "$code" != 0 ] && [[ "$output" == *"ripgrep (rg) is not installed"* ]]
+    check "$script says that ripgrep is missing"
+done
+
+if [ "$failed" = 0 ]; then
+    cd / && rm -rf "$base"
+else
+    echo "Files: $base"
+fi
+exit "$failed"

@@ -33,7 +33,7 @@
 # - CONTAINER_ENGINE: podman or docker. Defaults to podman if it is installed.
 #
 # Exits with 0 if every test passed or there is no unit test project, with 1 if a build or test
-# failed for any version, and with 2 on a usage error.
+# failed for any version, and with 2 on a usage error or without ripgrep.
 #
 # Tests: scripts/unit-tests-tests/test_run_unit_tests.py
 
@@ -46,6 +46,9 @@ MONO_IMAGE=docker.io/library/mono:6.12
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=build_lock_lib.sh
 source scripts/build_lock_lib.sh
+# shellcheck source=lib.sh
+source scripts/lib.sh
+require_rg 2
 
 usage_error() {
     echo "$1" >&2
@@ -81,7 +84,7 @@ done
 shopt -s nullglob
 projects=()
 for project in Source/*/*.UnitTests.csproj; do
-    if grep -q 'Include="xunit"' "$project"; then
+    if rg -q 'Include="xunit"' "$project"; then
         projects+=("$project")
     fi
 done

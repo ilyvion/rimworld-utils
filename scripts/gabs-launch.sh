@@ -96,6 +96,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(pwd)"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
+require_rg
 
 MOD_NAME=""
 TARGET=""
@@ -270,7 +271,7 @@ fi
 PREFS="$SAVE_DIR/Config/Prefs.xml"
 RESTORE_PREFS_RUN_IN_BACKGROUND=false
 if [[ -z "${GABP_SERVER_PORT:-}" && -f "$PREFS" ]] \
-    && grep -q '<runInBackground>False</runInBackground>' "$PREFS"; then
+    && rg -q '<runInBackground>False</runInBackground>' "$PREFS"; then
     sed -i 's#<runInBackground>False</runInBackground>#<runInBackground>True</runInBackground>#' "$PREFS"
     RESTORE_PREFS_RUN_IN_BACKGROUND=true
 fi
@@ -319,12 +320,12 @@ set_game_command "${GABS_LAUNCH_ARGS[@]}" "${FORWARDED_ARGS[@]}"
 game_is_starting() {
     if [[ "$RUNNING_TESTS" == true && "$CONFIG_NAME" == TestPlanConfig ]]; then
         # Each of the plan's jobs starts another game.
-        ! grep -q 'Test plan finished\. Result:' "$SAVE_DIR/Test.log" 2>/dev/null
+        ! rg -q 'Test plan finished\. Result:' "$SAVE_DIR/Test.log" 2>/dev/null
     elif [[ "$RUNNING_TESTS" == true ]]; then
         # DevTools creates it once everything has loaded.
         [[ ! -e "$SAVE_DIR/Test.log" ]]
     elif [[ -n "${SMOKE_SAVE_DIR:-}" ]]; then
-        ! grep -q '^Reached the main menu' "$SAVE_DIR/SmokeTest.log" 2>/dev/null
+        ! rg -q '^Reached the main menu' "$SAVE_DIR/SmokeTest.log" 2>/dev/null
     else
         # Without test arguments (RimTest Redux, live sessions) no log marks the end of loading.
         local assemblies=("$TARGET/$RIMWORLD_VERSION/Assemblies"/*.Tests.dll)
@@ -332,7 +333,7 @@ game_is_starting() {
         # The bracket keeps the pattern from matching this command line itself.
         ! flatpak-spawn --host bash -c '
             for pid in $(pgrep -f -- "$1"); do
-                grep -qF -- "/$2" "/proc/$pid/maps" 2>/dev/null && exit 0
+                rg --no-config --no-mmap -qF -- "/$2" "/proc/$pid/maps" 2>/dev/null && exit 0
             done
             exit 1
         ' bash "[-]savedatafolder=$SAVE_DIR" "$(basename "${assemblies[0]}")"

@@ -50,6 +50,7 @@ PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "$SCRIPT")")")"
 # shellcheck source=launch_lib.sh
 source "$UTILS_DIR/scripts/launch_lib.sh"
+require_rg
 
 TIMEOUT=240
 WAIT="$GAME_LOCK_WAIT"
@@ -240,12 +241,12 @@ report() {
         echo "Timed out after $TIMEOUT s; stopped the game."
         return 124
     fi
-    if ! grep -q '^Smoke test finished\.' "$log" 2>/dev/null; then
+    if ! rg -q '^Smoke test finished\.' "$log" 2>/dev/null; then
         echo "The game exited before the end of the run. The end of Player.log:"
         tail -n 30 "$SAVE_DIR/Player.log" | cut -c1-400
         return 2
     fi
-    if [[ -n "$about_errors" ]] || ! grep -q '^Smoke test finished\. Result: Passed$' "$log"; then
+    if [[ -n "$about_errors" ]] || ! rg -q '^Smoke test finished\. Result: Passed$' "$log"; then
         return 1
     fi
 }

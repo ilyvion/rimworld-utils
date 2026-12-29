@@ -39,7 +39,7 @@ class DoctorTests(unittest.TestCase):
         self.harmony = self.base / "steamapps/workshop/content/294100/2009463077"
         self.harmony.mkdir(parents=True)
 
-        for name in ("doctor.sh", "launch_lib.sh", "setup_games.py", "build_all.sh"):
+        for name in ("doctor.sh", "launch_lib.sh", "lib.sh", "setup_games.py", "build_all.sh"):
             self.write(self.utils / "scripts" / name, "")
             shutil.copy(SCRIPTS / name, self.utils / "scripts")
         self.write(self.utils / "global.json", "{}")
@@ -235,10 +235,12 @@ class DoctorTests(unittest.TestCase):
 
     def test_programs_that_run_on_the_host_are_looked_up_there(self):
         host = self.base / "host"
-        for name in ("flatpak", "pgrep", "pkill"):
+        for name in ("flatpak", "pgrep", "pkill", "rg"):
             self.program(name, "exit 0", host)
         (host / "bash").symlink_to(shutil.which("bash"))
         self.assert_missing(sometimes=["gamescope"], HOST_PATH=str(host))
+        (host / "rg").unlink()
+        self.assert_missing(["rg (ripgrep)"], sometimes=["gamescope"], HOST_PATH=str(host))
 
     def test_games(self):
         shutil.rmtree(self.utils / "Games/1.4")

@@ -64,19 +64,6 @@ maybe_copy() {
     cp -R --preserve=timestamps "$src" "$dst"
 }
 
-get_script_path() {
-    local SOURCE="${BASH_SOURCE[0]}"
-    while [ -h "$SOURCE" ]; do # resolve symlink
-        local DIR
-        DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
-        SOURCE="$(readlink "$SOURCE")"
-        [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE" # relative symlink
-    done
-    local DIR
-    DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
-    echo "$DIR/$(basename "$SOURCE")"
-}
-
 MODE=build
 case "${1:-}" in
     --if-outdated | --dependencies) MODE="${1#--}"; shift ;;
@@ -90,6 +77,9 @@ PROJECT_DIR="$(pwd -P)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 # shellcheck source=build_lock_lib.sh
 source "$UTILS_DIR/scripts/build_lock_lib.sh"
+# shellcheck source=lib.sh
+source "$UTILS_DIR/scripts/lib.sh"
+require_rg 2
 
 # Lists the content of a repository's working tree, committed or not, or only of the given paths in it.
 tree_content() (
@@ -115,39 +105,20 @@ source_fingerprint() {
     {
         echo "$CONFIGURATION"
         echo "$shared"
-        grep -vP '\t(\.savedatafolder/|\.claude/|\.full_suite$|\.rimbridge_run|(?!CHANGELOG\.md$|README\.md$)[^/]*\.md$)' <<<"$mod"
+        rg -vP '\t(\.savedatafolder/|\.claude/|'"$(release_marker_pattern)"'$|(?!CHANGELOG\.md$|README\.md$)[^/]*\.md$)' <<<"$mod"
     } | sha1sum | cut -c1-40
 }
 
 # Load configuration
 CONFIG_FILE="./.vscode/build_config.sh"
-
-# Define allowed variables
-ALLOWED_VARS=(
-    CONFIGURATION MOD_NAME TARGET RIMWORLD_VERSION SKIP_BUILD SKIP_MOD_FOLDER_REMOVAL EXTRA_FILES
-    EXTRA_RW_1_7_FILES EXTRA_RW_1_6_FILES EXTRA_RW_1_5_FILES EXTRA_RW_1_4_FILES EXTRA_RW_1_3_FILES
-)
-
-# Source config in a subshell so it doesn't pollute our environment
-if [[ -f "$CONFIG_FILE" ]]; then
-    VARS=$(
-        (
-            set +u
-            # shellcheck source=/dev/null
-            source "$CONFIG_FILE" || exit 1
-            for var in "${ALLOWED_VARS[@]}"; do
-                if [[ -v "$var" ]]; then
-                    # Dump the exact declaration (preserves arrays, scalars, quotes)
-                    declare -p "$var"
-                fi
-            done
-        )
-    )
-    eval "$VARS"
-else
+if [[ ! -f "$CONFIG_FILE" ]]; then
     echo "Config file not found: $CONFIG_FILE" >&2
     exit 1
 fi
+VARS="$(config_vars "$CONFIG_FILE" \
+    CONFIGURATION MOD_NAME TARGET RIMWORLD_VERSION SKIP_BUILD SKIP_MOD_FOLDER_REMOVAL EXTRA_FILES \
+    EXTRA_RW_1_7_FILES EXTRA_RW_1_6_FILES EXTRA_RW_1_5_FILES EXTRA_RW_1_4_FILES EXTRA_RW_1_3_FILES)"
+eval "$VARS"
 
 # Ensure required variables are set or given default values
 CONFIGURATION="${CONFIGURATION:-Debug}"
@@ -172,7 +143,7 @@ FINGERPRINT="$(source_fingerprint)"
 # Whether version $1 is installed and was built from the current source.
 is_current() {
     [[ -n "$FINGERPRINT" && -d "$TARGET/$1" ]] \
-        && grep -qxF -- "$1 $FINGERPRINT" "$STATE_FILE" 2>/dev/null
+        && rg -qxF -- "$1 $FINGERPRINT" "$STATE_FILE" 2>/dev/null
 }
 
 # Waits until no other mod is being installed or started. The lock file holds the name of the mod that
@@ -280,7 +251,7 @@ take_install_lock
 KEPT_VERSIONS=()
 KEPT_STATE=""
 if [[ -f "$STATE_FILE" ]]; then
-    KEPT_STATE="$(grep -v "^${RIMWORLD_VERSION//./\\.} " "$STATE_FILE" || true)"
+    KEPT_STATE="$(rg -v "^${RIMWORLD_VERSION//./\\.} " "$STATE_FILE" || true)"
 fi
 rm -f "$STATE_FILE"
 
@@ -292,7 +263,7 @@ case "${SKIP_MOD_FOLDER_REMOVAL,,}" in
     *)
         mkdir -p "$TARGET"
         if [[ -n "$FINGERPRINT" ]]; then
-            KEPT_STATE="$(grep -F -- " $FINGERPRINT" <<<"$KEPT_STATE" || true)"
+            KEPT_STATE="$(rg -F -- " $FINGERPRINT" <<<"$KEPT_STATE" || true)"
         else
             KEPT_STATE=""
         fi
@@ -363,7 +334,7 @@ find "$TARGET" -iname '*.dll' -exec touch {}.hotswap \;
 # The pseudo-language is only for looking at the game, so it is made here and not in the repository.
 find "$TARGET" -path '*/Languages/Pseudo' -prune -exec rm -rf -- {} +
 if [[ "${SKIP_PSEUDO_LANGUAGE:-false}" != true ]] \
-    && grep -qs '<langFolderName>Pseudo</langFolderName>' ".savedatafolder/$RIMWORLD_VERSION/Config/Prefs.xml"; then
+    && rg -q --no-messages '<langFolderName>Pseudo</langFolderName>' ".savedatafolder/$RIMWORLD_VERSION/Config/Prefs.xml"; then
     echo "Adding the pseudo-language, which scripts/lang_pseudo.sh has switched on"
     python3 "$UTILS_DIR/scripts/pseudo_language.py" "$TARGET" \
         || echo "Warning: The pseudo-language is incomplete."

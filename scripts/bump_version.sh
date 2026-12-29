@@ -66,14 +66,14 @@ props_file="Directory.Build.props"
 changelog_file="CHANGELOG.md"
 
 # --- Get old version from props ---
-old_version=$(grep -oPm1 '(?<=<VersionPrefix>)[^<]+' "$props_file") || {
+old_version=$(rg -oPm1 '(?<=<VersionPrefix>)[^<]+' "$props_file") || {
     echo "Failed to detect old version in $props_file"
     exit 1
 }
 
 # --- Detect whether any regular release has been tagged yet ---
 first_release="false"
-if [[ -z "$(git tag -l 'v*' | grep -v -e '-')" ]]; then
+if [[ -z "$(git tag -l 'v*' | rg -v -e '-')" ]]; then
     first_release="true"
 fi
 
@@ -107,7 +107,7 @@ if [[ "$new_version" == "$old_version" && ("$prerelease" == "true" || "$first_re
     echo "Aborting: the mod's version is already $new_version."
     exit 1
 fi
-if grep -q "^## \[${new_version//./\\.}\]" "$changelog_file"; then
+if rg -q "^## \[${new_version//./\\.}\]" "$changelog_file"; then
     echo "Aborting: $changelog_file already has a section for $new_version."
     exit 1
 fi
@@ -141,7 +141,7 @@ fi
 if [[ "$allow_dirty" != "true" ]]; then
     dirty_files="$(
         git diff --name-only -- . ':!.savedatafolder'
-        bump_check_untracked_files | { grep -v '^\.savedatafolder/' || true; }
+        bump_check_untracked_files | { rg -v '^\.savedatafolder/' || true; }
     )"
     if [[ -n "$dirty_files" ]]; then
         echo "Aborting: the working tree has unstaged changes or untracked files (pass --allow-dirty to release without them):"
@@ -212,7 +212,7 @@ else
 fi
 
 # --- Detect repo URL from changelog ---
-unreleased_line=$(grep -E "^\[Unreleased\]:" "$changelog_file") || {
+unreleased_line=$(rg "^\[Unreleased\]:" "$changelog_file") || {
     echo "No [Unreleased] link found in $changelog_file"
     exit 1
 }
@@ -270,7 +270,7 @@ if [[ "$skip_release_checks" == "true" ]]; then
     echo "Skipping the release checks (--skip-release-checks given)."
 else
     for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
-        if [[ "$marker" == .full_suite && -z "$(bump_check_test_framework)" \
+        if [[ "$marker" == .full_suite && -z "$(detect_test_framework .)" \
             && -z "$(bump_check_unit_test_projects)" && -z "$(bump_check_smoke_versions)" ]]; then
             echo "No test project, and no supported version that needs a smoke run; not requiring $marker."
             continue
@@ -333,7 +333,7 @@ undo_release() {
 trap undo_release EXIT
 
 # --- Update About.xml ---
-if grep -q "<modVersion" "$about_file"; then
+if rg -q "<modVersion" "$about_file"; then
     sed -i -E "s|(<modVersion[^>]*>)[^<]+(</modVersion>)|\1${new_version}\2|" "$about_file"
 else
     echo "No <modVersion> element found in $about_file"
@@ -341,7 +341,7 @@ else
 fi
 
 # --- Update Directory.Build.props ---
-if grep -q "<VersionPrefix>$old_version</VersionPrefix>" "$props_file"; then
+if rg -q "<VersionPrefix>$old_version</VersionPrefix>" "$props_file"; then
     sed -i "s|<VersionPrefix>$old_version</VersionPrefix>|<VersionPrefix>$new_version</VersionPrefix>|" "$props_file"
 else
     echo "Expected <VersionPrefix>$old_version</VersionPrefix> not found in $props_file"
@@ -349,7 +349,7 @@ else
 fi
 
 # --- Insert new changelog header ---
-if grep -q "^## \[Unreleased\]" "$changelog_file"; then
+if rg -q "^## \[Unreleased\]" "$changelog_file"; then
     sed -i "/^## \[Unreleased\]/a\\
 \\
 ## [${new_version}] - ${today}" "$changelog_file"
@@ -369,7 +369,7 @@ if [[ "$first_release" == "true" ]]; then
     # There is no prior release to diff against, so the new version links to
     # its tag directly instead of a compare range.
     unreleased_pattern="^\[Unreleased\]: $repo_url/compare/v[^.]+\.[^.]+\.[^.]+\.\.\.HEAD"
-    if grep -Eq "$unreleased_pattern" "$changelog_file"; then
+    if rg -q "$unreleased_pattern" "$changelog_file"; then
         sed -i -E "s|(\[Unreleased\]: ${repo_url}/compare/v)[^.]+\.[^.]+\.[^.]+(\.\.\.HEAD)|\1${new_version}\2|" "$changelog_file"
         sed -i "/^\[Unreleased\]:/a[${new_version}]: ${repo_url}/releases/tag/v${new_version}" "$changelog_file"
     else
@@ -378,7 +378,7 @@ if [[ "$first_release" == "true" ]]; then
     fi
 else
     unreleased_pattern="^\[Unreleased\]: $repo_url/compare/v${previous_release}\.\.\.HEAD"
-    if grep -Eq "$unreleased_pattern" "$changelog_file"; then
+    if rg -q "$unreleased_pattern" "$changelog_file"; then
         sed -i "s|v${previous_release}...HEAD|v${new_version}...HEAD|" "$changelog_file"
         sed -i "/^\[Unreleased\]:/a[${new_version}]: ${repo_url}/compare/v${previous_release}..v${new_version}" "$changelog_file"
     else

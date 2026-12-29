@@ -65,7 +65,7 @@ check "common.sh isn't run as a test, and a passing check's output isn't printed
 called "scripts/test_tools.sh"
 check "shellcheck gets files that git doesn't track yet"
 
-pinned=$(grep -oE 'csharpier@[0-9.]+' "$src/../.github/workflows/build_mod.yml")
+pinned=$(rg -o 'csharpier@[0-9.]+' "$src/../.github/workflows/build_mod.yml")
 [ -n "$pinned" ] && called " $pinned "
 check "csharpier has the version that build_mod.yml checks the mods with"
 [ -n "$pinned" ] && [ "$(sed -n 's/^CSHARPIER=//p' "$src/build_all.sh")" = "$pinned" ]

@@ -38,6 +38,11 @@ warn() {
     echo "::warning title=Steam Session::$1"
 }
 
+if ! command -v rg >/dev/null; then
+    warn "ripgrep (rg) is not installed."
+    exit 1
+fi
+
 passphrase() {
     printf 'rimworld-utils steam session\n%s\n%s\n%s' "$STEAM_USERNAME" "$STEAM_PASSWORD" "$STEAM_TFASEED" |
         sha256sum | cut -d' ' -f1
@@ -56,7 +61,7 @@ is_session() {
     local remote=$1 local_path=$2
     [ -s "$local_path" ] || return 1
     if [[ "$remote" == steamcmd/* ]]; then
-        grep -q '"ConnectCache"' "$local_path"
+        rg -q '"ConnectCache"' "$local_path"
     fi
 }
 
@@ -68,7 +73,7 @@ restore() {
         local_path=${entry#*|}
         error=$(mktemp)
         if ! response=$(gh api "repos/$STEAM_SESSION_REPO/contents/$remote" 2>"$error"); then
-            if grep -q 'HTTP 404' "$error"; then
+            if rg -q 'HTTP 404' "$error"; then
                 echo "No stored session at $remote; logging in with the credentials."
             else
                 warn "Couldn't read $remote from $STEAM_SESSION_REPO: $(tr '\n' ' ' <"$error")"

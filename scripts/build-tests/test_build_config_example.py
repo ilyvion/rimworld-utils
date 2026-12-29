@@ -16,9 +16,10 @@ EXAMPLE = SCRIPTS.parent / "build_config.example.sh"
 
 
 def variables_read():
-    """The variables that build.sh allows and that the other scripts ask build_config_vars for."""
+    """The variables that build.sh asks config_vars for, and the other scripts build_config_vars."""
     build = (SCRIPTS / "build.sh").read_text("utf-8")
-    names = set(re.search(r"^ALLOWED_VARS=\((.*?)^\)", build, re.M | re.S)[1].split())
+    arguments = re.search(r'\$\(config_vars "\$CONFIG_FILE" ([^)]*)\)', build)[1]
+    names = set(arguments.replace("\\\n", " ").split())
     for script in SCRIPTS.glob("*.sh"):
         for arguments in re.findall(r"\$\(build_config_vars ([^)]*)\)", script.read_text("utf-8")):
             names.update(arguments.split())

@@ -33,6 +33,9 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib.sh
+source "$PROJECT_DIR/scripts/lib.sh"
+require_rg
 
 PLAN=false
 TIMEOUT=590
@@ -48,24 +51,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$VERSION" ]]; then
-    VERSION="$(
-        set +eu
-        [[ -f "$PROJECT_DIR/.vscode/build_config.sh" ]] && source "$PROJECT_DIR/.vscode/build_config.sh" >/dev/null 2>&1
-        echo "${RIMWORLD_VERSION:-}"
-    )"
-    VERSION="${VERSION:-1.7}"
+    VERSION="$(default_rimworld_version "$PROJECT_DIR")" || exit 4
 fi
 
-FRAMEWORK=""
-for csproj in "$PROJECT_DIR"/Source/*.Tests/*.csproj; do
-    [[ -f "$csproj" ]] || continue
-    if grep -q 'DevTools.csproj' "$csproj"; then
-        FRAMEWORK=DevTools
-    elif grep -q 'RimTestRedux.csproj' "$csproj"; then
-        FRAMEWORK=RimTest
-    fi
-    [[ -n "$FRAMEWORK" ]] && break
-done
+FRAMEWORK="$(detect_test_framework "$PROJECT_DIR")"
 if [[ -z "$FRAMEWORK" ]]; then
     echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
     exit 4
@@ -104,14 +93,14 @@ log_is_current() { is_current "$LOG"; }
 DEVTOOLS_FAILED_PATTERN="The type initializer for 'DevTools\.|Could not load type '?DevTools\."
 devtools_failed() {
     [[ "$FRAMEWORK" == DevTools && ! -e "$PENDING" ]] && is_current "$DIR/Player.log" \
-        && grep -qE "$DEVTOOLS_FAILED_PATTERN" "$DIR/Player.log" 2>/dev/null
+        && rg -q "$DEVTOOLS_FAILED_PATTERN" "$DIR/Player.log" 2>/dev/null
 }
 
 finished() {
     [[ -e "$FAILED" ]] && return 0
     [[ -e "$EXITED" ]] && return 0
     devtools_failed && return 0
-    [[ ! -e "$PENDING" ]] && log_is_current && grep -qE "$END_PATTERN" "$LOG" 2>/dev/null
+    [[ ! -e "$PENDING" ]] && log_is_current && rg -q "$END_PATTERN" "$LOG" 2>/dev/null
 }
 
 echo "Waiting for the $FRAMEWORK $([[ "$PLAN" == true ]] && echo "test plan" || echo "test run") on RimWorld $VERSION ($DIR)"
@@ -123,7 +112,7 @@ until finished; do
         else
             echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
         fi
-        if [[ -e "$PENDING" ]] && waiting_for="$(tail -n 1 "$BUILD_LOG" 2>/dev/null | grep '^Waiting for ')"; then
+        if [[ -e "$PENDING" ]] && waiting_for="$(tail -n 1 "$BUILD_LOG" 2>/dev/null | rg '^Waiting for ')"; then
             echo "The game hasn't been launched yet, because the build waits for another mod:"
             echo "$waiting_for"
         fi
@@ -135,7 +124,7 @@ done
 if [[ -e "$FAILED" ]]; then
     echo "The launch failed before the game started (exit code $(cat "$FAILED")). Build errors from $BUILD_LOG:"
     if [[ -f "$BUILD_LOG" ]]; then
-        errors="$(grep -E ': (error|warning) [A-Z]+[0-9]+' "$BUILD_LOG" | sort -u || true)"
+        errors="$(rg ': (error|warning) [A-Z]+[0-9]+' "$BUILD_LOG" | sort -u || true)"
         if [[ -n "$errors" ]]; then
             echo "$errors"
         else
@@ -152,7 +141,7 @@ if [[ ! -e "$EXITED" ]] && devtools_failed; then
         echo "DevTools failed to start, so the tests won't run; the game is still running: stop it with games_stop."
     fi
     echo "First errors in $DIR/Player.log (an assembly that doesn't load, often a dependency mod not installed for this version):"
-    grep -E "$DEVTOOLS_FAILED_PATTERN|Could not resolve type|ReflectionTypeLoadException getting types" "$DIR/Player.log" \
+    rg "$DEVTOOLS_FAILED_PATTERN|Could not resolve type|ReflectionTypeLoadException getting types" "$DIR/Player.log" \
         | cut -c1-300 | awk '!seen[$0]++ && ++count <= 15' # not head: its early exit fails the pipe with 141
     exit 5
 fi
@@ -177,7 +166,7 @@ if [[ "$FRAMEWORK" == DevTools ]] && log_is_current; then
         || echo "Warning: this run's results weren't added to the test history"
 fi
 
-if ! log_is_current || ! grep -qE "$END_PATTERN" "$LOG" 2>/dev/null; then
+if ! log_is_current || ! rg -q "$END_PATTERN" "$LOG" 2>/dev/null; then
     echo "The game exited (exit code $(cat "$EXITED" 2>/dev/null || echo unknown)) without finishing the run. Last lines of $DIR/Player.log:"
     tail -n 40 "$DIR/Player.log" 2>/dev/null || true
     exit 2
@@ -186,13 +175,13 @@ fi
 if [[ "$FRAMEWORK" == RimTest ]]; then
     block="$(sed -n '/\[RimTest Redux\] TESTING START/,/\[RimTest Redux\] TESTING END/p' "$LOG")"
     echo "$block"
-    if grep -q '\[RimTest Redux\] ERRORS' <<<"$block"; then
+    if rg -q '\[RimTest Redux\] ERRORS' <<<"$block"; then
         exit 1
     fi
     exit 0
 fi
 
-if grep -q 'No tests matched the selection' "$LOG" && ! grep -qE 'Test (runner|plan) finished\. Result:' "$LOG"; then
+if rg -q 'No tests matched the selection' "$LOG" && ! rg -q 'Test (runner|plan) finished\. Result:' "$LOG"; then
     echo "No tests matched the selection. Check the filter's spelling, and whether the fixture is gated on a mod or DLC that isn't in ModsConfig.xml."
     exit 2
 fi
@@ -211,7 +200,7 @@ count() {
 passed="$(count Passed)"
 failed="$(count Failed)"
 # A fixture can fail without a failed test, such as in [OneTimeSetUp].
-if ((failed > 0)) || grep -q '^\[Failed\]' "$LOG"; then
+if ((failed > 0)) || rg -q '^\[Failed\]' "$LOG"; then
     echo "Failures in $LOG (stack frames omitted):"
     # Each [Failed] line and its message, up to the next test or fixture line.
     awk '
@@ -232,7 +221,7 @@ for status in Skipped Canceled NotRun Pending; do
     ((number == 0)) || summary+=", $status: $number"
 done
 echo "$summary"
-result="$(grep -E "$END_PATTERN" "$LOG" | tail -n 1)"
+result="$(rg "$END_PATTERN" "$LOG" | tail -n 1)"
 echo "$result"
 if [[ "$result" == *'Result: Passed'* ]]; then
     exit 0

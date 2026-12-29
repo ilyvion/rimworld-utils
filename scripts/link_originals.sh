@@ -19,33 +19,20 @@ confirm() {
 }
 
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$SCRIPTS_DIR/lib.sh"
+require_rg
 cd "$SCRIPTS_DIR/../.deps"
 
 # Load configuration
 CONFIG_FILE="./originals_config.sh"
-
-# Define allowed variables
-ALLOWED_VARS=(ORIGINALS ORIGINALS_ROOT)
-
-# Source config in a subshell so it doesn't pollute our environment
-if [[ -f "$CONFIG_FILE" ]]; then
-    VARS=$(
-        (
-            set +u
-            # shellcheck source=/dev/null
-            source "$CONFIG_FILE" || exit 1
-            for var in "${ALLOWED_VARS[@]}"; do
-                if [[ -v "$var" ]]; then
-                    declare -p "$var"
-                fi
-            done
-        )
-    )
-    eval "$VARS"
-else
+if [[ ! -f "$CONFIG_FILE" ]]; then
     echo "Config file not found: $CONFIG_FILE" >&2
     exit 1
 fi
+ORIGINALS=()
+VARS="$(config_vars "$CONFIG_FILE" ORIGINALS ORIGINALS_ROOT)"
+eval "$VARS"
 
 : "${ORIGINALS_ROOT:?ORIGINALS_ROOT is not set}"
 if [[ ${#ORIGINALS[@]} -eq 0 ]]; then
@@ -101,14 +88,14 @@ done
 
 # Offer to add mods missing from README.md
 for id in "${ORIGINALS[@]}"; do
-    if [[ -f "$README" ]] && grep -qE "^-[[:space:]]+$id:" "$README"; then
+    if [[ -f "$README" ]] && rg -q "^-[[:space:]]+$id:" "$README"; then
         continue
     fi
 
     name=""
     about="$ORIGINALS_ROOT/$id/About/About.xml"
     if [[ -f "$about" ]]; then
-        name="$(grep -m1 -oP '(?<=<name>).*?(?=</name>)' "$about" || true)"
+        name="$(rg -m1 -oP '(?<=<name>).*?(?=</name>)' "$about" || true)"
     fi
     if [[ -z "$name" ]]; then
         read -r -p "Could not determine name for $id from its About.xml; enter a name for README.md (blank to skip): " name
@@ -128,7 +115,7 @@ if [[ -f "$README" ]]; then
             id="${BASH_REMATCH[1]}"
             if [[ -z "${WANTED[$id]:-}" ]]; then
                 if confirm "README.md lists '$id', which is not in ORIGINALS. Remove that line?"; then
-                    grep -vF -- "$line" "$README" >"$README.tmp" && mv "$README.tmp" "$README"
+                    rg -vF -- "$line" "$README" >"$README.tmp" && mv "$README.tmp" "$README"
                     echo "Removed $id from README.md"
                     README_CHANGED=true
                 fi

@@ -239,6 +239,11 @@ jobs:
               uses: ./.github/build_hooks/post_build_mod_hook
               if: ${{ hashFiles('./.github/build_hooks/post_build_mod_hook/action.yml') != '' }}
 
+            # For run_unit_tests.sh.
+            - name: Install ripgrep
+              shell: bash
+              run: command -v rg || { sudo apt-get update && sudo apt-get install --yes ripgrep; }
+
             # Unit tests that run without the game. Finding them first keeps mods that have none from
             # downloading the Mono container image that the tests for 1.6 and earlier run in.
             - name: Find Unit Tests

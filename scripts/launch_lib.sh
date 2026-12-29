@@ -9,24 +9,18 @@
 # on top. RimWorld 1.7 and later have no -logfile option, so the launcher has to write the game's
 # output to Player.log.
 
+# shellcheck source=lib.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
+
 # Set by build_config.sh only, not by the environment (see find_game).
 STEAM_COMMON=""
 GAMES_DIR=""
 RIMWORLD_EXECUTABLE=""
 
-# Prints declarations of the named variables that .vscode/build_config.sh in PROJECT_DIR sets, for
-# the caller to eval.
-build_config_vars() (
-    [[ -f "$PROJECT_DIR/.vscode/build_config.sh" ]] || exit 0
-    set +u
-    # shellcheck source=/dev/null
-    source "$PROJECT_DIR/.vscode/build_config.sh" || exit 1
-    for var in "$@"; do
-        if [[ -v "$var" ]]; then
-            declare -p "$var"
-        fi
-    done
-)
+# config_vars for the .vscode/build_config.sh in PROJECT_DIR.
+build_config_vars() {
+    config_vars "$PROJECT_DIR/.vscode/build_config.sh" "$@"
+}
 
 set_steam_common() {
     STEAM_COMMON="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"

@@ -6,6 +6,8 @@ Usage: scripts/build-tests/test_install_state.py
 """
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -133,6 +135,33 @@ class InstallState(unittest.TestCase):
         self.write("Library/CHANGELOG.md", "")
         self.assertEqual(self.build("1.7"), ["Mod 1.7", "Library 1.7"])
 
+    def test_release_markers_are_not_a_change(self):
+        # Copies of the shared files, with one more marker in the table.
+        utils = self.base / "utils"
+        shutil.copytree(SCRIPTS, utils / "scripts", ignore=shutil.ignore_patterns("*-tests"))
+        source = SCRIPTS.joinpath("build.sh").read_text("utf-8")
+        shared = re.search(r'tree_content "\$UTILS_DIR" ((?:[^\\\n]|\\\n)*?) 2>', source)[1]
+        for name in shared.replace("\\\n", " ").split():
+            if not (utils / name).exists():
+                self.write(utils / name / "file", "")
+        table = "declare -A BUMP_CHECK_MARKERS=(\n"
+        for file in (utils / "scripts").glob("*lib.sh"):
+            text = file.read_text("utf-8")
+            file.write_text(text.replace(table, table + "    [.new_gate]=bump-check-new\n"), "utf-8")
+        subprocess.run(["git", "init", "-q", utils], check=True)
+        subprocess.run(["git", "-C", utils, "add", "."], check=True)
+        (self.base / "Library/scripts").unlink()
+        (self.base / "Library/scripts").symlink_to(utils / "scripts")
+
+        self.build("1.7", mod="Library")
+        self.assertEqual(self.build("--if-outdated", "1.7", mod="Library"), [])
+        for marker in (".full_suite", ".rimbridge_run", ".rimbridge_run_partial", ".new_gate"):
+            with self.subTest(marker=marker):
+                self.write(f"Library/{marker}", "")
+                self.assertEqual(self.build("--if-outdated", "1.7", mod="Library"), [])
+        self.write("Library/.full_suite2", "")
+        self.assertEqual(self.build("--if-outdated", "1.7", mod="Library"), ["Library 1.7"])
+
     def test_files_that_no_version_uses_any_more_are_deleted(self):
         self.build("1.6", mod="Library")
         self.write("Mods/Library/Common/Old.xml", "")
@@ -234,7 +263,8 @@ class InstallState(unittest.TestCase):
         script = copy / "build.sh"
         script.write_text((SCRIPTS / "build.sh").read_text("utf-8"), "utf-8")
         script.chmod(0o755)
-        (copy / "build_lock_lib.sh").symlink_to(SCRIPTS / "build_lock_lib.sh")
+        for library in ("build_lock_lib.sh", "lib.sh"):
+            (copy / library).symlink_to(SCRIPTS / library)
         self.write("Library/scripts/own_mods.py", "")
         self.build("1.7", mod="Library", EDIT_SCRIPT=str(script))
         self.assertTrue(script.read_text("utf-8").startswith("exit 99"))
@@ -254,7 +284,7 @@ class InstallState(unittest.TestCase):
             if (
                 "-tests/" in name
                 or name.endswith(".example.sh")
-                or name.endswith("_lib.sh")
+                or name.endswith(("_lib.sh", "/lib.sh"))
             ):
                 continue
             with self.subTest(script=name):

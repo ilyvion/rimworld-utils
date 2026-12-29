@@ -33,6 +33,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PROJECT_DIR="$PWD"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
+require_rg 2
 
 case "${1:-}" in
     on) language=Pseudo ;;
@@ -42,10 +43,7 @@ case "${1:-}" in
         exit 2
         ;;
 esac
-RIMWORLD_VERSION=""
-VARS="$(build_config_vars RIMWORLD_VERSION)"
-eval "$VARS"
-version="${2:-${RIMWORLD_VERSION:-1.7}}"
+version="${2:-$(default_rimworld_version "$PROJECT_DIR")}"
 if [[ $# -gt 2 ]] || ! [[ "$version" =~ ^1\.[0-9]+$ ]]; then
     echo "Usage: lang_pseudo.sh on|off [version]" >&2
     exit 2
@@ -53,12 +51,12 @@ fi
 
 prefs=".savedatafolder/$version/Config/Prefs.xml"
 [[ -e "$prefs" ]] || scripts/setup_savedata.sh "$version"
-if grep -q '<langFolderName>' "$prefs"; then
+if rg -q '<langFolderName>' "$prefs"; then
     sed -i "s#<langFolderName>[^<]*</langFolderName>#<langFolderName>$language</langFolderName>#" "$prefs"
 else
     sed -i "s#</PrefsData>#  <langFolderName>$language</langFolderName>\n</PrefsData>#" "$prefs"
 fi
-if ! grep -q "<langFolderName>$language</langFolderName>" "$prefs"; then
+if ! rg -q "<langFolderName>$language</langFolderName>" "$prefs"; then
     echo "Could not set <langFolderName> in $prefs" >&2
     exit 1
 fi

@@ -11,12 +11,15 @@
 #
 # Exit codes:
 #   0  the markup is printed
-#   1  the steamdown checkout or node was not found, or the conversion failed
+#   1  the steamdown checkout, node or ripgrep was not found, or the conversion failed
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
 utils_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+# shellcheck source=lib.sh
+source "$utils_dir/scripts/lib.sh"
+require_rg 1
 steamdown_dir="${STEAMDOWN_DIR:-$utils_dir/../../steamdown}"
 
 if ! git -C "$steamdown_dir" rev-parse --verify -q origin/main >/dev/null 2>&1; then

@@ -40,7 +40,7 @@ for version in 1.3 1.6; do
         fail "$version: without a window size, the game starts in full screen"
     [[ "$(field "$prefs" fullscreen)" == False ]] || fail "$version: not windowed"
     # The exact text gabs-launch.sh looks for.
-    grep -q '<runInBackground>False</runInBackground>' "$prefs" ||
+    rg -q '<runInBackground>False</runInBackground>' "$prefs" ||
         fail "$version: gabs-launch.sh can't switch runInBackground on"
 done
 [[ ! -e .savedatafolder/1.5 ]] || fail "set up a version the mod doesn't support"

@@ -55,6 +55,7 @@ class BuildLogs(unittest.TestCase):
             "</supportedVersions></ModMetaData>",
         )
         self.write("mod/scripts/build_all.sh", SCRIPT.read_text("utf-8"))
+        self.write("mod/scripts/lib.sh", SCRIPT.with_name("lib.sh").read_text("utf-8"))
         self.write("mod/scripts/build.sh", FAKE_BUILD)
         self.write("mod/scripts/check_refs.sh", FAKE_CHECK_REFS)
         self.write("bin/csharpier", FAKE_CSHARPIER)

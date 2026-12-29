@@ -73,6 +73,11 @@ jobs:
                     echo "STEAM_SESSION_STATE=$RUNNER_TEMP/steam_session_state"
                   } >> "$GITHUB_ENV"
 
+            # For steam_session.sh.
+            - name: Install ripgrep
+              shell: bash
+              run: command -v rg || { sudo apt-get update && sudo apt-get install --yes ripgrep; }
+
             - name: Restore Steam Login Sessions
               id: steam_session
               shell: bash

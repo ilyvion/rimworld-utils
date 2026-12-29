@@ -13,6 +13,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 projects_dir="$(dirname "$SCRIPT_DIR")"
+# shellcheck source=scripts/lib.sh
+source "$SCRIPT_DIR/scripts/lib.sh"
+require_rg 2
 
 args=()
 case "${1:-}" in
@@ -46,7 +49,7 @@ for config in "$projects_dir"/*/.deps/originals_config.sh; do
         else
             summary+=("$repo: FAILS to build against fresh refs")
         fi
-    elif grep -qE '^(Stale|Original gone): ' "$output_file"; then
+    elif rg -q '^(Stale|Original gone): ' "$output_file"; then
         summary+=("$repo: stale refs, builds against fresh ones")
     else
         summary+=("$repo: up to date")

@@ -54,7 +54,7 @@ STATE=".savedatafolder/bump-check-full-suite.state"
 LOGS=".savedatafolder/bump-check-full-suite-logs"
 LOG_COPIES=5
 MARKER=".full_suite"
-FRAMEWORK="$(bump_check_test_framework)"
+FRAMEWORK="$(detect_test_framework .)"
 UNIT_TESTS="$(bump_check_unit_test_projects)"
 mapfile -t VERSIONS < <(bump_check_test_versions)
 mapfile -t SMOKE_VERSIONS < <(bump_check_smoke_versions)
@@ -67,7 +67,7 @@ PLANS=()
 declare -A PLAN_FILES=()
 if [[ "$FRAMEWORK" == DevTools && -d TestPlans ]]; then
     while IFS= read -r file; do
-        name="$(grep -oP '(?<=<name>)[^<]+' "$file" | head -n 1 || true)"
+        name="$(rg -oP '(?<=<name>)[^<]+' "$file" | head -n 1 || true)"
         [[ -n "$name" ]] || continue
         PLANS+=("$name")
         PLAN_FILES[$name]="$file"
@@ -76,7 +76,7 @@ fi
 
 # The paths in the listing that match a regular expression.
 listed() {
-    cut -f2- <<<"$LISTING" | grep -P -- "$1" || true
+    cut -f2- <<<"$LISTING" | rg -P -- "$1" || true
 }
 
 # The listing without the given files and folders (which end with a slash).
@@ -106,7 +106,7 @@ unused_projects() {
             name="$(basename "$folder")"
             for file in "${build_files[@]}"; do
                 [[ -f "$file" && ! -v "unused[$(cut -d/ -f1-2 <<<"$file")/]" ]] || continue
-                if grep -qF -e "$name/" -e "$name\\" "$file"; then
+                if rg -qF -e "$name/" -e "$name\\" "$file"; then
                     unset "unused[$folder]"
                     found=true
                     break
@@ -129,18 +129,18 @@ isolated_fixtures() {
         name="$(basename "$file" .cs)"
         [[ -f "$file" && "$name" =~ ^[A-Za-z0-9_]+$ ]] || continue
         # Every top-level type, whose modifiers can be on the lines before it.
-        line="$(grep -P '^(?:\w+ )*(?:class|struct|interface|enum|record|delegate)\b' "$file" || true)"
+        line="$(rg -P '^(?:\w+ )*(?:class|struct|interface|enum|record|delegate)\b' "$file" || true)"
         if [[ "$line" =~ ^([a-z]+\ )*class\ $name([^A-Za-z0-9_]|$) && "$line" != *$'\n'* \
             && ! "$line" =~ (^|\ )static\  ]] \
-            && grep -qP '^namespace [\w.]+;' "$file" && grep -qP '^\[(.*\W)?TestFixture\b' "$file" \
-            && ! grep -qP '^global using|^\[(assembly|module):|HarmonyPatch|StaticConstructorOnStartup|ModuleInitializer' "$file"; then
+            && rg -qP '^namespace [\w.]+;' "$file" && rg -qP '^\[(.*\W)?TestFixture\b' "$file" \
+            && ! rg -qP '^global using|^\[(assembly|module):|HarmonyPatch|StaticConstructorOnStartup|ModuleInitializer' "$file"; then
             candidates[$file]="$name"
         fi
     done
     [[ ${#candidates[@]} -gt 0 ]] || return 0
     while IFS= read -r name; do
         mentions[$name]=$((${mentions[$name]:-0} + 1))
-    done < <(grep -owHF -f <(printf '%s\n' "${candidates[@]}") -- "${sources[@]}" 2>/dev/null \
+    done < <(rg -owHF -f <(printf '%s\n' "${candidates[@]}") -- "${sources[@]}" 2>/dev/null \
         | sort -u | sed 's/.*://')
     for file in "${!candidates[@]}"; do
         [[ "${mentions[${candidates[$file]}]:-0}" != 1 ]] || echo "$file"
@@ -150,12 +150,12 @@ isolated_fixtures() {
 # The classes that the jobs of the plan in file $1 select, one per line. Fails if a job can run others.
 plan_classes() {
     local args job filter
-    mapfile -t args < <(grep -oP '(?<=<commandLineArgs>).*?(?=</commandLineArgs>)' "$1")
-    [[ ${#args[@]} -gt 0 && "$(grep -o '<commandLineArgs' "$1" | wc -l)" == "${#args[@]}" ]] || return 1
+    mapfile -t args < <(rg -oP '(?<=<commandLineArgs>).*?(?=</commandLineArgs>)' "$1")
+    [[ ${#args[@]} -gt 0 && "$(rg -o '<commandLineArgs' "$1" | wc -l)" == "${#args[@]}" ]] || return 1
     for job in "${args[@]}"; do
         filter="${job//&quot;/\"}"
         [[ "$filter" =~ ^--test\ --where\ \"(class\ (==|=~)\ [A-Za-z0-9_]+(\ \|\|\ class\ (==|=~)\ [A-Za-z0-9_]+)*)\"$ ]] || return 1
-        grep -oP '(?<=[=~] )\w+' <<<"${BASH_REMATCH[1]}"
+        rg -oP '(?<=[=~] )\w+' <<<"${BASH_REMATCH[1]}"
     done
 }
 
@@ -173,16 +173,17 @@ fingerprint_runs() {
     without[smoke]="$(printf '%s\n' "${all[@]}")"$'\n'TestPlans/
     without[suite]="$(printf '%s\n' "${unit[@]}")"$'\n'TestPlans/
     for plan in "${PLANS[@]}"; do
-        other="$(listed '^TestPlans/' | grep -vxF -- "${PLAN_FILES[$plan]}" || true)"
+        other="$(listed '^TestPlans/' | rg -vxF -- "${PLAN_FILES[$plan]}" || true)"
         if [[ ${#fixtures[@]} -gt 0 ]] && classes="$(plan_classes "${PLAN_FILES[$plan]}")"; then
             # A class filter with =~ also matches part of a name, a namespace or an assembly, so a file
             # counts if its text or path has the filter's value anywhere.
-            other+=$'\n'"$(grep -LiF -- "$classes" "${fixtures[@]}" | grep -viF -- "$classes" || true)"
+            other+=$'\n'"$(rg --files-without-match -iF -f <(echo "$classes") -- "${fixtures[@]}" \
+                | rg -viF -f <(echo "$classes") || true)"
         fi
         without[plan:$plan]="$(printf '%s\n' "${unit[@]}")"$'\n'"$other"
     done
     for run in "${!without[@]}"; do
-        mapfile -t paths < <(grep . <<<"${without[$run]}")
+        mapfile -t paths < <(rg . <<<"${without[$run]}")
         listing="$(listing_without "${common[@]}" "${paths[@]}")"
         RUN_FINGERPRINTS[$run]="$(bump_check_hash <<<"$listing")"
     done
@@ -218,8 +219,8 @@ record() {
 
 valid_run() {
     local version="$1" run="$2"
-    # Not a pipe: grep -q's early exit could fail it with 141 and reject a valid run.
-    if ! grep -qxF -- "$version $run" <<<"$(runs)"; then
+    # Not a pipe: rg -q's early exit could fail it with 141 and reject a valid run.
+    if ! rg -qxF -- "$version $run" <<<"$(runs)"; then
         echo "Unknown run '$version $run'; expected one of:" >&2
         runs | sed 's/^/  /' >&2
         exit 4

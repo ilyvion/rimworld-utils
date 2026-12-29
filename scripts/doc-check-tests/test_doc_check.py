@@ -133,7 +133,7 @@ class DocCheckTests(unittest.TestCase):
     def test_the_help_is_the_whole_header(self):
         lines = self.run_script("--help").stdout.splitlines()
         self.assertTrue(lines[0].startswith("Checks a mod's"), lines[0])
-        self.assertEqual("  4  usage error", lines[-1])
+        self.assertEqual("  4  usage error, or ripgrep is missing", lines[-1])
 
     def test_an_unknown_option_is_a_usage_error(self):
         self.assertEqual(4, self.run_script("--unknown").returncode)

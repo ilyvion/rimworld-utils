@@ -33,6 +33,9 @@ CSHARPIER=csharpier@1.3.0
 
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=lib.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
+require_rg 2
 
 format=false
 rebuild=false
@@ -94,9 +97,9 @@ for version in "${versions[@]}"; do
     keep_mod_folder=true
 
     # dotnet build prints each diagnostic twice (as it happens and in the closing summary).
-    mapfile -t diagnostics < <(grep -E ': (warning|error) [A-Za-z]+[0-9]+' "$log" | sed 's/^ *//' | sort -u)
-    warnings=$(printf '%s\n' "${diagnostics[@]}" | grep -c ': warning ' || true)
-    errors=$(printf '%s\n' "${diagnostics[@]}" | grep -c ': error ' || true)
+    mapfile -t diagnostics < <(rg ': (warning|error) [A-Za-z]+[0-9]+' "$log" | sed 's/^ *//' | sort -u)
+    warnings=$(printf '%s\n' "${diagnostics[@]}" | rg -c --include-zero ': warning ' || true)
+    errors=$(printf '%s\n' "${diagnostics[@]}" | rg -c --include-zero ': error ' || true)
 
     echo
     echo "=== RimWorld $version: exit $status, $warnings warning(s), $errors error(s) ==="

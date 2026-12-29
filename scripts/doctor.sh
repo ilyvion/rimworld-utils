@@ -83,6 +83,11 @@ host_has() {
     flatpak-spawn --host bash -c 'for command in "$@"; do command -v "$command" || exit 1; done' bash "$@"
 }
 
+# The scripts use it themselves, and gabs-launch.sh also on the host.
+has_rg() {
+    has rg && host_has rg
+}
+
 # In rimworld-utils, dotnet fails without an SDK that suits its global.json.
 has_dotnet_sdk() (
     cd "$utils" && dotnet --version
@@ -140,7 +145,7 @@ check always git "everything" "$package" has git
 check always ".NET SDK" "building and testing" \
     "https://dotnet.microsoft.com/download, a version that suits $utils/global.json" has_dotnet_sdk
 check always python3 "building, launching the game, the changelog scripts" "$package" has python3
-check always "rg (ripgrep)" "run_tests.sh, doc_check.sh, steam_markup.sh, searches by agents" "$package" has rg
+check always "rg (ripgrep)" "most scripts, searches by agents" "$package" has_rg
 check always "flock (util-linux)" "building or installing a mod, launching the game" "$package" has flock
 check always flatpak-spawn "run_tests.sh, smoke.sh, live game sessions" "$package" has flatpak-spawn
 check always "flatpak, pgrep and pkill (procps)" "launching and stopping the game" "$package" \

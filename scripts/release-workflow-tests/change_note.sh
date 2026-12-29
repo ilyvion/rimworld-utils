@@ -74,6 +74,17 @@ check "list items lose their indentation, and other lines keep theirs"
     rg -q -F '[*]Uses [b]__result[/b] in [b]a`b[/b].' output && rg -q '^\[\*\]Nested\.' output
 check "steam_markup.sh converts inline code and list items the same way"
 
+# A stand-in for steamdown that reports an error, but exits as if it had succeeded.
+(
+    mkdir -p steamdown/dist && cd steamdown && git init -q &&
+        echo 'console.log("::error::Broken markup")' >dist/index.js && git add . &&
+        git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm "test: init" &&
+        git update-ref refs/remotes/origin/main HEAD
+) || exit 1
+! STEAMDOWN_DIR="$base/steamdown" "$root/scripts/steam_markup.sh" <<<"$markdown" >output 2>log &&
+    rg -q -F 'Broken markup' log && [ ! -s output ]
+check "steam_markup.sh fails with the errors that steamdown reports"
+
 # é is two bytes.
 fits="$(printf 'é%.0s' {1..3999})a"
 run_step check STEAM_MARKUP "$fits" && rg -q -F '7999 bytes (limit 7999)' log

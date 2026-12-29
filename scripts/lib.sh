@@ -1,0 +1,86 @@
+# shellcheck shell=bash
+# What several of the scripts need to know about a mod: its config files, default RimWorld version and
+# test framework, and the names of the release markers. Also has the check for ripgrep that every script
+# which uses it makes.
+#
+# The functions take the mod's folder or file as an argument, and depend neither on the current folder
+# nor on the caller's variables.
+
+# Stops the script with the exit code $1 (default 4) if ripgrep is missing: a condition that runs it would
+# only count as false. Also keeps the user's ripgrep config from changing what the script finds.
+require_rg() {
+    unset RIPGREP_CONFIG_PATH
+    command -v rg >/dev/null && return
+    echo "ripgrep (rg) is not installed" >&2
+    exit "${1:-4}"
+}
+
+# Prints declarations of the named variables that the config file $1 sets, for the caller to eval:
+#   VARS="$(config_vars FILE NAME...)"
+#   eval "$VARS"
+# Prints nothing if there is no such file, and fails with a message if it can't be loaded.
+config_vars() (
+    config_file=$1
+    shift
+    [[ -f "$config_file" ]] || exit 0
+    set +u
+    # shellcheck source=/dev/null
+    source "$config_file" || {
+        echo "Could not load $config_file" >&2
+        exit 1
+    }
+    for var in "$@"; do
+        # The exact declaration, which preserves arrays and quotes.
+        if [[ -v "$var" ]]; then
+            declare -p "$var"
+        fi
+    done
+)
+
+# Prints the RimWorld version that is used for the mod in folder $1 when none is given:
+# RIMWORLD_VERSION from its .vscode/build_config.sh, else 1.7. Fails if the config can't be loaded.
+default_rimworld_version() {
+    local RIMWORLD_VERSION="" vars
+    vars="$(config_vars "$1/.vscode/build_config.sh" RIMWORLD_VERSION)" || return 1
+    eval "$vars"
+    echo "${RIMWORLD_VERSION:-1.7}"
+}
+
+# Prints the framework of the in-game tests of the mod in folder $1 (DevTools or RimTest), or nothing if
+# it has no such project.
+detect_test_framework() {
+    local csproj
+    for csproj in "$1"/Source/*.Tests/*.csproj; do
+        [[ -f "$csproj" ]] || continue
+        if rg -q 'DevTools\.csproj' "$csproj"; then
+            echo DevTools
+            return
+        elif rg -q 'RimTestRedux\.csproj' "$csproj"; then
+            echo RimTest
+            return
+        fi
+    done
+}
+
+# The marker file of each release gate → the skill that writes it. bump_check_lib.sh describes them.
+declare -A BUMP_CHECK_MARKERS=(
+    [.full_suite]=bump-check-full-suite
+    [.rimbridge_run]=bump-check-rimbridge
+)
+
+# Records an in-game check that found problems, so that the next one checks only what changed since.
+# It satisfies no release gate.
+BUMP_CHECK_PARTIAL_RIMBRIDGE=.rimbridge_run_partial
+
+# Prints the names of all of these files, one per line. They are in a mod's root.
+release_marker_names() {
+    printf '%s\n' "${!BUMP_CHECK_MARKERS[@]}" "$BUMP_CHECK_PARTIAL_RIMBRIDGE"
+}
+
+# Prints a regular expression that matches exactly these names, for a longer pattern to include.
+release_marker_pattern() {
+    local names
+    names="$(release_marker_names)"
+    names="${names//./\\.}"
+    echo "(${names//$'\n'/|})"
+}
