@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Mechanical RimTest Redux -> DevTools rewrite of C# test sources.
 
-Usage: convert_rimtest_asserts.py <file-or-dir>... (dirs are searched for *.cs)
+Usage: convert_rimtest_asserts.py [--dry-run] <file-or-dir>... (dirs are searched for *.cs)
 
-Rewrites in place (BOMs preserved):
+Rewrites in place (BOMs and line endings preserved), or with --dry-run only prints which files it
+would rewrite:
 - `using RimTestRedux;`                       -> `using DevTools.Testing;`
 - `[TestSuite] [internal|public] static class` -> `[TestFixture(TestType.MainMenu)] ... sealed class`
 - `[BeforeEach]` / `[AfterEach]`               -> `[SetUp]` / `[TearDown]`
@@ -12,38 +13,24 @@ Rewrites in place (BOMs preserved):
 
 Anything it cannot translate (ThatFunc, Between*, ShouldThrow, Null, SameReferenceAs, ...) is
 left untouched and listed on stderr with file:line for manual conversion; exit status is 1 then.
+The lines are those of the rewritten file, also with --dry-run. Asserts in comments and strings are
+left untouched and not listed.
 Run csharpier afterwards, since rewritten statements can exceed the line width.
 """
+
+import argparse
 import re
 import sys
 from pathlib import Path
 
-
-def balanced(s, i):
-    """s[i] == '('; return the index just past the matching ')'."""
-    depth, j, quote = 0, i, None
-    while j < len(s):
-        c = s[j]
-        if quote:
-            if c == "\\" and quote == '"':
-                j += 1
-            elif c == quote:
-                quote = None
-        elif c in "\"'":
-            quote = c
-        elif c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if depth == 0:
-                return j + 1
-        j += 1
-    raise ValueError("unbalanced parentheses")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from csharp_code import as_receiver, search_code, split_arguments  # noqa: E402
 
 
-START = re.compile(r"Assert\s*\.\s*(That|ThatCollection)\s*\(")
+START = re.compile(r"(?<![\w.])Assert\s*\.\s*(That|ThatCollection)\s*\(")
 GRAMMAR = re.compile(r"\s*\.\s*(Is|Not|Has|Does)\b")
 METHOD = re.compile(r"\s*\.\s*(\w+)\s*\(")
+WITHOUT_ARGUMENT = {"True", "False", "Empty"}
 
 
 def build(kind, name, neg, subj, arg):
@@ -61,78 +48,93 @@ def build(kind, name, neg, subj, arg):
             ("LessThan", True): f"Expect.GreaterThanOrEqualTo({subj}, {arg})",
         }
     else:
+        receiver = as_receiver(subj)
         table = {
             # `.Count()` needs System.Linq; prefer `.Count` for lists (CA1829), fix per build warning.
-            ("Count", False): f"Expect.AreEqual({arg}, {subj}.Count())",
+            ("Count", False): f"Expect.AreEqual({arg}, {receiver}.Count())",
             ("Empty", False): f"Expect.IsEmpty({subj})",
             ("Empty", True): f"Expect.IsNotEmpty({subj})",
-            ("Contain", False): f"Expect.IsTrue({subj}.Contains({arg}))",
-            ("Contain", True): f"Expect.IsFalse({subj}.Contains({arg}))",
+            ("Contain", False): f"Expect.IsTrue({receiver}.Contains({arg}))",
+            ("Contain", True): f"Expect.IsFalse({receiver}.Contains({arg}))",
         }
     return table.get((name, neg))
 
 
-def convert(src, fname, problems):
-    out, pos = [], 0
-    while True:
-        m = START.search(src, pos)
-        if not m:
-            out.append(src[pos:])
-            return "".join(out)
-        out.append(src[pos : m.start()])
-        line_no = src.count("\n", 0, m.start()) + 1
-        line_start = src.rfind("\n", 0, m.start()) + 1
-        if "//" in src[line_start : m.start()]:  # mention inside a comment
-            out.append(src[m.start() : m.end()])
-            pos = m.end()
+def translate(src, m):
+    """Returns (the Expect call for the assert chain that starts at m, index after the chain), or None."""
+    if not (split := split_arguments(src, m.end())) or len(split[0]) != 1:
+        return None
+    (subject,), k = split
+    neg = False
+    while g := GRAMMAR.match(src, k):
+        neg ^= g.group(1) == "Not"
+        k = g.end()
+    method = METHOD.match(src, k)
+    if not method or not (split := split_arguments(src, method.end())):
+        return None
+    args, end = split
+    if len(args) != (0 if method.group(1) in WITHOUT_ARGUMENT else 1):
+        return None
+    replacement = build(m.group(1), method.group(1), neg, subject, "".join(args))
+    return replacement and (replacement, end)
+
+
+def convert_asserts(src, fname, problems):
+    out, pos = "", 0
+    while m := search_code(START, src, pos):
+        out += src[pos : m.start()]
+        if translated := translate(src, m):
+            replacement, pos = translated
+            out += replacement
             continue
-        subject_end = balanced(src, m.end() - 1)
-        subject = src[m.end() : subject_end - 1].strip()
-        k, neg = subject_end, False
-        while g := GRAMMAR.match(src, k):
-            neg ^= g.group(1) == "Not"
-            k = g.end()
-        mm = METHOD.match(src, k)
-        replacement = None
-        if mm:
-            arg_end = balanced(src, mm.end() - 1)
-            arg = src[mm.end() : arg_end - 1].strip()
-            replacement = build(m.group(1), mm.group(1), neg, subject, arg)
-        if replacement is None:
-            problems.append(f"{fname}:{line_no}: unsupported {src[m.start():m.start() + 80]!r}")
-            out.append(src[m.start() : m.end()])
-            pos = m.end()
-            continue
-        out.append(replacement)
-        pos = arg_end
+        line = out.count("\n") + 1
+        text = src[m.start() :].splitlines()[0][:80]
+        problems.append((line, f"{fname}:{line}: unsupported {text!r}"))
+        out += m.group()
+        pos = m.end()
+    return out + src[pos:]
+
+
+def convert(src, fname):
+    """Returns the rewritten source and the problems in it, in the order of their lines."""
+    problems = []
+    t = convert_asserts(src, fname, problems)
+    t = t.replace("using RimTestRedux;", "using DevTools.Testing;")
+    t = re.sub(
+        r"\[TestSuite\](\s*\n\s*(?:public |internal )?)static class",
+        r"[TestFixture(TestType.MainMenu)]\1sealed class",
+        t,
+    )
+    t = t.replace("[BeforeEach]", "[SetUp]").replace("[AfterEach]", "[TearDown]")
+    for hit in re.finditer(r"ShouldThrow|ThatFunc|BetweenInclusive|BetweenExclusive|\bTestSuite\b", t):
+        line = t.count("\n", 0, hit.start()) + 1
+        problems.append((line, f"{fname}:{line}: manual: {hit.group()}"))
+    return t, [problem for _, problem in sorted(problems, key=lambda p: p[0])]
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true", help="report without writing files")
+    parser.add_argument("paths", nargs="+", type=Path, metavar="file-or-dir")
+    args = parser.parse_args()
     files = []
-    for a in sys.argv[1:]:
-        p = Path(a)
+    for p in args.paths:
         files += sorted(p.rglob("*.cs")) if p.is_dir() else [p]
     problems = []
     for f in files:
         raw = f.read_bytes()
         bom = raw.startswith(b"\xef\xbb\xbf")
         s = raw.decode("utf-8-sig")
-        t = convert(s, f, problems)
-        t = t.replace("using RimTestRedux;", "using DevTools.Testing;")
-        t = re.sub(
-            r"\[TestSuite\]\s*\n(\s*)((?:public |internal )?)static class",
-            lambda m: f"[TestFixture(TestType.MainMenu)]\n{m.group(1)}{m.group(2)}sealed class",
-            t,
-        )
-        t = t.replace("[BeforeEach]", "[SetUp]").replace("[AfterEach]", "[TearDown]")
-        for attr in ("ShouldThrow", "ThatFunc", "BetweenInclusive", "BetweenExclusive"):
-            for hit in re.finditer(attr, t):
-                problems.append(f"{f}:{t.count(chr(10), 0, hit.start()) + 1}: manual: {attr}")
-        if t != s:
+        t, found = convert(s, f)
+        problems += found
+        if t != s and args.dry_run:
+            print(f"Would rewrite {f}")
+        elif t != s:
             f.write_bytes((b"\xef\xbb\xbf" if bom else b"") + t.encode("utf-8"))
     for p in problems:
         print(p, file=sys.stderr)
-    sys.exit(1 if problems else 0)
+    return 1 if problems else 0
 
 
-main()
+if __name__ == "__main__":
+    sys.exit(main())

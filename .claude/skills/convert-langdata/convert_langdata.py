@@ -31,6 +31,11 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from csharp_code import (  # noqa: E402
+    is_raw, scan_code, skip_string, skip_trivia_or_literal, string_parts, string_start)
 
 # --- Generated source -----------------------------------------------------------------------------
 
@@ -129,115 +134,7 @@ def parse_generated(source):
     return namespace, accessors, groups
 
 
-# --- C# scanning ----------------------------------------------------------------------------------
-
-
-def skip_line_comment(text, i):
-    end = text.find("\n", i)
-    return len(text) if end < 0 else end
-
-
-def skip_block_comment(text, i):
-    end = text.find("*/", i + 2)
-    return len(text) if end < 0 else end + 2
-
-
-def skip_char(text, i):
-    i += 1
-    while i < len(text) and text[i] != "'":
-        i += 2 if text[i] == "\\" else 1
-    return i + 1
-
-
-def string_start(text, i):
-    """If a string literal starts at i, returns (dollars, verbatim, quote_index); else None."""
-    j, dollars, verbatim = i, 0, False
-    while j < len(text) and text[j] in "$@":
-        if text[j] == "$":
-            dollars += 1
-        else:
-            verbatim = True
-        j += 1
-    if j < len(text) and text[j] == '"':
-        return dollars, verbatim, j
-    return None
-
-
-def is_raw(text, q):
-    return text.startswith('"""', q)
-
-
-def string_parts(text, q, dollars, verbatim):
-    """q at the opening quote of a non-raw string; returns ([(is_hole, start, end)], index after it).
-
-    Text parts span the characters between holes; a hole spans the code between its braces."""
-    parts, seg, i = [], q + 1, q + 1
-    while i < len(text):
-        c = text[i]
-        if c == "\\" and not verbatim:
-            i += 2
-        elif c == '"':
-            if verbatim and text[i + 1:i + 2] == '"':
-                i += 2
-            else:
-                parts.append((False, seg, i))
-                return parts, i + 1
-        elif c == "{" and dollars:
-            if text[i + 1:i + 2] == "{":
-                i += 2
-            else:
-                parts.append((False, seg, i))
-                close = scan_code(text, i + 1, "}")[0]
-                parts.append((True, i + 1, close))
-                i = seg = close + 1
-        else:
-            i += 1
-    parts.append((False, seg, len(text)))
-    return parts, len(text)
-
-
-def skip_string(text, i):
-    """i at the start of a string literal (prefix included); returns the index after it."""
-    dollars, verbatim, q = string_start(text, i)
-    if is_raw(text, q):  # ends at the same run of quotes
-        quotes = len(text[q:]) - len(text[q:].lstrip('"'))
-        end = text.find('"' * quotes, q + quotes)
-        return len(text) if end < 0 else end + quotes
-    return string_parts(text, q, dollars, verbatim)[1]
-
-
-def skip_trivia_or_literal(text, i):
-    """Returns the index after a comment, char or string starting at i, or None."""
-    if text.startswith("//", i):
-        return skip_line_comment(text, i)
-    if text.startswith("/*", i):
-        return skip_block_comment(text, i)
-    if text[i] == "'":
-        return skip_char(text, i)
-    if text[i] in '$@"' and string_start(text, i):
-        return skip_string(text, i)
-    return None
-
-
-def scan_code(text, i, stops):
-    """Scans code from i to the first depth-0 character in stops; returns (index, top-level commas)."""
-    depth, commas = 0, []
-    while i < len(text):
-        skipped = skip_trivia_or_literal(text, i)
-        if skipped is not None:
-            i = skipped
-            continue
-        c = text[i]
-        if depth == 0 and c in stops:
-            return i, commas
-        if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth -= 1
-        elif c == "," and depth == 0:
-            commas.append(i)
-        i += 1
-    return i, commas
+# --- Conversion -----------------------------------------------------------------------------------
 
 
 TRANSLATE_RE = re.compile(r"\s*\.\s*Translate\s*\(")

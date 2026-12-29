@@ -31,7 +31,7 @@ For each test csproj, following the reference commit:
 
 ## 2. Test sources
 
-1. Run `python3 <this skill dir>/convert_rimtest_asserts.py Source/<Mod>.Tests [more dirs]`. It rewrites usings, `[TestSuite] static class` to `[TestFixture(TestType.MainMenu)] sealed class`, `[BeforeEach]/[AfterEach]` to `[SetUp]/[TearDown]`, and every `Assert.That/ThatCollection` chain to `Expect.*` with operands swapped as needed. It lists on stderr whatever it could not translate.
+1. Run `python3 <this skill dir>/convert_rimtest_asserts.py Source/<Mod>.Tests [more dirs]`. It rewrites usings, `[TestSuite] static class` to `[TestFixture(TestType.MainMenu)] sealed class`, `[BeforeEach]/[AfterEach]` to `[SetUp]/[TearDown]`, and every `Assert.That/ThatCollection` chain to `Expect.*` with operands swapped as needed. It lists on stderr whatever it could not translate, with the lines of the rewritten files. `--dry-run` prints which files it would rewrite and the same list, without writing.
 2. Convert the listed leftovers by hand per the translation table in `devtools/rimtest-translation.md` (`ThatFunc(...).Not.Throw()` becomes a plain call; `ThatFunc(...).Throw()` becomes `Expect.Throws<Exception>(...)`; `BetweenInclusive/Exclusive` become two comparisons; `[ShouldThrow]` becomes `Expect.Throws<E>` in the body).
     - `Does.Throw()`/`Does.Not.Throw()` are the same as `Throw()`/`Not.Throw()`.
     - A lambda that returns a non-statement expression (`() => x.OptionalInt("a") ?? 0`) can't be an `Action`; drop the non-call part (`() => x.OptionalInt("a")`).
