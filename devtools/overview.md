@@ -1,6 +1,6 @@
 # DevTools (SmashPhil): overview and discovery
 
-<!-- devtools checked: 94a05eb6b213713128d6691cd628a7896ff003b5 -->
+<!-- devtools checked: cf19fa8b18992a6d2f4b2e2cb53b6178c7e8f637 -->
 
 **DevTools** (https://github.com/ilyvion/SmashPhil-DevTools, a fork of SmashPhil/DevTools, branch `develop`, C# namespace `DevTools`/`DevTools.Testing`) runs RimWorld mod unit tests in-game; it replaces **RimTest Redux** (`../RimTest`, `[TestSuite]`/`[Test]`, fluent `Assert.That(..)`). `devtools/` describes DevTools as its source has it; what is marked _(unverified in a live run)_ was only read there, not tried. `scripts/check_devtools_docs.py` lists what has changed in DevTools since the two were last compared. Paths in parentheses are relative to the DevTools repo root; the library lives in `DevTools/`.
 
@@ -8,7 +8,7 @@
 
 DevTools is an SDK, not a standalone mod: the repo has no `About.xml`. Its `DevTools.dll` (`AssemblyName` `DevTools`) is dropped into a host mod's `Assemblies` folder and initialises itself from a `[StaticConstructorOnStartup]` class (`DevTools/DevHarmony.cs`). `DevTools.csproj` builds for the `RimWorldVersion` property (default `1.7`, set in the repo's `Directory.Build.props`):
 - `1.6`: net48 against `Krafs.Rimworld.Ref 1.6.*` and `Lib.Harmony.Ref`, defining `v1_6`. The test manifest (`DataWriter.cs`, `IJsonSerializable.cs`, needs `System.Text.Json`), the TCP result stream (`Testing/Test/TcpBridge.cs`, `Testing/TestMessage.cs`, needs `System.Text.Json` and `init` accessors) and `ScopedRollback<T>` (needs ref fields) are left out; `SaveMetaData` is a no-op, `AddTcpConnection` doesn't exist, and `--port`/`--session` only log a warning. The child-process path comes from `Process.GetCurrentProcess().MainModule.FileName` instead of `Environment.ProcessPath`.
-- `1.7`: net10.0 against `Krafs.Rimworld.Ref 1.7.*-*` and the newest `Lib.Harmony 3.0.x` (prereleases included in both), defining `v1_7`.
+- `1.7`: net10.0 against `Krafs.Rimworld.Ref 1.7.*` and the exact `Lib.Harmony` version that `Common.props` in `rimworld-utils` uses, defining `v1_7`. `Krafs.Rimworld.Ref.Local` makes Debug builds use the installed game's assemblies instead if they are the same build.
 
 The Krafs reference lives in `Directory.Build.props`, applies unless a project sets `UseRimWorldRefs` to `false`, and is replaced by the game's own assemblies under `RefDir` when `UseKrafsPackageRef` is `false`. Harmony is referenced with `PrivateAssets="all"`, so it doesn't flow into projects referencing DevTools. Each version restores into its own `obj\<version>\` and builds into `..\..\<version>\Assemblies\`.
 
