@@ -25,7 +25,7 @@ set -uo pipefail
 SHELLCHECK=shellcheck-py==0.12.0.1
 ACTIONLINT=actionlint-py==1.7.12.25
 RUFF=ruff@0.17.8
-# The version that build_mod.yml checks the mods with.
+# The version that build_mod.yml checks the mods with, and build_all.sh formats them with.
 CSHARPIER=csharpier@1.3.0
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
@@ -105,7 +105,8 @@ if selected lint; then
     start ruff uvx "$RUFF" check --no-cache .
     # actionlint checks the workflows' scripts with the shellcheck it finds on PATH.
     start actionlint uvx --with "$SHELLCHECK" --from "$ACTIONLINT" actionlint
-    start "csharpier (fix with: csharpier format .)" dotnet tool exec --yes "$CSHARPIER" -- check .
+    start "csharpier (fix with: dotnet tool exec --yes $CSHARPIER -- format .)" \
+        dotnet tool exec --yes "$CSHARPIER" -- check .
     start "agent docs" scripts/check_agent_docs.py
 fi
 if selected lore; then

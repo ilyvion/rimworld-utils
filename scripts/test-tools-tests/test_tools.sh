@@ -68,6 +68,8 @@ check "shellcheck gets files that git doesn't track yet"
 pinned=$(grep -oE 'csharpier@[0-9.]+' "$src/../.github/workflows/build_mod.yml")
 [ -n "$pinned" ] && called " $pinned "
 check "csharpier has the version that build_mod.yml checks the mods with"
+[ -n "$pinned" ] && [ "$(sed -n 's/^CSHARPIER=//p' "$src/build_all.sh")" = "$pinned" ]
+check "build_all.sh formats with that version too"
 
 run "$repo/scripts/test_tools.sh" scripts
 exited 0 && printed "passes.sh" && [ ! -s "$CALLS" ]

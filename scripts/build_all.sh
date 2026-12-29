@@ -8,7 +8,9 @@
 #
 # Usage: build_all.sh [--format] [--rebuild] [version...]
 # - version...: Build only these versions.
-# - --format: Run `csharpier format .` before building and print `git status -s` before the summary.
+# - --format: Run `csharpier format .` before building and print `git status -s` before the summary. It uses
+#   the csharpier version below: the installed one if it has that version, or else one that dotnet
+#   downloads, which needs a network connection.
 #   A formatter failure is printed and makes the script exit non-zero after the builds.
 # - --rebuild: Recompile every project (REBUILD=true for build.sh), for output that looks stale. Warnings
 #   don't need it: a project that isn't recompiled repeats its warnings (Common.targets).
@@ -25,6 +27,9 @@
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
+
+# The version that build_mod.yml and test_tools.sh check the formatting with. doctor.sh reads it from here.
+CSHARPIER=csharpier@1.3.0
 
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -59,7 +64,11 @@ fi
 format_failed=false
 if $format; then
     echo "=== csharpier format . ==="
-    csharpier format . 2>&1 || format_failed=true
+    csharpier=(dotnet tool exec --yes "$CSHARPIER" --)
+    if [[ "csharpier@$(csharpier --version 2>/dev/null)" == "$CSHARPIER" ]]; then
+        csharpier=(csharpier)
+    fi
+    "${csharpier[@]}" format . 2>&1 || format_failed=true
     echo
 fi
 

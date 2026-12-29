@@ -6,7 +6,7 @@
 # Usage: scripts/doctor.sh
 #
 # What building and testing any mod needs is listed apart from what only some tasks need. The linters aren't
-# checked, since uvx downloads them, and neither is whether gh is logged in.
+# checked, since uvx downloads them. Whether gh is logged in is checked by contacting GitHub.
 #
 # Environment:
 #   STEAM_COMMON      the Steam install's steamapps/common folder (default: the Flatpak Steam's)
@@ -119,14 +119,28 @@ has_steam_runtime() (
     [[ -e "$RUNTIME_ENTRY_POINT" && ( ${#RUNTIME_LAYER[@]} -eq 0 || -e "${RUNTIME_LAYER[0]}" ) ]]
 )
 
+# Whether the installed csharpier has the version that the formatting is checked with.
+has_csharpier() {
+    [[ "$(csharpier --version)" == "$csharpier" ]]
+}
+
+gh_logged_in() {
+    local options=(--active --hostname github.com)
+    # Versions of gh with this option otherwise replace an expiring login.
+    if [[ "$(gh auth status --help)" == *--no-refresh* ]]; then
+        options+=(--no-refresh)
+    fi
+    gh auth status "${options[@]}"
+}
+
 package="with the system's package manager"
+csharpier="$(sed -n 's/^CSHARPIER=csharpier@//p' "$utils/scripts/build_all.sh")"
 
 check always git "everything" "$package" has git
 check always ".NET SDK" "building and testing" \
     "https://dotnet.microsoft.com/download, a version that suits $utils/global.json" has_dotnet_sdk
 check always python3 "building, launching the game, the changelog scripts" "$package" has python3
 check always "rg (ripgrep)" "run_tests.sh, doc_check.sh, steam_markup.sh, searches by agents" "$package" has rg
-check always csharpier "build_all.sh --format" "dotnet tool install --global csharpier" has csharpier
 check always "flock (util-linux)" "installing a mod, launching the game" "$package" has flock
 check always flatpak-spawn "run_tests.sh, smoke.sh, live game sessions" "$package" has flatpak-spawn
 check always "flatpak, pgrep and pkill (procps)" "launching and stopping the game" "$package" \
@@ -145,11 +159,20 @@ check always "the DevTools checkout" "building mods with in-game tests, check_te
 check sometimes "the ilyvion.Laboratory checkout" "mods that use the Laboratory, check_testkit.sh" \
     "clone it to $checkouts/ilyvion.Laboratory" \
     test -f "$checkouts/ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj"
+check sometimes "csharpier $csharpier" "formatting single files, build_all.sh --format without a network connection" \
+    "dotnet tool install --global csharpier --version $csharpier --allow-downgrade" has_csharpier
 old_versions="$(sed -n 's/^VERSIONS = \[\(.*\)\]$/\1/p' "$utils/scripts/setup_games.py" | tr -d '",')"
+version_missing=false
 for version in $old_versions; do
     check sometimes "RimWorld $version" "launching RimWorld $version, such as with smoke.sh" \
         "run $utils/scripts/setup_games.py $version in a terminal" has_game "$version"
+    has_game "$version" >/dev/null 2>&1 || version_missing=true
 done
+if $version_missing; then
+    loader="$(sed -n 's/^LOADER = Path("\(.*\)")$/\1/p' "$utils/scripts/setup_games.py")"
+    check sometimes "$loader (32-bit glibc)" "setup_games.py, whose SteamCMD is a 32-bit program" \
+        "install glibc.i686 (Fedora) or libc6:i386 (Debian, Ubuntu)" test -e "$loader"
+fi
 check sometimes "Steam Linux Runtime 1.0 and 2.0" "launching RimWorld 1.6 and earlier" \
     "open steam://install/1070560 and steam://install/1391110" has_steam_runtime 1.6
 check sometimes gamescope "test and smoke runs of RimWorld 1.6 and earlier without a visible window" \
@@ -158,7 +181,7 @@ check sometimes "podman or docker" "run_unit_tests.sh for RimWorld 1.6 and earli
     has_container_engine
 check sometimes refasmer "generate_refs.sh and check_refs.sh, for mods that build against other mods" \
     "dotnet tool install --global JetBrains.Refasmer.CliTool" has refasmer
-check sometimes jq "check_harmony.sh, release_preflight.sh, run_on_game_runtime.sh, run_unit_tests.sh, fetch-description.sh" \
+check sometimes jq "check_harmony.sh, release_preflight.sh, run_on_game_runtime.sh, run_unit_tests.sh, fetch-description.sh, doctor.sh's check of the MCP servers" \
     "$package" has jq
 check sometimes curl "check_harmony.sh, fetch-description.sh" "$package" has curl
 check sometimes "uv and uvx" "release_preflight.sh, steam_workshop_update.py, test_tools.sh lint" \
@@ -172,11 +195,32 @@ check sometimes "the steamdown checkout" "steam_markup.sh, steam_changelog_check
 check sometimes "the report scripts in ~/.claude" "list_tasks.py, the move-to-mods skill, other skills that write reports" \
     "clone https://github.com/ilyvion/dot-claude to $HOME/.claude" \
     test -f "$HOME/.claude/scripts/report/report.py"
-check sometimes "gh (GitHub CLI)""the setup-github-repo skill, work on GitHub issues" "$package" has gh
+check sometimes "gh (GitHub CLI)" "the setup-github-repo skill, work on GitHub issues" "$package" has gh
+if has gh >/dev/null; then
+    check sometimes "a login to GitHub in gh" "the setup-github-repo skill, work on GitHub issues" \
+        "gh auth login; 'gh auth status' says what is wrong, such as no network connection" gh_logged_in
+fi
 check sometimes "magick (ImageMagick)" "cropping screenshots in live game checks" "$package" has magick
 check sometimes ssh-keygen "test_tools.sh scripts" "$package" has ssh-keygen
 check sometimes "PyYAML for python3" "test_tools.sh scripts" "$package" python3 -c "import yaml"
 check sometimes "Beautiful Soup (bs4) for python3" "html_to_steam.py" "$package" python3 -c "import bs4"
+
+# The programs that .mcp.json starts. Servers with a URL have none.
+if has jq >/dev/null; then
+    while IFS=$'\t' read -r server program; do
+        case "$server" in
+            gabs) needed_for="live game sessions by agents" source="https://github.com/pardeike/GABS" ;;
+            decompiler)
+                needed_for="looking up the game's code by agents"
+                source="https://github.com/pardeike/DecompilerServer"
+                ;;
+            *) needed_for="agents' $server tools" source="its website" ;;
+        esac
+        check sometimes "the $server MCP server" "$needed_for" \
+            "from $source, as $program, the path in $utils/.mcp.json" has "$program"
+    done < <(jq -r '.mcpServers | to_entries[] | select(.value.command) | [.key, .value.command] | @tsv' \
+        "$utils/.mcp.json")
+fi
 
 if [[ ${#missing_always[@]} -gt 0 ]]; then
     echo "Missing, and needed for every mod:"

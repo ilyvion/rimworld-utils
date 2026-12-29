@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests when build_all.sh deletes its folder of build logs, on a throwaway mod with fake build.sh,
-check_refs.sh and csharpier commands.
+"""Tests when build_all.sh deletes its folder of build logs, and which csharpier it formats with, on a
+throwaway mod with fake build.sh, check_refs.sh, dotnet and csharpier commands.
 
 Usage: scripts/build-tests/test_build_all.py
 """
@@ -28,7 +28,16 @@ echo "Stale: refs/Other.dll"
 exit 1
 """
 
+PINNED = re.search(r"(?m)^CSHARPIER=csharpier@([0-9.]+)$", SCRIPT.read_text("utf-8"))
+
 FAKE_CSHARPIER = """#!/usr/bin/env bash
+[[ "$1" != --version ]] || { echo "$INSTALLED_CSHARPIER"; exit; }
+echo "installed: $*"
+exit "${FORMAT_STATUS:-0}"
+"""
+
+FAKE_DOTNET = """#!/usr/bin/env bash
+echo "dotnet: $*"
 exit "${FORMAT_STATUS:-0}"
 """
 
@@ -49,6 +58,7 @@ class BuildLogs(unittest.TestCase):
         self.write("mod/scripts/build.sh", FAKE_BUILD)
         self.write("mod/scripts/check_refs.sh", FAKE_CHECK_REFS)
         self.write("bin/csharpier", FAKE_CSHARPIER)
+        self.write("bin/dotnet", FAKE_DOTNET)
         subprocess.run(["git", "init", "-q", self.base / "mod"], check=True)
 
     def write(self, path, text):
@@ -66,6 +76,7 @@ class BuildLogs(unittest.TestCase):
                 **inherited,
                 "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
                 "TMPDIR": str(self.temp),
+                "INSTALLED_CSHARPIER": "0.0.1",
                 **env,
             },
             stdin=subprocess.DEVNULL,
@@ -95,6 +106,17 @@ class BuildLogs(unittest.TestCase):
         output, left = self.build_all("--format", code=1, FORMAT_STATUS="1")
         self.assertEqual(left, [])
         self.assertIn("csharpier format: FAILED", output)
+
+    def test_another_version_of_csharpier_is_not_used(self):
+        output, _ = self.build_all("--format")
+        self.assertNotIn("installed: ", output)
+        self.assertRegex(output, r"(?m)^dotnet: tool exec --yes csharpier@[0-9.]+ -- format \.$")
+
+    def test_the_installed_csharpier_is_used_if_it_has_the_pinned_version(self):
+        self.assertIsNotNone(PINNED)
+        output, _ = self.build_all("--format", INSTALLED_CSHARPIER=PINNED[1])
+        self.assertIn("installed: format .\n", output)
+        self.assertNotIn("dotnet: ", output)
 
     def test_the_reference_check_is_printed_before_its_log_is_deleted(self):
         self.write("mod/.deps/originals_config.sh", "")

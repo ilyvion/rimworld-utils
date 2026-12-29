@@ -5,6 +5,8 @@ They use a copy of the script in a made-up folder layout, with fake programs as 
 apart from basic ones, so the result doesn't depend on what this computer has.
 """
 
+import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,9 +14,9 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent
-BASIC = "bash cat dirname env git readlink sed tr".split()
+BASIC = "bash cat dirname env git jq readlink sed tr".split()
 FAKES = (
-    "csharpier curl docker flatpak flock gamescope gh jq magick node pkill podman refasmer rg "
+    "curl docker flatpak flock gamescope gh magick node pkill podman refasmer rg "
     "ssh-keygen uv uvx"
 ).split()
 ALWAYS = "Missing, and needed for every mod:"
@@ -37,10 +39,31 @@ class DoctorTests(unittest.TestCase):
         self.harmony = self.base / "steamapps/workshop/content/294100/2009463077"
         self.harmony.mkdir(parents=True)
 
-        for name in ("doctor.sh", "launch_lib.sh", "setup_games.py"):
+        for name in ("doctor.sh", "launch_lib.sh", "setup_games.py", "build_all.sh"):
             self.write(self.utils / "scripts" / name, "")
             shutil.copy(SCRIPTS / name, self.utils / "scripts")
         self.write(self.utils / "global.json", "{}")
+
+        self.loader = self.base / "ld-linux.so.2"
+        self.write(self.loader, "")
+        setup_games = self.utils / "scripts/setup_games.py"
+        text, count = re.subn(
+            r'(?m)^LOADER = Path\(".*"\)$',
+            f'LOADER = Path("{self.loader}")',
+            setup_games.read_text("utf-8"),
+        )
+        self.assertEqual(count, 1)
+        self.write(setup_games, text)
+
+        self.servers = self.base / "servers"
+        for name in ("gabs", "decompiler"):
+            self.program(name, "exit 0", self.servers)
+        self.mcp_servers(
+            gabs={"command": str(self.servers / "gabs"), "args": ["server"]},
+            decompiler={"command": str(self.servers / "decompiler")},
+            web={"type": "http", "url": "http://localhost:1/mcp"},
+        )
+
         self.write(self.projects / "Third-Party/DevTools/DevTools/DevTools.csproj", "")
         self.write(
             self.projects / "ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", ""
@@ -61,6 +84,10 @@ class DoctorTests(unittest.TestCase):
         for name in FAKES:
             self.program(name, "exit 0")
         self.program("pgrep", "exit 0")
+        self.csharpier = re.search(
+            r"(?m)^CSHARPIER=csharpier@(.+)$", (SCRIPTS / "build_all.sh").read_text("utf-8")
+        )[1]
+        self.program("csharpier", f"echo {self.csharpier}")
         # Fails outside rimworld-utils, whose global.json decides which SDK is good enough.
         self.program("dotnet", '[[ -f global.json && "$1" == --version ]]')
         self.program("python3", '[[ "$2" != "import ${NO_MODULE:-none}" ]]')
@@ -81,6 +108,9 @@ class DoctorTests(unittest.TestCase):
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def mcp_servers(self, **servers):
+        self.write(self.utils / ".mcp.json", json.dumps({"mcpServers": servers}))
 
     def program(self, name, code, folder=None):
         path = (folder or self.bin) / name
@@ -134,19 +164,19 @@ class DoctorTests(unittest.TestCase):
         self.assertRegex(result.stdout, r"^\d+ checked, 0 missing\.\n$")
 
     def test_everything_missing_is_listed_at_once(self):
-        for name in ("csharpier", "jq", "refasmer"):
+        for name in ("flock", "jq", "refasmer"):
             (self.bin / name).unlink()
-        self.assert_missing(["csharpier"], ["refasmer", "jq"])
+        self.assert_missing(["flock (util-linux)"], ["refasmer", "jq"])
         output = self.doctor().stdout
         self.assertIn(
-            "  csharpier\n      Needed for: build_all.sh --format\n"
-            "      To get it: dotnet tool install --global csharpier\n",
+            "  flock (util-linux)\n      Needed for: installing a mod, launching the game\n"
+            "      To get it: with the system's package manager\n",
             output,
         )
         self.assertIn(" checked, 3 missing.\n", output)
 
     def test_every_program_is_checked(self):
-        for name in ("dotnet", "python3", "gpg", "flatpak-spawn", *FAKES):
+        for name in ("dotnet", "python3", "gpg", "flatpak-spawn", "csharpier", "jq", *FAKES):
             if name in ("docker", "podman"):
                 continue
             with self.subTest(program=name):
@@ -154,6 +184,43 @@ class DoctorTests(unittest.TestCase):
                 always, sometimes = self.missing()
                 self.assertTrue(always or sometimes)
                 (self.base / "away").rename(self.bin / name)
+
+    def test_another_version_of_csharpier_counts_as_missing(self):
+        self.program("csharpier", "echo 99.0.0")
+        self.assert_missing(sometimes=[f"csharpier {self.csharpier}"])
+        self.assertIn(f"--global csharpier --version {self.csharpier} ", self.doctor().stdout)
+
+    def test_mcp_servers(self):
+        (self.servers / "gabs").unlink()
+        (self.servers / "decompiler").chmod(0o644)
+        self.assert_missing(sometimes=["the gabs MCP server", "the decompiler MCP server"])
+        self.assertIn(str(self.servers / "gabs"), self.doctor().stdout)
+
+        self.mcp_servers(other={"command": "not-installed"}, found={"command": "jq"})
+        self.assert_missing(sometimes=["the other MCP server"])
+
+    def test_mcp_servers_are_not_listed_as_missing_without_jq(self):
+        (self.bin / "jq").unlink()
+        self.assert_missing(sometimes=["jq"])
+
+    def test_gh_login(self):
+        gh = '[[ "$*" == *--help ]] && { echo "$HELP"; exit; }; [[ "$*" == "$EXPECTED" ]]'
+        self.program("gh", gh)
+        status = "auth status --active --hostname github.com"
+        self.assert_missing(EXPECTED=status, HELP="--active")
+        self.assert_missing(EXPECTED=f"{status} --no-refresh", HELP="--active --no-refresh")
+        self.assert_missing(sometimes=["a login to GitHub in gh"], EXPECTED="nothing")
+
+    def test_a_missing_gh_is_listed_once(self):
+        (self.bin / "gh").unlink()
+        self.assert_missing(sometimes=["gh (GitHub CLI)"])
+        self.assertIn("Needed for: the setup-github-repo skill", self.doctor().stdout)
+
+    def test_the_32_bit_loader_matters_only_while_a_game_is_missing(self):
+        self.loader.unlink()
+        self.assert_missing()
+        shutil.rmtree(self.utils / "Games/1.4")
+        self.assert_missing(sometimes=["RimWorld 1.4", f"{self.loader} (32-bit glibc)"])
 
     def test_an_sdk_that_does_not_suit_global_json_is_missing(self):
         self.program("dotnet", "exit 1")
