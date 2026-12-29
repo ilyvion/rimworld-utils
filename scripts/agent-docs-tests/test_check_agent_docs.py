@@ -78,6 +78,7 @@ class CheckAgentDocsTests(unittest.TestCase):
             ".claude/skills/gone/",
             "rimworld-utils/gone.props",
             "../rimworld-utils/lore/gone.md",
+            "../../rimworld-utils/lore/gone.md",
             "/home/alex/Documents/Projects/RimWorld/rimworld-utils/lore/gone.md",
         ):
             self.assert_problem(f"Read `{path}`.", "gone" if "gone" in path else path)
@@ -87,6 +88,7 @@ class CheckAgentDocsTests(unittest.TestCase):
         self.assert_accepted(
             "`ui.md`, `lore/ui.md:12`, `../lore/ui.md`, `build.sh`, `.claude/skills/run/`",
             "`rimworld-utils/lore/ui.md` and `../rimworld-utils/scripts/build.sh`",
+            "`../../rimworld-utils/.claude/skills` and `../../rimworld-utils/lore/ui.md`",
             "`/home/alex/Documents/Projects/RimWorld/rimworld-utils/lore/ui.md`",
         )
 

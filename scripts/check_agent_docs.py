@@ -355,9 +355,10 @@ class Checker:
         folder = os.path.dirname(doc)
         beside = os.path.normpath(os.path.join(folder, path))
         if path.startswith("../") and beside not in self.files and beside not in self.folders:
-            if not path.startswith("../rimworld-utils/"):
+            # A symlink in a mod's subfolder has more than one "../" in its target.
+            if not re.match(r"(\.\./)+rimworld-utils/", path):
                 return self.resolve_outside(self.root.parent, path[3:], path, report)
-        path = re.sub(r"^(\.\./)?rimworld-utils/(?=.)", "./", path)
+        path = re.sub(r"^(\.\./)*rimworld-utils/(?=.)", "./", path)
         if "/" not in path:
             if not path.endswith((".md", ".py", ".sh")) or path.startswith("."):
                 return []

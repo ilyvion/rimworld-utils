@@ -103,7 +103,7 @@ When the lines at the end of a run are missing from `Test.log`:
 - Both the summary and the end line: the runner coroutine was aborted by an unhandled exception (a fixture constructor throws), the game crashed or hung, the log file is over `maxFileSize`, or there was nothing to run (exit code 2).
 - Only the end line: the run had no `--exit`. The runner then opens the Test Explorer window and the game keeps running.
 
-## Verified workflow (`run_tests.sh`; RealisticOrbitalTrade, 269 tests)
+## What a test launch does (`run_tests.sh`)
 
 `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite") runs `gabs-launch.sh --rimworld-version <version>` with `--test --exit`, `--test-plan <name> --exit` and/or `--where <filter>`, and waits for the result. Without a version it uses `RIMWORLD_VERSION` from `.vscode/build_config.sh` (default `1.7`).
 - `gabs-launch.sh` forwards those args to the game; when `--test` is present it adds `--pid <packageId from About/About.xml>`, writes `<installed mod folder>/Configs/UnitTestConfig.xml` (the project's own `Configs/UnitTestConfig.xml` if present, plus `<log><folder>.savedatafolder/<version></folder></log>`), and deletes any old `Test.log`. On 1.7 it also adds `-NoWindow`, which DevTools treats as `--exit`. Results: `.savedatafolder/<version>/Test.log`, next to `Player.log`.
@@ -112,6 +112,6 @@ When the lines at the end of a run are missing from `Test.log`:
     - A `*.Tests.dll` without a `DevTools.dll` aborts game startup on 1.7: `DefOfHelper.RebindAllDefOfs` throws `TypeLoadException: Could not load type 'DevTools.Testing.TestFixtureAttribute'`, the game resets `ModsConfig.xml` to Core and the DLCs, and the main menu is a black window.
     - Installing waits for the lock `Mods/.install-lock`, printing `Waiting for <mod> on RimWorld <version> (<folder>), which is being installed or started`. `gabs-launch.sh` holds it from its build's install step until the game has loaded (at most 5 minutes), or until a test plan has finished, so another mod's build can't delete the test assemblies of a game that is still starting, or replace a mod it is about to load.
     - Only one mod's tests are installed at a time. Other mods, and other versions of the same mod, need a rebuild before their tests run again. This includes RimTest Redux test assemblies, which are also named `*.Tests.dll`.
-- The old `Test.log` stays in place while `gabs-launch.sh` builds, and `run_tests.sh` ignores it; never delete a log yourself. Roughly 1-2 minutes end to end for ~270 tests.
+- The old `Test.log` stays in place while `gabs-launch.sh` builds, and `run_tests.sh` ignores it; never delete a log yourself.
 - Read the result: last line `Test runner finished. Result: Passed|Failed`, after the counts `run_tests.sh` prints: `Passed: <n>, Failed: <n>`, then `Skipped`, `Canceled`, `NotRun` and `Pending` when not zero (a plan's add up its jobs and their tests). Counts from the log via `rg -c --include-zero '<pattern>' .savedatafolder/<version>/Test.log` with the pattern `^--\t\[Passed\]` or `^--\t\[Failed\]` (tests) or `^\[Failed\]` (fixtures); failure detail follows each `[Failed]` line. With filters or `Test.Skip`, compare counts to the `[Test]` count in source.
-- Verified in a live run: `Test.log` location override via `<log><folder>` works; `warningsAllowed`/`errorsAllowed` entries are regexes matched against the logged text (partial match is enough); `-savedatafolder` does not affect `Test.log`.
+- `warningsAllowed`/`errorsAllowed` entries are regexes matched against the logged text (a partial match is enough).

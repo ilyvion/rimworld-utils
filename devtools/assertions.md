@@ -18,6 +18,7 @@ Full surface:
 | `IsEmpty<T>(IEnumerable<T>)` / `IsNotEmpty` | no elements / any element |
 | `All<T>(items, Func<T,bool>)`, `Any`, `None` | predicate quantifiers |
 | `T Throws<T>(Action, msg)` (`T : Exception`) | action throws `T` (or subtype); returns the exception |
+| `DoesNotThrow(Action, msg)` | action throws nothing; a thrown exception's text isn't in the failure, unlike one that the test method throws itself |
 
 Other test-control methods on `Test`: `Test.Fail(string message, string failureMessage = null)`, `Test.Fail(Exception)`, `Test.Skip(msg)`, `Test.Cancel(msg)` (all only set status; **the test method keeps executing**, `return` yourself), `Test.Current` (`ITestGroup`), `Test.Suspend(...)`.
 
@@ -40,8 +41,8 @@ All public unless noted.
 | `MockGameTicks(int)` / `MockAbsTicks(int)` | temporary `TicksGame` / `gameStartAbsTick` |
 | `RandBlockPersistent(uint seed)` | seed that survives frames; resets `Rand`'s iteration counter and restores seed and counter on dispose. Static `CurrentSeed`, `CurrentIterations` (setter internal) |
 | `ScopedMethodHook(MethodInfo original, HarmonyMethod prefix=null, postfix=null, finalizer=null)` | temporary Harmony patch |
-| `ScopedReferenceRollback<T, F>(T instance, string fieldName[, F newValue])` | temporary field override (`T : class`) |
-| `ScopedValueRollback<T>(ref T)` (`T : unmanaged`, unsafe) | restores value on dispose |
+| `ScopedFieldRollback<T, F>(T instance, string name[, F newValue])` | temporary field override, by the field's name (`T : class`) |
+| `ScopedRollback<T>(ref T reference[, T value])` (1.7 only, namespace `DevTools`) | restores the variable or field on dispose. A `ref struct`, so it can't be held across a `yield` |
 | `TickObserver<T>(T entity)`, `TickIntervalObserver<T>(T entity)` (`T : Entity`) | `.TickCount` of `Tick` / `TickInterval` calls |
 | `GenStepWarningDisabler` | suppresses `GenStep_Scatterer` warnings during map generation |
 | `StopOnDispose(Stopwatch)` | stopwatch scope |

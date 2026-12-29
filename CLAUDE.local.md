@@ -44,6 +44,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `.claude/skills/move-to-mods/move_entries.py`, or `~/.claude/scripts/report/` | `test_move_entries.py` next to it, which is skipped without `~/.claude/scripts/report/` |
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
+| `scripts/check_devtools_docs.py` | `scripts/devtools-docs-tests/test_check_devtools_docs.py` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` runs in its `testkit` group |
 | `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
@@ -70,6 +71,10 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/replay_warnings.py`, or the saved warnings in `Common.targets` | `scripts/build-tests/test_warning_replay.py`, and the last row |
 | The RimWorld version choices in `Common.props` | `scripts/build-tests/test_rimworld_versions.sh`, and the next row |
 | `Common.props`, `Common.targets` and other files that mods compile or import | `scripts/check_testkit.sh` imports them, but uses only some of their options, so build one mod that uses the changed part, from that mod's root |
+
+## Keeping `devtools/` up to date
+
+`devtools/` describes DevTools, which is developed in its own repository, `../Third-Party/DevTools`. `scripts/check_devtools_docs.py` lists what has been committed there since the two were last compared, and `scripts/test_tools.sh lint` prints the same as a note. If the task isn't about `devtools/`, only tell the user about the note. Otherwise compare the listed changes with `devtools/`, correct it, and run the script with `--mark-checked`. The commit that it records in `overview.md` is the only DevTools commit or version that `devtools/` names.
 
 ## Effect on the mods
 
