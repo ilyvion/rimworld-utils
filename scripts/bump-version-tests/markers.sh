@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests that every release marker in the BUMP_CHECK_MARKERS table is left out of what the release checks
-# look at, with a copy of the scripts whose table has one more marker.
+# Tests what the fingerprint of the release checks covers. That every release marker in the
+# BUMP_CHECK_MARKERS table is left out of it is tested with a copy of the scripts whose table has one more.
 #
 # Usage: scripts/bump-version-tests/markers.sh
 # shellcheck source=scripts/bump-version-tests/common.sh
@@ -37,6 +37,34 @@ touch xfull_suite .full_suite2 Source/.full_suite
 check "files with similar names count as untracked files"
 [ "$(fingerprint)" != "$before" ]
 check "files with similar names change the fingerprint"
+
+setup exclusions
+mkdir -p .savedatafolder/1.7/Config docs About/sub
+echo old | tee .savedatafolder/1.7/Config/Prefs.xml README.md docs/guide.md About/SteamDescription.txt >/dev/null
+git add . && git commit -qm "test: documentation"
+before=$(fingerprint)
+echo new | tee .savedatafolder/1.7/Config/Prefs.xml .savedatafolder/new README.md docs/guide.md docs/new.md \
+    About/SteamDescription.txt About/sub/SteamDescription.txt SteamDescription.txt >/dev/null
+[ -n "$before" ] && [ "$(fingerprint)" = "$before" ]
+check "documentation and .savedatafolder don't change the fingerprint"
+git add . && git commit -qm "test: more documentation"
+[ "$(fingerprint)" = "$before" ]
+check "committing them doesn't change the fingerprint"
+for file in Source/A.cs About/About.xml Source/SteamDescription.txt.cs Source/notes.md.txt \
+    Source/.savedatafolder/file OldSteamDescription.txt .savedatafolder2; do
+    before=$(fingerprint)
+    mkdir -p "$(dirname "$file")"
+    echo new >>"$file"
+    [ -n "$before" ] && [ "$(fingerprint)" != "$before" ]
+    check "$file changes the fingerprint"
+done
+before=$(fingerprint)
+git add . && git commit -qm "test: other files"
+[ "$(fingerprint)" = "$before" ]
+check "committing them doesn't change it again"
+rm Source/A.cs
+[ "$(fingerprint)" != "$before" ]
+check "deleting a file changes the fingerprint"
 
 setup gate
 touch .full_suite .rimbridge_run

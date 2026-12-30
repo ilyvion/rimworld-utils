@@ -1,7 +1,7 @@
 """Finds the parts of C# source text, for the scripts that rewrite it.
 
-Literals and comments count as one piece, so the brackets, commas and names in them are never taken
-for code. Something that is never closed reaches to the end of the text.
+Literals, comments and preprocessor lines count as one piece, so the brackets, commas and names in them
+are never taken for code. Something that is never closed reaches to the end of the text.
 """
 
 import itertools
@@ -40,7 +40,8 @@ def string_start(text, i):
 
 
 def is_raw(text, q):
-    return text.startswith('"""', q)
+    """Whether the quote at q opens a raw string; behind an @, more quotes are escaped ones."""
+    return text.startswith('"""', q) and "@" not in text[max(q - 2, 0):q]
 
 
 def string_parts(text, q, dollars, verbatim):
@@ -82,9 +83,14 @@ def skip_string(text, i):
     return string_parts(text, q, dollars, verbatim)[1]
 
 
+def is_preprocessor_line(text, i):
+    """Whether i is at the # that starts a preprocessor line."""
+    return text[i] == "#" and not text[text.rfind("\n", 0, i) + 1:i].strip(" \t\ufeff")
+
+
 def skip_trivia_or_literal(text, i):
-    """Returns the index after a comment, char or string starting at i, or None."""
-    if text.startswith("//", i):
+    """Returns the index after a comment, preprocessor line, char or string starting at i, or None."""
+    if text.startswith("//", i) or is_preprocessor_line(text, i):
         return skip_line_comment(text, i)
     if text.startswith("/*", i):
         return skip_block_comment(text, i)
@@ -140,11 +146,12 @@ TYPE_ARGUMENTS_RE = re.compile(rf"(?<=\w){TYPE_ARGUMENTS}(?=\s*(?:[(){{}}\[\],.;
 
 
 def ends_in_line_comment(code):
+    """Whether code added behind it would be in a comment, or in a preprocessor line."""
     i = 0
     while i < len(code):
         end = skip_trivia_or_literal(code, i)
         if end is not None and end >= len(code):
-            return code.startswith("//", i)
+            return code.startswith(("//", "#"), i)
         i = i + 1 if end is None else end
     return False
 
@@ -153,7 +160,7 @@ def split_arguments(text, i):
     """i after the opening parenthesis of a call; returns (arguments, index after the closing one),
     or None if it isn't closed.
 
-    An argument that ends in a line comment keeps the line break after it."""
+    An argument that ends in a line comment or preprocessor line keeps the line break after it."""
     close, commas = scan_code(text, i, ")")
     if close >= len(text):
         return None
@@ -165,12 +172,12 @@ def split_arguments(text, i):
 
 
 def outer_code(code):
-    """Returns the code without comments and without what is in brackets and literals."""
+    """Returns the code without comments and preprocessor lines, and without what is in brackets and literals."""
     code, out, i = TYPE_ARGUMENTS_RE.sub("", code), [], 0
     while i < len(code):
         end = skip_trivia_or_literal(code, i)
         if end is not None:
-            out.append(" " if code[i] == "/" else '""')
+            out.append(" " if code[i] in "/#" else '""')
             i = end
             continue
         out.append(code[i])

@@ -37,7 +37,8 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from csharp_code import (  # noqa: E402
-    is_raw, scan_code, skip_string, skip_trivia_or_literal, string_parts, string_start)
+    ends_in_line_comment, is_raw, scan_code, skip_string, skip_trivia_or_literal, split_arguments,
+    string_parts, string_start)
 
 # --- Generated source -----------------------------------------------------------------------------
 
@@ -213,16 +214,16 @@ class Converter:
         # A hole with an alignment or format (`{x,5:D}`) isn't a plain expression.
         if any(scan_code(text, a, ",:")[0] < b for a, b in holes):
             return None
-        close, commas = scan_code(text, m.end(), ")")
-        inner = text[m.end():close]
-        args = 0 if not inner.strip() else len(commas) + 1
-        if args != group.params:
+        call = split_arguments(text, m.end())
+        if not call or len(call[0]) != group.params:
             return None
+        after = call[1]
         arguments = [self.convert(a, b).strip() for a, b in holes]
-        if args:
-            arguments.append(self.convert(m.end(), close).strip())
+        if group.params:
+            last = self.convert(m.end(), after - 1).strip()
+            arguments.append(last + "\n" if ends_in_line_comment(last) else last)
         self.report["groups"] += 1
-        return f"{self.ld}.{group.member_path}({', '.join(arguments)})", close + 1
+        return f"{self.ld}.{group.member_path}({', '.join(arguments)})", after
 
     def key(self, start, end, value):
         """Replaces the key literal text[start:end]; returns (replacement, index after what it replaces)."""
@@ -231,16 +232,14 @@ class Converter:
         if m and accessor.member_path is None:
             self.report["grouped"].append(
                 f"{self.path}:{self.line(start)}: {value}: translated by a key group's method")
-        elif m:
-            close, commas = scan_code(self.text, m.end(), ")")
-            inner = self.text[m.end():close]
-            args = 0 if not inner.strip() else len(commas) + 1
+        elif m and (call := split_arguments(self.text, m.end())):
+            args, after = len(call[0]), call[1]
             if args == accessor.params:
                 replacement = f"{self.ld}.{accessor.member_path}"
                 if accessor.params:
-                    replacement += f"({self.convert(m.end(), close)})"
+                    replacement += f"({self.convert(m.end(), after - 1)})"
                 self.report["translate"] += 1
-                return replacement, close + 1
+                return replacement, after
             self.report["mismatches"].append(
                 f"{self.path}:{self.line(start)}: {value}: {args} argument(s), "
                 f"{accessor.params} placeholder slot(s)")
