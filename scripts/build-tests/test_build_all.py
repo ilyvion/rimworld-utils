@@ -41,8 +41,10 @@ echo "headers: $*"
 exit "${HEADERS_STATUS:-0}"
 """
 
+# Changes the file in REFORMATTED, as the formatter does with one that isn't formatted yet.
 FAKE_DOTNET = """#!/usr/bin/env bash
 echo "dotnet: $*"
+[[ -z "${REFORMATTED:-}" ]] || echo "// formatted" >> "$REFORMATTED"
 exit "${FORMAT_STATUS:-0}"
 """
 
@@ -129,6 +131,53 @@ class BuildLogs(unittest.TestCase):
         output, _ = self.build_all("--format")
         headers = output.index("headers: --apply --update-missing --if-used\n")
         self.assertLess(headers, output.index("dotnet: tool exec"))
+
+    def commit_in_2020(self, text):
+        """Commits Foo.cs as the author whose years update_headers.py keeps, and uses the real script."""
+        self.write("mod/scripts/update_headers.py", SCRIPT.with_name("update_headers.py").read_text("utf-8"))
+        self.write("mod/Foo.cs", text)
+        identity = {
+            f"GIT_{role}_{key}": value
+            for role in ("AUTHOR", "COMMITTER")
+            for key, value in (
+                ("NAME", "Alexander Krivács Schrøder"),
+                ("EMAIL", "alexschrod@gmail.com"),
+                ("DATE", "2020-06-01T12:00:00Z"),
+            )
+        }
+        for args in (["add", "Foo.cs"], ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=self.base / "mod", env={**os.environ, **identity}, check=True)
+
+    def test_a_file_that_only_the_formatter_changes_gets_the_current_year(self):
+        self.commit_in_2020(
+            "// Foo.cs\n// Copyright (c) 2020 Alexander Krivács Schrøder\n\nclass Foo { }\n"
+        )
+        self.build_all("--format", REFORMATTED="Foo.cs")
+        text = (self.base / "mod/Foo.cs").read_text("utf-8")
+        self.assertRegex(text, r"(?m)^// Copyright \(c\) 2020[–,] ?\d{4} Alexander")
+
+    def test_a_file_whose_header_was_corrected_before_the_formatter_changed_it_gets_the_current_year(self):
+        self.commit_in_2020(
+            "// Foo.cs\n// Copyright (c) 2019 Alexander Krivács Schrøder\n\nclass Foo { }\n"
+        )
+        self.build_all("--format", REFORMATTED="Foo.cs")
+        text = (self.base / "mod/Foo.cs").read_text("utf-8")
+        self.assertRegex(text, r"(?m)^// Copyright \(c\) 2020[–,] ?\d{4} Alexander")
+
+    def test_headers_are_corrected_once_if_the_formatter_changes_nothing(self):
+        self.commit_in_2020("class Foo { }\n")
+        self.write("mod/scripts/update_headers.py", FAKE_UPDATE_HEADERS)
+        output, _ = self.build_all("--format")
+        self.assertEqual(output.count("headers: "), 1)
+
+    def test_a_failure_to_correct_headers_after_formatting_fails_after_the_builds(self):
+        self.commit_in_2020("class Foo { }\n")
+        self.write(
+            "mod/scripts/update_headers.py",
+            "#!/usr/bin/env bash\n! rg -q formatted Foo.cs\n",
+        )
+        output, _ = self.build_all("--format", code=1, REFORMATTED="Foo.cs")
+        self.assertIn("update_headers.py: FAILED", output.split("=== Summary ===")[1])
 
     def test_headers_are_left_alone_without_format(self):
         output, _ = self.build_all()

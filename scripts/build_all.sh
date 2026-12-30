@@ -11,7 +11,8 @@
 # - --format: Correct and add the source files' filename and copyright headers, if the mod uses them
 #   (update_headers.py), run `csharpier format .` before building, and print `git status -s` before the
 #   summary. It uses the csharpier version below: the installed one if it has that version, or else one that
-#   dotnet downloads, which needs a network connection.
+#   dotnet downloads, which needs a network connection. If csharpier changes a tracked .cs file, the headers
+#   are corrected again after it, for the current year.
 #   A failure of either is printed and makes the script exit non-zero after the builds.
 # - --rebuild: Recompile every project (REBUILD=true for build.sh), for output that looks stale. Warnings
 #   don't need it: a project that isn't recompiled repeats its warnings (Common.targets).
@@ -77,8 +78,17 @@ if $format; then
     if [[ "csharpier@$(csharpier --version 2>/dev/null)" == "$CSHARPIER" ]]; then
         csharpier=(csharpier)
     fi
+    # Fails in a repository without commits, where every file counts as changed this year anyway.
+    uncommitted_code() { git diff --no-ext-diff HEAD -- '*.cs' 2>/dev/null || true; }
+    before="$(uncommitted_code)"
     "${csharpier[@]}" format . 2>&1 || format_failed=true
     echo
+    if [[ "$(uncommitted_code)" != "$before" ]]; then
+        # A committed file that the formatter changed needs the current year.
+        echo "=== update_headers.py, after formatting ==="
+        scripts/update_headers.py --apply --update-missing --if-used 2>&1 || headers_failed=true
+        echo
+    fi
 fi
 
 log_dir="$(mktemp -d "${TMPDIR:-/tmp}/build_all.XXXXXX")"
