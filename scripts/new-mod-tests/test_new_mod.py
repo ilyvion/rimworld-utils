@@ -176,6 +176,13 @@ class NewMod(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
         self.assertIn("The headers of all 3 .cs files are right.", check.stdout)
 
+    def test_the_source_files_have_no_hot_swap_attribute(self):
+        self.run_script(NAME)
+        for path in self.files():
+            if path.suffix == ".cs":
+                with self.subTest(file=path.name):
+                    self.assertNotIn("HotSwappable", path.read_text("utf-8"))
+
     def test_the_mod_is_complete_even_if_the_headers_cannot_be_added(self):
         # The years come from the history, so update_headers.py refuses a shallow clone.
         self.git("-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-q", "--allow-empty", "-m", "First")

@@ -258,15 +258,11 @@ internal partial class ${identifier}Mod
 
     protected override bool HasSettings => true;
 }
-
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-internal sealed class HotSwappableAttribute : Attribute { }
 EOF
 
 cat >"Source/$mod/Core/Settings.cs" <<EOF
 namespace $mod;
 
-[HotSwappable]
 internal class Settings : ModSettings
 {
     public override void ExposeData() => base.ExposeData();
