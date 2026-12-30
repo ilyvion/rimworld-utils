@@ -67,6 +67,11 @@ preflight 1.1.0
 exited 1 && logged "PROBLEM: CHANGELOG.md's Unreleased section has no entries."
 check "an Unreleased section without entries is a problem"
 
+setup mismatch
+preflight 1.0.1
+exited 1 && logged "PROBLEM: The changelog's Unreleased section (Added) calls for 1.1.0, not 1.0.1."
+check "another version than the changelog calls for is a problem"
+
 # Starts a scenario with a mod that supports these versions.
 setup_supporting() {
     setup "$1"

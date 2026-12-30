@@ -6,6 +6,8 @@
 # Usage: scripts/release_preflight.sh [<new-version>]
 #
 # Shows:
+#   - if CHANGELOG.md's Unreleased section calls for another version than <new-version>: a problem.
+#     bump_version.sh --help has the rule.
 #   - the Discord announcement made from CHANGELOG.md's Unreleased section, with <new-version> in its
 #     header; "---" separates its messages
 #   - what the release would change in the Workshop item's version tags and description, read from
@@ -59,6 +61,14 @@ fi
 
 problems=0
 problem() { echo "PROBLEM: $*"; problems=1; }
+
+if [[ $# -eq 1 ]]; then
+    mismatch="$(bump_check_version_mismatch "$1")"
+    if [[ -n "$mismatch" ]]; then
+        problem "$mismatch"
+        echo
+    fi
+fi
 
 echo "== Discord announcement"
 notes="$(scripts/unreleased_changelog.sh)"

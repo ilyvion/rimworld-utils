@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared by bump_version.sh, bump_reminder.sh, bump_check_note.sh and the bump-check-* skills' helper
-# scripts. Source it from a mod's repository root; it defines functions and variables only.
+# Shared by bump_version.sh, release_preflight.sh, bump_reminder.sh, bump_check_note.sh and the
+# bump-check-* skills' helper scripts. Source it from a mod's repository root; it defines functions and variables only.
 #
 # A release gate is satisfied by a marker file in the mod's root (BUMP_CHECK_MARKERS in lib.sh). The
 # skills write a marker with a `fingerprint:` line; a hand-made marker (`touch .full_suite`) has none
@@ -159,6 +159,48 @@ bump_check_clear_checked_notes() {
     done <<<"$files"
     if [[ "$left" -gt 0 ]]; then
         echo "$left note(s) for the in-game release check weren't marked as checked, and stay for the next release (scripts/bump_check_note.sh list)."
+    fi
+}
+
+# The names of the sections in CHANGELOG.md's Unreleased section, one per line.
+bump_check_unreleased_sections() {
+    scripts/unreleased_changelog.sh | sed -nE 's/^### +(.*[^[:space:]])[[:space:]]*$/\1/p'
+}
+
+# The version that CHANGELOG.md's Unreleased section calls for: the next patch version after the last
+# regular release if it only has Changed and Fixed, else the next minor version. Empty before the first
+# release, or if the section has no headings. A tag of the version $1, if given, doesn't count as the
+# last release. With --major as $1, it is the next major version, which is 0.(x+1).0 after 0.x.y.
+bump_check_next_version() {
+    local last_tag sections major minor patch breaking=false
+    if [[ "${1:-}" == --major ]]; then
+        breaking=true
+        shift
+    fi
+    last_tag="$(git describe --tags --abbrev=0 --match 'v*' --exclude 'v*-*' ${1:+--exclude "v$1"} 2>/dev/null || true)"
+    sections="$(bump_check_unreleased_sections)" || return 1
+    [[ "$last_tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ && -n "$sections" ]] || return 0
+    major=$((10#${BASH_REMATCH[1]}))
+    minor=$((10#${BASH_REMATCH[2]}))
+    patch=$((10#${BASH_REMATCH[3]}))
+    if [[ "$breaking" == true && "$major" -gt 0 ]]; then
+        echo "$((major + 1)).0.0"
+    elif [[ "$breaking" == true ]] || rg -qvx 'Changed|Fixed' <<<"$sections"; then
+        echo "$major.$((minor + 1)).0"
+    else
+        echo "$major.$minor.$((patch + 1))"
+    fi
+}
+
+# Says so if the regular release $1 isn't the version that the changelog calls for. Prints nothing if
+# it is, or if there is no such version.
+bump_check_version_mismatch() {
+    local expected sections
+    # bump_version.sh can overwrite an existing tag of the new version, which isn't the last release.
+    expected="$(bump_check_next_version "$1")" || return 1
+    if [[ -n "$expected" && "$1" != "$expected" ]]; then
+        sections="$(bump_check_unreleased_sections)" || return 1
+        echo "The changelog's Unreleased section (${sections//$'\n'/, }) calls for $expected, not $1."
     fi
 }
 

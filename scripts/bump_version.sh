@@ -2,10 +2,17 @@
 # Makes a release of the mod: sets the version, commits, and creates the signed tag that starts the
 # release workflow when pushed. Run it from the mod's root.
 #
-# Usage: scripts/bump_version.sh <new-version> [--yes] [--allow-staged] [--allow-dirty]
+# Usage: scripts/bump_version.sh <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty]
 #                                [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check]
-#                                [--skip-release-checks]
+#                                [--skip-release-checks] [--allow-version-mismatch]
 #        scripts/bump_version.sh -h|--help
+#
+# --next releases the version that the changelog's Unreleased section calls for: the next patch version
+# if that only has Changed and Fixed, else the next minor version. --next --major, for a release with
+# breaking changes, releases the next major version. In 0.x.y, x is raised for both major and minor
+# versions, so 1.0.0 has to be passed as a version. --next can't choose the version of a mod's first
+# release or of a pre-release. The script asks before it makes a regular release with
+# another version than this. --yes doesn't answer this question; --allow-version-mismatch does.
 #
 # A version with a suffix (1.2.0-beta.1) is a pre-release. The release workflow only publishes it on
 # GitHub, marked as a pre-release. The changelog in its tag lists the unreleased changes under its
@@ -29,9 +36,16 @@ skip_changelog_check="false"
 skip_refs_check="false"
 skip_harmony_check="false"
 skip_release_checks="false"
+allow_version_mismatch="false"
+choose_next="false"
+major_option=()
 args=()
 for arg in "$@"; do
-    if [[ "$arg" == "--yes" ]]; then
+    if [[ "$arg" == "--next" ]]; then
+        choose_next="true"
+    elif [[ "$arg" == "--major" ]]; then
+        major_option=(--major)
+    elif [[ "$arg" == "--yes" ]]; then
         auto_yes="true"
     elif [[ "$arg" == "--allow-staged" ]]; then
         allow_staged="true"
@@ -45,6 +59,8 @@ for arg in "$@"; do
         skip_harmony_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
         skip_release_checks="true"
+    elif [[ "$arg" == "--allow-version-mismatch" ]]; then
+        allow_version_mismatch="true"
     elif [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
         # The comment block at the top of this file.
         sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
@@ -77,9 +93,27 @@ if [[ -z "$(git tag -l 'v*' | rg -v -e '-')" ]]; then
     first_release="true"
 fi
 
+# --- Choose the new version for --next ---
+if [[ "$choose_next" != "true" && ${#major_option[@]} -gt 0 ]]; then
+    echo "--major only works with --next" >&2
+    exit 4
+fi
+if [[ "$choose_next" == "true" ]]; then
+    if [[ $# -gt 0 ]]; then
+        echo "Expected either --next or a version, got both: $*" >&2
+        exit 4
+    fi
+    next_version="$(bump_check_next_version "${major_option[@]}")"
+    if [[ -z "$next_version" ]]; then
+        echo "Can't choose the next version: there is no regular release yet, or the Unreleased section of $changelog_file has no '### ' headings. Pass the version instead."
+        exit 1
+    fi
+    set -- "$next_version"
+fi
+
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version> [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks]"
+    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks] [--allow-version-mismatch]"
     if [[ "$first_release" == "true" ]]; then
         echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
@@ -183,6 +217,24 @@ if [[ ${#due_removals[@]} -gt 0 ]]; then
     echo "Aborting: the [Obsolete] messages of these members say that they are gone by $new_version. Remove the members first:"
     printf '  %s\n' "${due_removals[@]}"
     exit 1
+fi
+
+# --- Ask about a version that doesn't fit the changelog ---
+if [[ "$choose_next" != "true" && "$prerelease" != "true" && "$first_release" != "true" \
+    && "$allow_version_mismatch" != "true" ]]; then
+    mismatch="$(bump_check_version_mismatch "$new_version")"
+    if [[ -n "$mismatch" ]]; then
+        echo "$mismatch"
+        ans=""
+        if [[ "$auto_yes" != "true" ]]; then
+            # Without input, read fails, which counts as a no.
+            read -r -p "Release as $new_version anyway? [y/N] " ans || true
+        fi
+        case "$ans" in
+            [yY]|[yY][eE][sS]) ;;
+            *) echo "Aborting (pass --allow-version-mismatch to release as $new_version anyway)."; exit 1 ;;
+        esac
+    fi
 fi
 
 # --- Today date ---

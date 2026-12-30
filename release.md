@@ -8,7 +8,7 @@ The steps of a release, in order. Run the commands from the mod's root. Agents o
 | 2 | Push `rimworld-utils` if it has unpushed commits: the mods' workflows use its pushed `main` | user, or agent when asked |
 | 3 | `/bump-check-full-suite`, then `/bump-check-rimbridge` | user types them |
 | 4 | `scripts/release_preflight.sh <version>`, and the Steam login check | user or agent; the login check runs on GitHub |
-| 5 | `scripts/bump_version.sh <version>` | user, or agent when asked |
+| 5 | `scripts/bump_version.sh --next`, or with a version in place of `--next` | user, or agent when asked |
 | 6 | `git push --follow-tags`, and the wiki's push | user, or agent when asked |
 | 7 | The release workflow, which the tag's push starts | GitHub |
 
@@ -36,7 +36,7 @@ Each skill writes a marker file in the mod's root when everything passed, and `b
 
 ## 4. Rehearse
 
-`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. A `SteamDescription.txt` over Steam's limit is a problem. It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
+`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. A `SteamDescription.txt` over Steam's limit is a problem, and so is another version than the changelog calls for (see step 5). It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
 
 For a mod that supports 1.7, it is also a problem if the installed game is another build than the one `AssetPackBaker` was last compared with, since the release's textures may then differ from the game's own. Run `scripts/check_asset_pack_baker.sh`. If the packs are the same, change the build in `AssetPackBaker/Waylith/NOTICE.md` in `rimworld-utils`; if not, that file says how to bring `AssetPackBaker` up to date. Push `rimworld-utils` before the release.
 
@@ -67,6 +67,8 @@ These parts can't be rehearsed: SteamCMD's login and upload, GitHub's check of t
 
 It makes these checks, in this order, and then sets the version in `About/About.xml` and `Directory.Build.props`, gives the changelog's Unreleased section the version and date, commits, and creates the signed tag. It pushes nothing except the wiki, if the user agrees to that. If a step fails, such as signing the tag, it undoes its changes.
 
+`--next` releases the version that the changelog calls for, by the rule in the table. From 1.0.0 on, add `--major` when the release has breaking changes, which the changelog's sections don't show: 1.2.3 becomes 2.0.0. In 0.x.y, x is raised for both major and minor versions, and y for patches. Pass a version for a mod's first release, for 1.0.0, for a pre-release, or to release as another version.
+
 | Check | To pass it anyway |
 | --- | --- |
 | The version is valid and wasn't released before | |
@@ -76,6 +78,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 | No unstaged changes or untracked files | `--allow-dirty`: they are left out of the release |
 | There are commits since the last release | |
 | No `[Obsolete]` message in the source says `Will be removed in X.Y.0.` with the new version or an earlier one | |
+| The version is the one that the changelog's Unreleased section calls for: the next patch version if it only has `Changed` and `Fixed`, else the next minor version. Not checked for a pre-release or a mod's first release | answer the prompt, or `--allow-version-mismatch`, which an agent only passes when the user has confirmed the version |
 | The tag doesn't exist yet | answer the prompt, which overwrites it |
 | The changelog's repository URL is that of `origin` | |
 | The changelog has entries, and passes `changelog_lint.py` and `steam_changelog_check.sh` | `--skip-changelog-check` |
@@ -84,7 +87,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 | The markers aren't stale | answer the prompt |
 | The Harmony mod has all the Harmony API that the built assemblies use (`check_harmony.sh`), and isn't missing | `--skip-harmony-check` |
 
-`--yes` answers the prompts: it overwrites an existing tag and accepts stale markers, but doesn't push the wiki.
+`--yes` answers the prompts: it overwrites an existing tag and accepts stale markers, but doesn't accept a version that the changelog doesn't call for, and doesn't push the wiki.
 
 **Pre-releases:** a version with a suffix, such as `1.2.0-beta.1`, is only published on GitHub, marked as a pre-release. It needs the same markers, but its changelog doesn't have to fit Steam's limit. A second commit moves its changes back to Unreleased.
 

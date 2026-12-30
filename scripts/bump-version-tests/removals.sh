@@ -39,13 +39,13 @@ check "it stops a later minor version"
 bump_to 2.0.0
 stopped
 check "it stops a later major version"
-bump_to 1.0.1
+bump_to 1.0.1 --allow-version-mismatch
 exited 0 && tagged 1.0.1
 check "it doesn't stop an earlier version"
 
 setup_member later 1.10.0
 add_member 2.0.0
-bump_to 1.9.0
+bump_to 1.9.0 --allow-version-mismatch
 exited 0 && tagged 1.9.0
 check "versions are compared as numbers, and later removals are left out"
 git commit -q --allow-empty -m "test: change"
