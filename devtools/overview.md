@@ -1,6 +1,6 @@
 # DevTools (SmashPhil): overview and discovery
 
-<!-- devtools checked: cf19fa8b18992a6d2f4b2e2cb53b6178c7e8f637 -->
+<!-- devtools checked: e14d316aae1294a73a5d6d6d0cde68309b0f06c9 -->
 
 **DevTools** (https://github.com/ilyvion/SmashPhil-DevTools, a fork of SmashPhil/DevTools, branch `develop`, C# namespace `DevTools`/`DevTools.Testing`) runs RimWorld mod unit tests in-game; it replaces **RimTest Redux** (`../RimTest`, `[TestSuite]`/`[Test]`, fluent `Assert.That(..)`). `devtools/` describes DevTools as its source has it; what is marked _(unverified in a live run)_ was only read there, not tried. `scripts/check_devtools_docs.py` lists what has changed in DevTools since the two were last compared, and the names in code here that don't exist. Paths in parentheses are relative to the DevTools repo root; the library lives in `DevTools/`.
 
@@ -25,7 +25,7 @@ Subsystems (each is an `IDevTool` registered per running mod, and only if that m
 
 `DevTools.TestAdapter/` is a separate net10.0 project: a VSTest adapter for `dotnet test` and IDE test explorers _(unverified in a live run)_. Discovery reads the JSON manifest that the game writes. When there is none, or its game version or mod list differs from `ModsConfig.xml`, it first launches the game with `--test-discovery=<packageId> -QuitAfterBoot -Headless`; a rebuilt test assembly alone doesn't cause that, so new tests stay missing until the manifest is deleted. Without a manifest, it reads the test assembly itself, which finds no tests with `[ParametersSource]` or `[DefsSource]` and names tests without their class, so running a selection of them matches nothing. Execution launches the game with `--pid <id> --test --port <port> --session <id> --exit`, the flags for the window mode (`-NoWindow --no-audio` for `NoWindow`, `-Headless` for `Headless`, none for the others), and either `--test-file <file>` for selected tests or `--where` with the assembly's module and the `dotnet test --filter` expression, and receives results over TCP. From the `TestRunParameters` in the run settings it reads `DevTools.PackageId` and `DevTools.RimWorldExePath`, which are required, `DevTools.AutoRecacheOnBuild` (default `true`; `false` never launches the game for discovery) and `DevTools.WindowMode` (`Windowed`, `Minimized`, `NoWindow`, the default, or `Headless`); `Directory.Build.props` points `RunSettingsFilePath` at `.runsettings` in the folder above the repo.
 
-`Test_DevTools/` holds DevTools' own in-game tests, built into `..\1.7\Assemblies\` _(unverified in a live run)_.
+`Test_DevTools/` holds DevTools' own in-game tests, built for 1.7 into `..\1.7\Assemblies\` with the same `Lib.Harmony` version as DevTools. To run them, compile them into a mod's test project whose assembly is named `Test_DevTools` (they use DevTools' internals) and that defines `UNITY_ASSERTIONS` (without it, the `Assert` calls are compiled out and every test passes).
 
 The `feature/quickactions` (startup actions), `multiple-pids` (`;`-separated `--pid`, work in progress) and `microbenchmarks` / `parametric-tests` branches are unmerged; `develop` is the default branch and the only one described here.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Lists what changed in DevTools since the files in devtools/ were last compared with its source, and the
-names in devtools/ that don't exist.
+"""Lists what changed in DevTools since the files in devtools/ were last compared with its source, the names
+in devtools/ that don't exist, and the DevTools projects with another Harmony version than Common.props.
 
 Usage: scripts/check_devtools_docs.py [--mark-checked]
 
@@ -16,11 +16,14 @@ A name is a capitalized word in code in devtools/*.md. It has to occur in that c
 names, with or without the "Attribute" suffix, in TestKit/ or scripts/, or in OTHER_NAMES below. The public
 methods of DevTools' Expect that assertions.md doesn't name are listed too.
 
+The Harmony package and version for RimWorld 1.7 has to be the same in Common.props and, in that commit, in
+DevTools' project and that of its tests.
+
 It always checks rimworld-utils itself, also when called through a mod's scripts symlink.
 
 Exit codes: 0 nothing to report, or DevTools isn't on this machine; 1 something changed, the recorded commit
-no longer exists, or a name is unknown or missing; 2 usage error, no valid comment in overview.md, no
-methods found in Expect.cs, or git failed.
+no longer exists, a name is unknown or missing, or a Harmony version differs; 2 usage error, no valid
+comment in overview.md, no methods found in Expect.cs, no Harmony version found, or git failed.
 """
 
 import io
@@ -28,6 +31,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +40,9 @@ OVERVIEW = ROOT / "devtools" / "overview.md"
 # The parts of DevTools that devtools/ describes.
 PATHS = ["DevTools", "DevTools.TestAdapter", "Directory.Build.props"]
 EXPECT = "DevTools/Testing/Expect.cs"
+# DevTools' projects that reference Harmony.
+HARMONY_PROJECTS = ["DevTools/DevTools.csproj", "Test_DevTools/Test_DevTools.csproj"]
+QUOTED_VERSION_RE = re.compile(r"'(\d+\.\d+)'")
 WORD_RE = re.compile(r"[A-Za-z_]\w*")
 NAME_RE = re.compile(r"\b[A-Z]\w+")
 INLINE_CODE_RE = re.compile(r"(`+)(.+?)\1")
@@ -147,6 +154,43 @@ def name_problems(commit):
     return problems
 
 
+def harmony_for_1_7(name, text):
+    """The Harmony package and version that an MSBuild file references for RimWorld 1.7."""
+
+    def search(element):
+        versions = QUOTED_VERSION_RE.findall(element.get("Condition", ""))
+        if versions and "1.7" not in versions:
+            return
+        package = element.get("Include", "")
+        if element.tag == "PackageReference" and package in ("Lib.Harmony", "Lib.Harmony.Ref"):
+            yield f"{package} {element.get('Version')}"
+        for child in element:
+            yield from search(child)
+
+    try:
+        found = list(search(ElementTree.fromstring(text.lstrip("\ufeff"))))
+    except ElementTree.ParseError as error:
+        raise RuntimeError(f"{name} isn't valid XML: {error}") from error
+    if not found:
+        raise RuntimeError(f"found no Harmony version for 1.7 in {name}")
+    return ", ".join(found)
+
+
+def harmony_problems(commit):
+    expected = harmony_for_1_7("Common.props", (ROOT / "Common.props").read_text(encoding="utf-8"))
+    different = [
+        f"{project}: {harmony}"
+        for project in HARMONY_PROJECTS
+        if (harmony := harmony_for_1_7(project, git("show", f"{commit}:{project}"))) != expected
+    ]
+    if not different:
+        return []
+    return [
+        f"DevTools has another Harmony for RimWorld 1.7 than Common.props, which has {expected}.\n"
+        "Change it on DevTools' fork/rimworld-1.6 branch:\n" + indent("\n".join(different))
+    ]
+
+
 def indent(text):
     return "\n".join(f"  {line}" for line in text.splitlines())
 
@@ -178,7 +222,7 @@ def main(args):
     if uncommitted:
         print(f"Uncommitted changes in DevTools, which aren't compared:\n{indent(uncommitted)}")
 
-    problems = name_problems(head)
+    problems = name_problems(head) + harmony_problems(head)
     if problems:
         print("\n".join(problems))
 

@@ -20,6 +20,29 @@ EXPECT = """public static class Expect
 }
 """
 
+# Each has a version for 1.6 that must not be compared with the one for 1.7.
+COMMON_PROPS = """<Project>
+  <Choose>
+    <When Condition="'$(RimWorldVersion)' == '1.7'">
+      <ItemGroup><PackageReference Include="Lib.Harmony" Version="[3.0.0]"><ExcludeAssets>runtime</ExcludeAssets></PackageReference></ItemGroup>
+    </When>
+    <When Condition="'$(RimWorldVersion)' == '1.6'">
+      <ItemGroup><PackageReference Include="Lib.Harmony" Version="[2.4.2]" /></ItemGroup>
+    </When>
+  </Choose>
+</Project>
+"""
+DEVTOOLS_PROJECT = """\ufeff<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <ItemGroup Condition=" '$(RimWorldVersion)' == '1.6' "><PackageReference Include="Lib.Harmony.Ref" Version="2.4.3" /></ItemGroup>
+  <ItemGroup Condition=" '$(RimWorldVersion)' == '1.7' "><PackageReference Include="Lib.Harmony" Version="[3.0.0]" /></ItemGroup>
+</Project>
+"""
+TESTS_PROJECT = """<Project>
+  <ItemGroup><PackageReference Include="Lib.Harmony" Version="[3.0.0]" /></ItemGroup>
+</Project>
+"""
+
 
 class CheckDevToolsDocsTests(unittest.TestCase):
     def setUp(self):
@@ -34,6 +57,10 @@ class CheckDevToolsDocsTests(unittest.TestCase):
 
         self.devtools.mkdir(parents=True)
         self.git("init", "-q", "-b", "develop")
+        self.common_props = self.base / "rimworld-utils" / "Common.props"
+        self.common_props.write_text(COMMON_PROPS, encoding="utf-8")
+        self.write("DevTools/DevTools.csproj", DEVTOOLS_PROJECT)
+        self.write("Test_DevTools/Test_DevTools.csproj", TESTS_PROJECT)
         self.checked = self.commit("DevTools/Testing/Expect.cs", EXPECT)
         self.document("assertions.md", "`AreEqual<T>(T expected, T actual)`, `Throws`\n")
         self.record(self.checked)
@@ -182,6 +209,29 @@ class CheckDevToolsDocsTests(unittest.TestCase):
         self.record(self.commit("DevTools/Testing/Expect.cs", "moved"))
         self.document("assertions.md", "")
         self.assert_result(2, "found no public methods", self.run_check())
+
+    def test_other_harmony_version_than_common_props(self):
+        self.common_props.write_text(COMMON_PROPS.replace("3.0.0", "3.0.1"), encoding="utf-8")
+        result = self.run_check()
+        self.assert_result(1, "Lib.Harmony [3.0.1]", result)
+        self.assertIn("  DevTools/DevTools.csproj: Lib.Harmony [3.0.0]\n", result.stdout)
+        self.assertIn("  Test_DevTools/Test_DevTools.csproj: Lib.Harmony [3.0.0]\n", result.stdout)
+        self.assertNotIn("2.4", result.stdout)
+
+    def test_other_harmony_package_in_one_project(self):
+        project = TESTS_PROJECT.replace('"Lib.Harmony" Version="[3.0.0]"', '"Lib.Harmony.Ref" Version="2.4.3"')
+        self.record(self.commit("Test_DevTools/Test_DevTools.csproj", project))
+        result = self.run_check()
+        self.assert_result(1, "  Test_DevTools/Test_DevTools.csproj: Lib.Harmony.Ref 2.4.3\n", result)
+        self.assertNotIn("DevTools/DevTools.csproj", result.stdout)
+
+    def test_harmony_version_for_1_6_is_not_compared(self):
+        self.common_props.write_text(COMMON_PROPS.replace("2.4.2", "2.5.0"), encoding="utf-8")
+        self.assert_result(0, "no committed changes", self.run_check())
+
+    def test_project_without_harmony_is_an_error(self):
+        self.record(self.commit("DevTools/DevTools.csproj", "<Project />"))
+        self.assert_result(2, "found no Harmony version for 1.7 in DevTools/DevTools.csproj", self.run_check())
 
     def test_unknown_argument(self):
         self.assert_result(2, "Usage:", self.run_check("--unknown"))
