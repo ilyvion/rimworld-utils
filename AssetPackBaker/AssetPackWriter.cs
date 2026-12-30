@@ -1,3 +1,6 @@
+// AssetPackWriter.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Buffers.Binary;
 using System.IO.Hashing;
 using System.Security.Cryptography;

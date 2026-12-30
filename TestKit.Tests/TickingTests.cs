@@ -1,3 +1,6 @@
+// TickingTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using DevTools.Testing;
 using static ilyvion.TestKit.TestScene;
 

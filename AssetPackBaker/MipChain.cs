@@ -1,3 +1,6 @@
+// MipChain.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using AssetPackBaker.Waylith;
 
 namespace AssetPackBaker;

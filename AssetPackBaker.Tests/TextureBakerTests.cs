@@ -1,3 +1,6 @@
+// TextureBakerTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Buffers.Binary;
 
 namespace AssetPackBaker.Tests;

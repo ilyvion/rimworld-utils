@@ -1,3 +1,6 @@
+// SmokeTestMod.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System;
 using System.Collections.Generic;
 using System.IO;

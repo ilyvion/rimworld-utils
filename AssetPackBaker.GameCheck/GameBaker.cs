@@ -1,3 +1,6 @@
+// GameBaker.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Collections;
 using System.Reflection;
 using System.Runtime.InteropServices;

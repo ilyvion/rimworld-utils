@@ -1,3 +1,6 @@
+// IncrementalCachingTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using LanguageDataGenerator.Tests;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

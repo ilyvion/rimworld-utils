@@ -18,6 +18,7 @@ The steps of a release, in order. Run the commands from the mod's root. Agents o
 
 - `scripts/doc_check.sh` checks that `About/About.xml` and `Directory.Build.props` have the same version, that `<modVersion>` is in the right place and form, and that `SteamDescription.txt` is within Steam's limit and names no RimWorld version.
 - `scripts/changelog_lint.py` and `scripts/steam_changelog_check.sh` check the changelog. `bump_version.sh` runs both again.
+- `scripts/update_headers.py --check --if-used` checks the filename and copyright lines at the top of the `.cs` files, in a mod where most files have them. `bump_version.sh` runs it again. Correct them with `scripts/update_headers.py --apply --update-missing` before the release checks (step 3), since a change to a source file makes their markers stale.
 - `scripts/check_harmony.sh` compares the Harmony API that the built assemblies use with the installed Harmony mod's, for each supported RimWorld version. `bump_version.sh` runs it again. Mods compile against the version that `Common.props` pins, which can be newer than the one players have.
 - `scripts/bump_reminder.sh <text>` leaves a reminder for the next release at any time. `bump_version.sh` shows the reminders and refuses to run until their file is deleted; it prints the command for that.
 
@@ -63,6 +64,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 | The tag doesn't exist yet | answer the prompt, which overwrites it |
 | The changelog's repository URL is that of `origin` | |
 | The changelog has entries, and passes `changelog_lint.py` and `steam_changelog_check.sh` | `--skip-changelog-check` |
+| The `.cs` files have the right filename and copyright lines (`update_headers.py --check`), if most of them have the copyright line | `--skip-headers-check` |
 | The Laboratory version that the mod requires was released at least 24 hours ago, so that Steam has given it to players (`check_laboratory_release.py`). Not checked for a pre-release | answer the prompt, or `--allow-recent-laboratory`, which an agent only passes when the user has agreed to it |
 | The mod builds against the current versions of the mods it references (`check_refs.sh`, if it has `.deps/originals_config.sh`) | `--skip-refs-check` |
 | The markers exist | `--skip-release-checks`, or `touch` one to skip only its check |

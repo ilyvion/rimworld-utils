@@ -1,3 +1,6 @@
+// Ui.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace LoreSamples.Ui.LetterWithButtons
 {
     // sample: ui.md: For a letter with buttons of its own #1

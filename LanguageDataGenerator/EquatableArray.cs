@@ -1,3 +1,6 @@
+// EquatableArray.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Collections;
 
 namespace LanguageDataGenerator;

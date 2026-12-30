@@ -4,9 +4,9 @@
 # the current folder.
 #
 # Usage: scripts/bump_version.sh <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty]
-#                                [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check]
-#                                [--skip-release-checks] [--allow-version-mismatch]
-#                                [--allow-recent-laboratory] [--dry-run]
+#                                [--skip-changelog-check] [--skip-headers-check] [--skip-refs-check]
+#                                [--skip-harmony-check] [--skip-release-checks]
+#                                [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]
 #        scripts/bump_version.sh -h|--help
 #
 # --next releases the version that the changelog's Unreleased section calls for: the next patch version
@@ -41,6 +41,7 @@ auto_yes="false"
 allow_staged="false"
 allow_dirty="false"
 skip_changelog_check="false"
+skip_headers_check="false"
 skip_refs_check="false"
 skip_harmony_check="false"
 skip_release_checks="false"
@@ -63,6 +64,8 @@ for arg in "$@"; do
         allow_dirty="true"
     elif [[ "$arg" == "--skip-changelog-check" ]]; then
         skip_changelog_check="true"
+    elif [[ "$arg" == "--skip-headers-check" ]]; then
+        skip_headers_check="true"
     elif [[ "$arg" == "--skip-refs-check" ]]; then
         skip_refs_check="true"
     elif [[ "$arg" == "--skip-harmony-check" ]]; then
@@ -128,7 +131,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks] [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]"
+    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-headers-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks] [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]"
     if [[ "$first_release" == "true" ]]; then
         echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
@@ -319,6 +322,12 @@ if [[ "$skip_changelog_check" != "true" ]]; then
         echo "Aborting: the changelog has the problems above (pass --skip-changelog-check to release anyway)."
         exit 1
     fi
+fi
+
+# --- Check the filename and copyright headers, in a mod that uses them ---
+if [[ "$skip_headers_check" != "true" ]] && ! scripts/update_headers.py --check --if-used; then
+    echo "Aborting: the check of the source files' headers failed (pass --skip-headers-check to release anyway)."
+    exit 1
 fi
 
 # --- Ask about a Laboratory version that players may not have yet ---

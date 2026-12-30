@@ -1,3 +1,6 @@
+// UnionModel.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using LanguageDataGenerator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests when build_all.sh deletes its folder of build logs, and which csharpier it formats with, on a
-throwaway mod with fake build.sh, check_refs.sh, dotnet and csharpier commands.
+"""Tests when build_all.sh deletes its folder of build logs, and how it corrects headers and formats, on a
+throwaway mod with fake build.sh, check_refs.sh, update_headers.py, dotnet and csharpier commands.
 
 Usage: scripts/build-tests/test_build_all.py
 """
@@ -36,6 +36,11 @@ echo "installed: $*"
 exit "${FORMAT_STATUS:-0}"
 """
 
+FAKE_UPDATE_HEADERS = """#!/usr/bin/env bash
+echo "headers: $*"
+exit "${HEADERS_STATUS:-0}"
+"""
+
 FAKE_DOTNET = """#!/usr/bin/env bash
 echo "dotnet: $*"
 exit "${FORMAT_STATUS:-0}"
@@ -58,6 +63,7 @@ class BuildLogs(unittest.TestCase):
         self.write("mod/scripts/lib.sh", SCRIPT.with_name("lib.sh").read_text("utf-8"))
         self.write("mod/scripts/build.sh", FAKE_BUILD)
         self.write("mod/scripts/check_refs.sh", FAKE_CHECK_REFS)
+        self.write("mod/scripts/update_headers.py", FAKE_UPDATE_HEADERS)
         self.write("bin/csharpier", FAKE_CSHARPIER)
         self.write("bin/dotnet", FAKE_DOTNET)
         subprocess.run(["git", "init", "-q", self.base / "mod"], check=True)
@@ -118,6 +124,21 @@ class BuildLogs(unittest.TestCase):
         output, _ = self.build_all("--format", INSTALLED_CSHARPIER=PINNED[1])
         self.assertIn("installed: format .\n", output)
         self.assertNotIn("dotnet: ", output)
+
+    def test_headers_are_corrected_before_formatting(self):
+        output, _ = self.build_all("--format")
+        headers = output.index("headers: --apply --update-missing --if-used\n")
+        self.assertLess(headers, output.index("dotnet: tool exec"))
+
+    def test_headers_are_left_alone_without_format(self):
+        output, _ = self.build_all()
+        self.assertNotIn("headers: ", output)
+
+    def test_a_failure_to_correct_headers_fails_after_the_builds(self):
+        output, left = self.build_all("--format", code=1, HEADERS_STATUS="4")
+        self.assertEqual(left, [])
+        self.assertIn("warning CS0001: from 1.7", output)
+        self.assertIn("update_headers.py: FAILED", output.split("=== Summary ===")[1])
 
     def test_the_reference_check_is_printed_before_its_log_is_deleted(self):
         self.write("mod/.deps/originals_config.sh", "")

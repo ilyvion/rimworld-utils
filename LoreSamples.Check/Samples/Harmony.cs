@@ -1,3 +1,6 @@
+// Harmony.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace LoreSamples.Harmony_.ReplaceCallSites
 {
     // sample: harmony.md: Change specific call sites with a transpiler

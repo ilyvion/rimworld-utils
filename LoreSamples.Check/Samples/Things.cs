@@ -1,3 +1,6 @@
+// Things.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace LoreSamples.Things.BlueprintStuff
 {
     static class Sample

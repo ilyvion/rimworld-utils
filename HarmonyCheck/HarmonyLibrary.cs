@@ -1,3 +1,6 @@
+// HarmonyLibrary.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;

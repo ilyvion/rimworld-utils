@@ -1,3 +1,6 @@
+// StateRestorerTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace TestKit.Tests;
 
 public sealed class StateRestorerTests

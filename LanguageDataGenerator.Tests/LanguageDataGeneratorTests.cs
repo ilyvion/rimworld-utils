@@ -1,3 +1,6 @@
+// LanguageDataGeneratorTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Globalization;
 using System.Reflection;
 using Microsoft.CodeAnalysis;

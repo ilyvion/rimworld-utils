@@ -1,3 +1,8 @@
+// globalusings.cs
+// Copyright (c) 2025–2026 Alexander Krivács Schrøder
+
+// Every mod compiles this file. Keep it read-only (chmod a-w): an IDE's "remove unnecessary usings" fix would
+// otherwise edit it to fit the one project that is open.
 #pragma warning disable IDE0005 // Using directive is unnecessary.
 global using System.Collections;
 global using System.Globalization;

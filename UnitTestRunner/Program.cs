@@ -1,3 +1,6 @@
+// Program.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 // Runs the xunit tests of an assembly in this process, for scripts/run_unit_tests.sh, which starts it with
 // scripts/run_on_game_runtime.sh: 'dotnet test' can't run tests on the game's runtime.
 //

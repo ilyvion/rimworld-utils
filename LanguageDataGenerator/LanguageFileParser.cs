@@ -1,3 +1,6 @@
+// LanguageFileParser.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Text.RegularExpressions;
 using System.Xml;
 using Microsoft.CodeAnalysis;

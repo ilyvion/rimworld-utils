@@ -1,3 +1,6 @@
+// SampleMod.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace AssetPackBaker.GameCheck;
 
 /// <summary>

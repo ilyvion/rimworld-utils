@@ -1,3 +1,6 @@
+// TaggedUnionGenerator.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;

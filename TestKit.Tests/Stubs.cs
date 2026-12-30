@@ -1,3 +1,6 @@
+// Stubs.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 // Stand-ins for the game, Unity and DevTools members that the linked TestKit files use.
 
 namespace UnityEngine

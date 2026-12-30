@@ -1,3 +1,6 @@
+// DeclaredVersion.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;

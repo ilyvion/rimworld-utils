@@ -1,3 +1,6 @@
+// TextureBaker.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Runtime.InteropServices;
 using AssetPackBaker.Waylith;
 using StbImageSharp;

@@ -1,3 +1,6 @@
+// Images.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;

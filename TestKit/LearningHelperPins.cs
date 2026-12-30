@@ -1,3 +1,6 @@
+// LearningHelperPins.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace ilyvion.TestKit;
 
 /// <summary>

@@ -1,3 +1,6 @@
+// ObsoleteRemovalAnalyzerTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;

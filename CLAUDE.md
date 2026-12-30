@@ -77,6 +77,10 @@ Avoid a Harmony prefix that always returns `false`: it silently disables the ori
 
 Files don't `using Verse;`/`RimWorld`/`UnityEngine`/`HarmonyLib` etc. because shared global usings provide them. **Do not investigate where a type comes from**; if a `using` is missing, the compiler will say so.
 
+### Filename and copyright headers
+
+In a mod whose `.cs` files start with their name and a copyright line, `scripts/build_all.sh --format` adds and corrects these lines from the git history (`scripts/update_headers.py`). Don't write or edit them by hand, except for lines that name other authors, which the script never touches. Mark a folder of other people's code as `linguist-vendored` in `.gitattributes` to have the script skip it.
+
 ### Translations
 
 - Add every new text to all of the project's languages, not just English.
@@ -166,7 +170,7 @@ Launch and drive a live game with the `run` skill, only when asked to; running t
 - Defs, XML patches, `About.xml`, and adding, removing or renaming a translation key or changing its placeholders need a build too. Rewording existing translation text or editing documentation needs no build or test run.
 - While iterating, build only the version you test on, with `OBJ_DIR=obj/agent scripts/build.sh <version>`. With `--release` before the version, it only compiles the Release build, without installing it. Never run `dotnet build` on a mod directly: it doesn't wait for other sessions' builds, and overlapping builds can damage each other's files. The user's IDE uses `obj/<version>`: sharing it causes `CS0009: ... Image is too small` and missing-type errors, so never build into, delete or clean it.
 - Don't build before a test run or GABS launch, which build the launched version themselves.
-- When the change is otherwise done, run `OBJ_DIR=obj/agent scripts/build_all.sh --format` once: it formats the code with `csharpier format .`, builds every supported version, and prints each one's warnings and errors and a summary. Don't pipe its short output through `tail`. Run it again only if fixing what it reports changes code.
+- When the change is otherwise done, run `OBJ_DIR=obj/agent scripts/build_all.sh --format` once: it corrects the source files' headers if the mod uses them, formats the code with `csharpier format .`, builds every supported version, and prints each one's warnings and errors and a summary. Don't pipe its short output through `tail`. Run it again only if fixing what it reports changes code.
 - Builds are incremental, and still report all of the mod's current warnings. If the output looks stale, `--rebuild` (`REBUILD=true` for `build.sh`) recompiles everything; don't delete `obj/agent` unless that doesn't help.
 - `scripts/hot-reload.sh` is the user's interactive tool, and doesn't replace a build or test run.
 

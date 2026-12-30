@@ -1,3 +1,6 @@
+// ModCheckTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace HarmonyCheck.Tests;
 
 public sealed class ModCheckTests : IDisposable

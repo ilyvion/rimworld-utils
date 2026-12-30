@@ -1,3 +1,6 @@
+// ModCheck.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;

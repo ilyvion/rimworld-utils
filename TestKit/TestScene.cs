@@ -1,3 +1,6 @@
+// TestScene.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using DevTools;
 using DevTools.Testing;
 using RimWorld.Planet;

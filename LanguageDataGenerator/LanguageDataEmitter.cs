@@ -1,3 +1,6 @@
+// LanguageDataEmitter.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;

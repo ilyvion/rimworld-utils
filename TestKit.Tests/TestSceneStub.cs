@@ -1,3 +1,6 @@
+// TestSceneStub.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using DevTools.Testing;
 
 // The stubs hold static state, as the game does.

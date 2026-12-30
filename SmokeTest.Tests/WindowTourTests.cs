@@ -1,3 +1,6 @@
+// WindowTourTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 namespace SmokeTest.Tests;
 
 public class WindowTourTests

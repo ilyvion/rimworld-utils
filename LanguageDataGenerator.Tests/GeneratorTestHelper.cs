@@ -1,3 +1,6 @@
+// GeneratorTestHelper.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using System.Collections.Immutable;
 using System.Reflection;
 using Microsoft.CodeAnalysis;

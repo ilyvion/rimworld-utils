@@ -8,10 +8,11 @@
 #
 # Usage: build_all.sh [--format] [--rebuild] [version...]
 # - version...: Build only these versions.
-# - --format: Run `csharpier format .` before building and print `git status -s` before the summary. It uses
-#   the csharpier version below: the installed one if it has that version, or else one that dotnet
-#   downloads, which needs a network connection.
-#   A formatter failure is printed and makes the script exit non-zero after the builds.
+# - --format: Correct and add the source files' filename and copyright headers, if the mod uses them
+#   (update_headers.py), run `csharpier format .` before building, and print `git status -s` before the
+#   summary. It uses the csharpier version below: the installed one if it has that version, or else one that
+#   dotnet downloads, which needs a network connection.
+#   A failure of either is printed and makes the script exit non-zero after the builds.
 # - --rebuild: Recompile every project (REBUILD=true for build.sh), for output that looks stale. Warnings
 #   don't need it: a project that isn't recompiled repeats its warnings (Common.targets).
 # OBJ_DIR is passed on to build.sh. The user's own mods that this one depends on are installed too, but
@@ -64,8 +65,13 @@ if [[ ${#versions[@]} -eq 0 ]]; then
     exit 1
 fi
 
+headers_failed=false
 format_failed=false
 if $format; then
+    # Before the formatter, so that it formats what this adds.
+    echo "=== update_headers.py ==="
+    scripts/update_headers.py --apply --update-missing --if-used 2>&1 || headers_failed=true
+    echo
     echo "=== csharpier format . ==="
     csharpier=(dotnet tool exec --yes "$CSHARPIER" --)
     if [[ "csharpier@$(csharpier --version 2>/dev/null)" == "$CSHARPIER" ]]; then
@@ -126,6 +132,9 @@ fi
 
 echo
 echo "=== Summary ==="
+if $headers_failed; then
+    echo "update_headers.py: FAILED"
+fi
 if $format_failed; then
     echo "csharpier format: FAILED"
 fi
@@ -146,6 +155,6 @@ if [[ ${#failed[@]} -eq 0 ]]; then
     rm -rf "$log_dir"
 fi
 
-[[ ${#failed[@]} -eq 0 ]] && ! $format_failed
+[[ ${#failed[@]} -eq 0 ]] && ! $headers_failed && ! $format_failed
 exit
 }

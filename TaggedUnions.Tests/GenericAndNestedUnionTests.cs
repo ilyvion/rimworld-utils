@@ -1,3 +1,6 @@
+// GenericAndNestedUnionTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using Microsoft.CodeAnalysis;
 using Xunit;
 

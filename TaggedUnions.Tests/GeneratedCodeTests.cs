@@ -1,3 +1,6 @@
+// GeneratedCodeTests.cs
+// Copyright (c) 2026 Alexander Krivács Schrøder
+
 using Xunit;
 
 namespace TaggedUnions.Tests;
