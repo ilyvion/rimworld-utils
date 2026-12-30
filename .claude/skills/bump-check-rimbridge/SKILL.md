@@ -8,7 +8,7 @@ effort: high
 
 # Release check: in-game verification of unreleased changes
 
-`bump_version.sh` refuses to release without a `.rimbridge_run` file in the mod's root. This skill earns it: each change since the last release that unit tests can't check, seen working in a live game. `rimbridge.sh` (next to this file, reachable from the mod as `.claude/skills/bump-check-rimbridge/rimbridge.sh`) gathers the changes and writes the files below. Run it from the mod's repository root.
+`bump_version.sh` refuses to release without a `.rimbridge_run` file in the mod's root. This skill earns it: each change since the last release that unit tests can't check, seen working in a live game. `${CLAUDE_SKILL_DIR}/rimbridge.sh`, `rimbridge.sh` below, gathers the changes and writes the files below. Run it by its full path, from the mod's repository root.
 
 The marker records a fingerprint of the mod's files (documentation excluded); `bump_version.sh` asks for confirmation if they changed after the check. **Don't fix what you find as part of this skill**; report it.
 
@@ -53,7 +53,7 @@ The launch for these items also shows whether the game starts without errors or 
 **Keep going until every item on the checklist is checked or blocked** (section 3 defines blocked). Don't stop to report progress, offer to continue, or ask about the marker while an item that can be checked is left.
 
 1. Enable the installed mods the checklist needs, without asking: with the game stopped, copy `.savedatafolder/<version>/Config/ModsConfig.xml` to the scratchpad, then add their package IDs in lowercase, dependencies first and before the mod under test. After the last launch, with the game stopped, restore the copy.
-2. Invoke the `run` skill with the Skill tool, then launch and connect by following its "Prerequisites", "Launching", "Waiting for the game to be ready" and "Attention items" sections. For the `gameId`, `games_list`, then `games_show` to confirm the entry's `workingDir` is this repository; don't assume it equals the directory name.
+2. Invoke the `run` skill with the Skill tool, then launch and connect as the `run` skill's "Prerequisites", "Launching", "Waiting for the game to be ready" and "Attention items" sections say. For the `gameId`, `games_list`, then `games_show` to confirm the entry's `workingDir` is this repository; don't assume it equals the directory name.
 3. Version: CLAUDE.md, "Live game checks", says which versions to check. Versions before 1.6 are never checked in game; problems there are fixed when players report them. Leave what only affects them off the checklist, and mention it in the report as 'Not checked (before 1.6)'; it isn't a blocked item, and needs no question to the user.
 4. Get a colony: load a save from `.savedatafolder/<version>/Saves/` if one suits, otherwise start a new game through the bridge's tools (`games_tool_names` with a `query` such as `game`, `debug` or `colony`). Don't delete or overwrite saves you didn't create.
 5. For each item: drive the game to it (debug actions to spawn things or advance time, UI targets to open windows and click), take a screenshot (`rimworld/take_screenshot`) and look at it, and read the log (`rimbridge/list_logs`) for errors and warnings since the last check. Record for each item what you did and what you saw. Judge the result by the thing itself (the setting's value, the control in the screenshot), not by an indirect sign such as a screenshot's file size.
@@ -70,7 +70,7 @@ The launch for these items also shows whether the game starts without errors or 
    - `laboratory/click_screen_point` ("Shared tools" in `bridge-tools.md`) is for a one-off click that no other tool can make, or when the click itself is what's being checked. Don't drive a check with a series of them: each needs a screenshot or layout to aim and another to see the effect, which costs many tokens.
    - Never write a temporary helper mod or patch the mod under test for a check.
    - Adding a companion tool isn't fixing a problem, so it's allowed in this skill. It does change the mod's files, which makes `.full_suite` outdated: say so in the report, with the tools you added. Don't commit them.
-10. Stop the game following the run skill's "Stopping" section, unless you are about to ask the user to look at something in it.
+10. Stop the game following the `run` skill's "Stopping" section, unless you are about to ask the user to look at something in it.
 
 ## 3. Finish
 
@@ -89,7 +89,7 @@ The report always covers the whole release: after a recheck, take over the lines
 Both commands read the report from stdin, and each removes the other's file:
 
 ```bash
-.claude/skills/bump-check-rimbridge/rimbridge.sh partial <<'EOF'
+${CLAUDE_SKILL_DIR}/rimbridge.sh partial <<'EOF'
 Checked on 1.7, save <name>.
 - OK: <change>: <what you did and saw>
 - Covered by tests: <change> (<test class>)

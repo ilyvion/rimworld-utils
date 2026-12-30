@@ -86,6 +86,10 @@ Run only what covers the change, and run independent checks at the same time. `s
 
 `devtools/` describes DevTools, which is developed in its own repository, `../Third-Party/DevTools`. `scripts/check_devtools_docs.py` lists what has been committed there since the two were last compared, the names in code in `devtools/` that don't exist, and the methods of `Expect` that `assertions.md` lacks. A name from the game, a mod or an example goes in the script's `OTHER_NAMES`. `scripts/test_tools.sh lint` prints the same as a note. If the task isn't about `devtools/`, only tell the user about the note. Otherwise compare the listed changes with `devtools/`, correct it, and run the script with `--mark-checked`. The commit that it records in `overview.md` is the only DevTools commit or version that `devtools/` names.
 
+## Naming a skill's own files
+
+A `SKILL.md` names the scripts and templates in its folder as `${CLAUDE_SKILL_DIR}/<file>`, which Claude Code replaces with the folder's path when the skill starts. It does so only in `SKILL.md`, not in other files of the skill.
+
 ## Effect on the mods
 
 The mods use this directory's working tree through symlinks and imports, so an edit takes effect in all of them at once, before it is committed. Another session may be running a script while you edit it: the `{ }` group around each script makes Bash read it whole first, so only runs that start later use the edit. Their GitHub workflows use the pushed `main`.

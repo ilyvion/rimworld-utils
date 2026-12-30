@@ -20,11 +20,9 @@ The raw arguments are: $ARGUMENTS
 Run both, from the mod's root, in parallel:
 
 ```
-.claude/skills/laboratory-opportunities/laboratory_features.py [--since <version>] > <scratchpad>/features.md; echo "exit $?"
+${CLAUDE_SKILL_DIR}/laboratory_features.py [--since <version>] > <scratchpad>/features.md; echo "exit $?"
 OBJ_DIR=obj/agent scripts/build_all.sh > <scratchpad>/build.log 2>&1; rg 'LAB000|: error |=== Summary|^\d\.\d: ' <scratchpad>/build.log | sort -u
 ```
-
-If the mod's `.claude/skills` doesn't have the script, call it in `../rimworld-utils/.claude/skills/laboratory-opportunities/`.
 
 The script checks the def and the Laboratory classes and fields that the mod's XML uses. The build checks the C# code, and the XML more thoroughly, with nested fields and enum values.
 

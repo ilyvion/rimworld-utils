@@ -104,6 +104,23 @@ class CheckAgentDocsTests(unittest.TestCase):
         self.assert_accepted("`details/more.md`", name=name)
         self.assert_problem("`details/gone.md`", "details/gone.md", name=name)
 
+    def test_checks_paths_in_the_skills_own_folder(self):
+        name = ".claude/skills/run/SKILL.md"
+        self.write("repo/.claude/skills/run/tool.py", '"--known"\n')
+        self.assert_accepted(
+            "Run `${CLAUDE_SKILL_DIR}/tool.py --known` or `python3 ${CLAUDE_SKILL_DIR}/tool.py`.",
+            "```bash\n${CLAUDE_SKILL_DIR}/tool.py --known >x\n```",
+            "`${CLAUDE_SKILL_DIR}/<file>`",
+            name=name,
+        )
+        self.assert_problem("`${CLAUDE_SKILL_DIR}/gone.py`", ".claude/skills/run/gone.py doesn't exist", name=name)
+        self.assert_problem("`${CLAUDE_SKILL_DIR}/tool.py --gone`", "tool.py has no option --gone", name=name)
+
+    def test_reports_the_skills_own_folder_outside_a_skill_file(self):
+        for name in (".claude/skills/run/details/more.md", "devtools/doc.md"):
+            self.assert_problem("`${CLAUDE_SKILL_DIR}/details/more.md`", "only in a SKILL.md", name=name)
+            self.assert_accepted("`${CLAUDE_SKILL_DIR}` and `${CLAUDE_SKILL_DIR}/<file>`", name=name)
+
     def test_reports_options_that_a_script_does_not_have(self):
         for command in (
             "scripts/build.sh --gone",
@@ -120,6 +137,7 @@ class CheckAgentDocsTests(unittest.TestCase):
             "`scripts/build.sh | sort --unique`",
             "`scripts/build.sh; dotnet build --property`",
             "`scripts/build.sh '--quoted'`",
+            "`scripts/build.sh --format $(rg --files .)`",
         )
 
     def write_sections(self):
@@ -158,6 +176,26 @@ class CheckAgentDocsTests(unittest.TestCase):
             '`ui.md`, and "Elsewhere" in `other.md`',
             '# Doc\n\nSee "Doc" above.',
         )
+
+    def test_checks_sections_named_after_a_skill(self):
+        self.write("repo/.claude/skills/run/SKILL.md", "# Run\n\n## Launching\n\n## 2. Stopping the game\n")
+        self.assert_accepted(
+            'Follow the `run` skill\'s "Launching" and "Stopping the game" sections.',
+            'The `run` skill\'s "every change" rule.',
+        )
+        for text in (
+            'as the `run` skill\'s "Gone" step does',
+            'the `run` skill\'s "Launching", "Stopping the game" and "Gone" sections',
+        ):
+            self.assert_problem(text, 'the skill run has no section "Gone"')
+        self.assert_problem('The `gone` skill\'s "Launching" section.', "the skill gone is neither")
+
+    def test_checks_sections_of_personal_skills_only_where_they_are(self):
+        text = 'The `address-task` skill\'s "Gone" section.'
+        self.assert_accepted(text)
+        self.write("home/.claude/skills/address-task/SKILL.md", "## Here\n")
+        self.assert_problem(text, 'the skill address-task has no section "Gone"')
+        self.assert_accepted('The `address-task` skill\'s "Here" section.')
 
     def test_does_not_take_other_quoted_text_for_a_section(self):
         self.write_sections()

@@ -9,7 +9,7 @@ effort: medium
 
 # Release check: full test suite
 
-`bump_version.sh` refuses to release without a `.full_suite` file in the mod's root. This skill earns it: every test run the release needs, passed on the current code. `full_suite.sh` (next to this file, reachable from the mod as `.claude/skills/bump-check-full-suite/full_suite.sh`) lists the runs, runs each, records its result and writes the marker. Run it from the mod's repository root.
+`bump_version.sh` refuses to release without a `.full_suite` file in the mod's root. This skill earns it: every test run the release needs, passed on the current code. `${CLAUDE_SKILL_DIR}/full_suite.sh`, `full_suite.sh` below, lists the runs, runs each, records its result and writes the marker. Run it by its full path, from the mod's repository root.
 
 Each result counts until a file that can affect that run changes: a changed in-game test repeats the suites and the test plans that can run it, but no unit tests or smoke runs, while a change to the mod itself repeats everything. The script decides this (its header has the rules). Don't change code during the check. **Don't fix failures as part of this skill**; report them.
 

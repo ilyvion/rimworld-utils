@@ -25,9 +25,9 @@ Record the starting point, to compare with in step 5: the number of test methods
 
 ## 1. Add the project
 
-In the mod's root, with `S=../rimworld-utils/.claude/skills/add-unit-tests`:
+In the mod's root:
 
-1. Copy `$S/UnitTests.csproj.template` to `Source/<Mod>.UnitTests/<Mod>.UnitTests.csproj`. Replace `__MOD__` with the project's name and `__SLN__` with the solution's.
+1. Copy `${CLAUDE_SKILL_DIR}/UnitTests.csproj.template` to `Source/<Mod>.UnitTests/<Mod>.UnitTests.csproj`. Replace `__MOD__` with the project's name and `__SLN__` with the solution's.
    - Keep the reasons in its comments; each setting there prevents a specific failure.
    - Delete the `ilyvion.Laboratory` reference `Update` if the mod doesn't set `UseLaboratory`.
 2. Add `AssemblyInfo.cs` with `[assembly: CollectionBehavior(DisableTestParallelization = true)]`, and a comment saying why, if any test replaces static state. DevTools runs tests one at a time, so keep it unless you checked them all.
@@ -40,7 +40,7 @@ In the mod's root, with `S=../rimworld-utils/.claude/skills/add-unit-tests`:
 Let the compiler sort the tests; don't classify them by reading:
 
 ```bash
-python3 $S/convert_tests.py Source/<Mod>.UnitTests $(rg --files Source/<Mod>.Tests -g '*Tests.cs' -g '!**/obj/**')
+python3 ${CLAUDE_SKILL_DIR}/convert_tests.py Source/<Mod>.UnitTests $(rg --files Source/<Mod>.Tests -g '*Tests.cs' -g '!**/obj/**')
 dotnet build -nologo -v q --property RimWorldVersion=1.7 --property BaseIntermediateOutputPath=obj/agent/1.7/ Source/<Mod>.UnitTests/*.csproj 2>&1 |
   sed 's/ \[.*//;s/.*UnitTests\///' | rg ': error' | sort -u
 ```

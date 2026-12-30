@@ -6,7 +6,7 @@ description: "Move a RimWorld mod's code from string translation keys (\"Key\".T
 
 # Converting a mod to LanguageData
 
-`LanguageDataGenerator/GUIDE.md` (in rimworld-utils) describes what the generator produces; read it first. `convert_langdata.py`, next to this file, does the rewriting.
+`LanguageDataGenerator/GUIDE.md` (in rimworld-utils) describes what the generator produces; read it first. `${CLAUDE_SKILL_DIR}/convert_langdata.py` does the rewriting.
 
 **Keep token use low.** The script edits files without you reading them. Don't `Read` converted files or print `git diff`; use `git diff --shortstat`, and open a file only when a build error names it.
 
@@ -24,7 +24,7 @@ For each project:
 If `Directory.Build.props` has no `<LanguageDataStripPrefixes>`, run:
 
 ```bash
-python3 ../rimworld-utils/.claude/skills/convert-langdata/convert_langdata.py --suggest-prefix .
+python3 ${CLAUDE_SKILL_DIR}/convert_langdata.py --suggest-prefix .
 ```
 
 It groups the keys by their first dot-separated part and prints the longest prefix each group shares. If one prefix covers nearly all keys (it's normally the mod's name, like `ColonyManagerRedux.` or `ilyvion.Laboratory.`; leave out any parts after the name), add `<LanguageDataStripPrefixes>Prefix.</LanguageDataStripPrefixes>` to the `PropertyGroup` after the `Common.props` import. Otherwise, ask the user which prefixes to strip; several can be given, separated by `;`.
@@ -34,7 +34,7 @@ It groups the keys by their first dot-separated part and prints the longest pref
 The projects must build first. Pass every project from step 1 in one call:
 
 ```bash
-python3 ../rimworld-utils/.claude/skills/convert-langdata/convert_langdata.py Source/A Source/B
+python3 ${CLAUDE_SKILL_DIR}/convert_langdata.py Source/A Source/B
 ```
 
 It builds each project once (a minute or so each; intermediate output goes to `obj/agent/langdata/`) and prints one summary line per project, plus a `left-out group` line for each key group whose enum the project can't use, a `mismatch` line for each `Translate` call whose argument count doesn't match the key's placeholders, a `grouped key` line for each literal of a key a key group covers, and a `dynamic key` line for each key built at runtime. What it changes:

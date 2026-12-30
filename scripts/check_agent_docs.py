@@ -10,9 +10,10 @@ Reports each:
   relative link to a file that doesn't exist
   path in code (`...` or a shell code block) to a file or folder that doesn't exist
   --option after a script's name, in the same command, that the script doesn't contain
-  section, named as `file.md`, "Name" or "Name" in `file.md` or "Name" below, that isn't a heading, bold
-    text, a table cell or the start of a list item in that file
+  section, named as `file.md`, "Name" or "Name" in `file.md` or the `name` skill's "Name" or "Name" below,
+    that isn't a heading, bold text, a table cell or the start of a list item in that file
   skill, named as `name` skill or `/name`, that doesn't exist
+  path in ${CLAUDE_SKILL_DIR} outside a SKILL.md, where Claude Code doesn't replace it
   lore hint that ~/.claude/hooks/suggest-lore.py can't use
   lore entry that doesn't have the format that lore-format.md describes
 
@@ -49,6 +50,8 @@ PERSONAL_SKILLS = {
 }
 # Folders that a mod has its own version of.
 MOD_FOLDERS = {".deps"}
+# Claude Code replaces this in a SKILL.md with the folder that the file is in.
+SKILL_FOLDER = "${CLAUDE_SKILL_DIR}/"
 # Where the repositories are on the user's machine.
 CANONICAL_PARENT = "/home/alex/Documents/Projects/RimWorld/"
 
@@ -70,7 +73,7 @@ SKILL_RE = re.compile(r"((?:`[a-z0-9-]+`(?:, (?:and |or )?| and | or ))*`[a-z0-9
 SLASH_COMMAND_RE = re.compile(r"/([a-z][a-z0-9-]*)(?=\s|$)")
 TOKEN_RE = re.compile(r"[^\s'\"`()\[\]|;,=&]+")
 QUOTED_RE = re.compile(r"'[^']*'|\"[^\"]*\"")
-SEPARATOR_RE = re.compile(r"\s\|\s|;|&&|\|\|")
+SEPARATOR_RE = re.compile(r"\s\|\s|;|&&|\|\||\$\(")
 OPTION_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 
 HEADING_RE = re.compile(r"#{1,6}\s+(.+?)(?:\s+#+)?\s*$")
@@ -85,6 +88,8 @@ SECTIONS_AFTER_DOC_RE = re.compile(
     rf"{DOC_NAME}(?: in `[^`]+`)?[^\"`|.;]{{0,20}}?(?P<sections>{SECTIONS})(?! in `?{DOC_NAME})"
 )
 SECTIONS_BEFORE_DOC_RE = re.compile(rf"(?P<sections>{SECTIONS}) in `?{DOC_NAME}")
+# the `run` skill's "Name"
+SECTIONS_AFTER_SKILL_RE = re.compile(rf"`([a-z0-9-]+)` skill's (?P<sections>{SECTIONS})")
 # Not '"Name" below means …', which defines a term.
 SECTIONS_HERE_RE = re.compile(rf"(?P<sections>{SECTIONS}) (?:below|above)\b(?! means\b)")
 
@@ -176,11 +181,17 @@ class Checker:
                     report(number, f"the link's target {target} doesn't exist")
 
     def check_sections(self, doc, line, report):
-        for pattern in (SECTIONS_AFTER_DOC_RE, SECTIONS_BEFORE_DOC_RE, SECTIONS_HERE_RE):
+        for pattern in (SECTIONS_AFTER_DOC_RE, SECTIONS_BEFORE_DOC_RE, SECTIONS_AFTER_SKILL_RE, SECTIONS_HERE_RE):
             for reference in pattern.finditer(line):
                 if pattern is SECTIONS_HERE_RE:
                     name = os.path.basename(doc)
                     files = [self.root / doc]
+                elif pattern is SECTIONS_AFTER_SKILL_RE:
+                    name = f"the skill {reference[1]}"
+                    # check_skill reports a missing skill.
+                    folder = self.root if reference[1] in self.skills else self.home
+                    file = folder / ".claude" / "skills" / reference[1] / "SKILL.md"
+                    files = [file] if file.is_file() else []
                 else:
                     name = reference.groups()[0 if pattern is SECTIONS_AFTER_DOC_RE else -1]
                     # A missing file is reported where the docs name it in code or a link.
@@ -341,7 +352,13 @@ class Checker:
     def resolve(self, doc, token, report):
         """Returns the files that a word of a command can mean, and reports a path that doesn't exist."""
         path = re.sub(r"(#.*|:\d+)$", "", token).rstrip(".:")
+        in_skill_folder = path.startswith(SKILL_FOLDER)
+        if in_skill_folder:
+            path = f"{os.path.dirname(doc)}/{path.removeprefix(SKILL_FOLDER)}"
         if re.search(r"[<>*{}$…\\]|\.\.\.|://", path):
+            return []
+        if in_skill_folder and os.path.basename(doc) != "SKILL.md":
+            report(f"Claude Code replaces {SKILL_FOLDER.rstrip('/')} only in a SKILL.md")
             return []
         path = path.removeprefix(CANONICAL_PARENT + "rimworld-utils/")
         if path.startswith(CANONICAL_PARENT):

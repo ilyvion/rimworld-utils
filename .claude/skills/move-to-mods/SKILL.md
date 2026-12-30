@@ -18,7 +18,7 @@ The raw arguments are: $ARGUMENTS
 
 Two scripts read and write the reports. Never read a whole report, and never write one by hand:
 
-- `move_entries.py`, next to this file, for everything that involves several reports. `SCRIPT` below is `.claude/skills/move-to-mods/move_entries.py`, or `../rimworld-utils/.claude/skills/move-to-mods/move_entries.py` if the project's `.claude/skills` doesn't have it. `--help` lists its commands.
+- `${CLAUDE_SKILL_DIR}/move_entries.py`, for everything that involves several reports. `SCRIPT` below. `--help` lists its commands.
 - `~/.claude/scripts/report/report.py`, for a single report. `REPORT_PY` below.
 
 ## 1. Find the entries
