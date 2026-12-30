@@ -36,10 +36,11 @@ It prints the passed and failed counts (and skipped, canceled or not run ones, i
 
 ### Test history
 
-Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, a fingerprint of the code, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
+Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, a fingerprint of the code, the game and the mods, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
 
 - A failed run prints how many of the last 20 runs of each failed test failed, and with which seeds. The runs can be of different code, so a test that is being fixed has failures too. `flaky` after a test means that it both passed and failed with the same code: repeat the failure with one of the seeds before looking for the cause in your change.
-- "The same code" is that of the mod and of the user's other mods that are installed with it. An update of the game or of a Workshop mod, or a changed mod list, can make a test look flaky.
+- "The same code" is that of the mod and of the user's other mods that are installed with it, with the same build of the game, the same mod list and the same versions of the mods in it.
+- Only the newest 20 runs of each test stay in the history, for each version and job of a test plan, and any older run that a test of the same fixture still needs.
 - A run that timed out is added once `scripts/wait_for_test_runner.sh` has seen it end. After a crash, the tests of the fixtures that finished are added.
 - A fixture that fails outside its tests, such as in `[OneTimeSetUp]`, is recorded as a failure with `"test": null`, unless one of its tests failed in the same run.
 - A test with `[Retry]` is recorded with its last attempt only.

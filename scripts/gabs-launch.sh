@@ -180,7 +180,7 @@ done
 # Before the build, so that the test history names the code that was built. Git may leave a process
 # running (fsmonitor).
 if [[ -z "${SMOKE_SAVE_DIR:-}" ]]; then
-    without_game_lock "$PROJECT_DIR/scripts/test_history.py" launch "$SAVE_DIR" "$TEST_PLAN" \
+    without_game_lock "$PROJECT_DIR/scripts/test_history.py" launch "$SAVE_DIR" "$GAME_DIR" "$STEAM_COMMON" "$TEST_PLAN" \
         || echo "Warning: this run's results won't be added to the test history" >&2
 fi
 

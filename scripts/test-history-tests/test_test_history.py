@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -56,14 +57,15 @@ class TestHistory(unittest.TestCase):
         self.mod = self.base / "Mod"
         self.save_dir = self.mod / ".savedatafolder/1.7"
         self.history = self.mod / ".savedatafolder/test-history.jsonl"
-        common = (
+        self.common = (
             self.base
             / "home/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"
         )
+        self.game = self.common / "RimWorld"
         for name, text in FAKES.items():
             self.write(self.base / "bin" / name, text)
-        self.write(common / "RimWorld/Version.txt", "1.7.1 rev1\n")
-        self.write(common / "RimWorld/RimWorld", "")
+        self.write(self.game / "Version.txt", "1.7.1 rev1\n")
+        self.write(self.game / "RimWorld", "")
         self.write(self.mod / "About/About.xml", "<packageId>test.mod</packageId>\n")
         self.write(self.mod / ".vscode/build_config.sh", "MOD_NAME=Mod\n")
         self.write(self.mod / "Source/Mod.Tests/Mod.Tests.csproj", "DevTools.csproj")
@@ -161,7 +163,8 @@ class TestHistory(unittest.TestCase):
     def fingerprint(self, *plan):
         """The fingerprint that a launch at this moment would record."""
         self.save_dir.mkdir(parents=True, exist_ok=True)
-        result = self.run_script("test_history.py", "launch", str(self.save_dir), *plan)
+        folders = (str(self.save_dir), str(self.game), str(self.common))
+        result = self.run_script("test_history.py", "launch", *folders, *plan)
         self.assertEqual(result.returncode, 0, result.stdout)
         return json.loads((self.save_dir / "test-launch.json").read_text())["fingerprint"]
 
@@ -222,6 +225,115 @@ class TestHistory(unittest.TestCase):
                 with open(self.base / name / "New.cs", "a", encoding="utf-8") as file:
                     file.write("// Changed\n")
                 self.assertEqual(self.fingerprint(*plan) != before, changes)
+
+    def write_mod_list(self, *active):
+        """Lists an expansion that isn't active too, as the game does."""
+        self.write(
+            self.save_dir / "Config/ModsConfig.xml",
+            "<ModsConfigData><activeMods>" + "".join(f"<li>{name}</li>" for name in active) + "</activeMods>"
+            "<knownExpansions><li>ludeon.rimworld.royalty</li></knownExpansions></ModsConfigData>",
+        )
+
+    def write_mod(self, folder, name):
+        self.write(folder / "About/About.xml", f"<ModMetaData><packageId>{name}</packageId></ModMetaData>")
+
+    def write_manifests(self, **manifests):
+        """Steam's list of installed Workshop items, given as item1="<manifest>". A newer one is out."""
+        installed, details = (
+            "".join(
+                f'\t\t"{item.removeprefix("item")}"\n\t\t{{\n\t\t\t"size"\t\t"1"\n'
+                f'\t\t\t"manifest"\t\t"{manifest}{newer}"\n\t\t}}\n'
+                for item, manifest in manifests.items()
+            )
+            for newer in ("", "9")
+        )
+        self.write(
+            self.common.parent / "workshop/appworkshop_294100.acf",
+            f'"AppWorkshop"\n{{\n\t"WorkshopItemsInstalled"\n\t{{\n{installed}\t}}\n'
+            f'\t"WorkshopItemDetails"\n\t{{\n{details}\t}}\n}}\n',
+        )
+
+    def test_the_fingerprint_changes_with_the_game_and_the_mod_list(self):
+        self.commit_all(self.mod)
+        fingerprints = [self.fingerprint()]
+        self.write(self.game / "Version.txt", "1.7.2 rev1\n")
+        fingerprints.append(self.fingerprint())
+        for active in (["test.mod"], ["test.mod", "other.one"], ["other.one", "test.mod"]):
+            self.write_mod_list(*active)
+            fingerprints.append(self.fingerprint())
+        self.assertNotIn(None, fingerprints)
+        self.assertEqual(len(set(fingerprints)), len(fingerprints))
+        self.assertEqual(self.fingerprint(), fingerprints[-1])
+        (self.game / "Version.txt").unlink()
+        self.assertIsNone(self.fingerprint())
+
+    def test_the_fingerprint_changes_with_the_versions_of_the_active_mods(self):
+        workshop = self.common.parent / "workshop/content/294100"
+        self.write_mod(workshop / "1", "Other.Workshop")
+        self.write_mod(workshop / "2", "other.unlisted")
+        self.write_mod(workshop / "3", "other.both")
+        self.write_mod(workshop / "4", "other.planned")
+        self.write_mod(self.game / "Mods/Both", "other.both")
+        self.write_mod(self.game / "Mods/Mod", "test.mod")
+        self.write_mod(self.game / "Mods/Own", "test.own")
+        self.write_mod(self.mod, "test.mod")
+        own = self.base / "Own"
+        self.write(
+            own / "About/About.xml",
+            "<ModMetaData><packageId>test.own</packageId>"
+            "<supportedVersions><li>1.7</li></supportedVersions></ModMetaData>",
+        )
+        self.write(own / ".vscode/build_config.sh", "MOD_NAME=Own\n")
+        (own / "scripts").symlink_to(SCRIPTS)
+        self.commit_all(own)
+        self.write(
+            self.mod / "TestPlans/Other.xml",
+            "<TestPlans><plan><name>Other</name><mods><li>other.planned</li></mods></plan></TestPlans>",
+        )
+        self.commit_all(self.mod)
+        manifests = {"item1": "10", "item2": "20", "item3": "30", "item4": "40"}
+        self.write_manifests(**manifests)
+        self.write_mod_list("other.workshop", "other.both", "test.own", "test.mod")
+
+        @contextmanager
+        def check(changes, *plan, **what):
+            with self.subTest(plan=plan, **what):
+                before = self.fingerprint(*plan)
+                self.assertTrue(before)
+                yield
+                self.assertEqual(self.fingerprint(*plan) != before, changes)
+
+        def update(item, changes, *plan):
+            with check(changes, *plan, item=item):
+                manifests[item] += "1"
+                self.write_manifests(**manifests)
+
+        def write(path, changes):
+            with check(changes, path=path):
+                self.write(path, "New")
+
+        update("item1", True)
+        update("item2", False)
+        update("item3", True)
+        update("item4", False)
+        update("item4", True, "Other")
+        # Some mods write to their own folder when the game starts.
+        write(workshop / "1/Version.txt", False)
+        write(self.game / "Mods/Both/New.xml", True)
+        # The same contents, written again.
+        write(self.game / "Mods/Both/New.xml", False)
+        # The build installs the user's own mods, whose code is covered already.
+        write(self.game / "Mods/Mod/New.dll", False)
+        write(self.game / "Mods/Own/New.dll", False)
+        # With _steam, the game uses the Workshop's copy.
+        self.write_mod_list("other.both_steam", "test.mod")
+        update("item3", True)
+        write(self.game / "Mods/Both/New.xml", False)
+        (self.game / "Mods/Both/New.xml").unlink()
+        write(self.game / "Mods/Both/New.xml", False)
+        # Without Steam's list, the files tell versions apart.
+        (self.common.parent / "workshop/appworkshop_294100.acf").unlink()
+        write(workshop / "3/New.xml", True)
 
     def test_failed_tests_and_those_before_a_crash_are_added(self):
         failed = (
@@ -401,6 +513,36 @@ class TestHistory(unittest.TestCase):
             self.add_runs("A", "PP")
             self.add_runs("A", "FF", same_runs=True)
         self.flaky(code=1)
+
+    def test_only_the_newest_runs_of_each_test_are_kept(self):
+        self.save_dir.mkdir(parents=True)
+        self.add_runs("Often", "P" * 25)
+        # In the first of those runs, so that one is still needed.
+        self.add_runs("Seldom", "F", same_runs=True)
+        self.add_runs("Often", "P" * 21, version="1.6")
+        self.add_runs("Often", "P" * 21, plan="Other", job="One")
+        self.add_runs("Skipped", "S" * 21)
+        self.add_runs("Skipped", "P")
+        with open(self.history, "a", encoding="utf-8") as history:
+            history.write('{"started": "2026-\n')
+        self.run_tests(PASSED)
+
+        def days(test, **values):
+            return [
+                int(record["started"][8:10])
+                for record in self.records()
+                if record["test"] == test
+                and all(record.get(key) == value for key, value in {"plan": None, **values}.items())
+            ]
+
+        self.assertEqual(days("Often", version="1.7"), [1, *range(6, 26)])
+        self.assertEqual(days("Seldom"), [1])
+        self.assertEqual(days("Often", version="1.6"), list(range(2, 22)))
+        self.assertEqual(days("Often", plan="Other"), list(range(2, 22)))
+        self.assertEqual(days("Skipped", outcome="Skipped"), list(range(2, 22)))
+        self.assertEqual(days("Skipped", outcome="Passed"), [1])
+        self.assertEqual(len(days("Slow")), 1)
+        self.assertEqual([file.name for file in self.history.parent.glob("test-history*")], [self.history.name])
 
     def test_a_failed_run_says_how_often_its_failed_tests_failed_before(self):
         def log(*outcomes):
