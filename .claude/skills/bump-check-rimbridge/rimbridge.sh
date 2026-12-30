@@ -15,6 +15,10 @@
 #                      Removes .rimbridge_run_partial.
 #   partial            Write .rimbridge_run_partial from the report read on stdin: some things
 #                      passed. Removes .rimbridge_run.
+#
+# finish and partial also delete the check's own saves: BumpCheck-*.rws and .rws.old in
+# .savedatafolder/<version>/Saves/. They keep those named in an open entry of RR.md, or in an item of
+# the report that starts with "- Problem:" or "- Blocked:".
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -113,6 +117,27 @@ write_record() {
     echo "Wrote $file."
 }
 
+# Deletes the saves that the check made, except those that the next round needs. $1: the record.
+delete_check_saves() {
+    local needed save name
+    needed="$(sed '1,/^$/d' "$1" | awk '/^- /{open = /^- (Problem|Blocked):/} open')"
+    if [[ -f RR.md ]]; then
+        needed+=$'\n'"$(awk '/^##+ /{open = /^### / && !/^### *(✅|❌)/} open' RR.md)"
+    fi
+    for save in .savedatafolder/*/Saves/BumpCheck-*.rws{,.old}; do
+        [[ -f "$save" ]] || continue
+        name="${save##*/}"
+        name="${name%.old}"
+        name="${name%.rws}"
+        if [[ "$needed" == *"$name"* ]]; then
+            echo "Kept $save: an open problem or a blocked item names it."
+        else
+            rm -f -- "$save"
+            echo "Deleted $save."
+        fi
+    done
+}
+
 print_recheck_context() {
     local tree commit base new
     tree="$(record_field tree)"
@@ -193,10 +218,12 @@ case "${1:-}" in
     finish)
         write_record "$MARKER"
         rm -f "$PARTIAL"
+        delete_check_saves "$MARKER"
         ;;
     partial)
         write_record "$PARTIAL"
         rm -f "$MARKER"
+        delete_check_saves "$PARTIAL"
         ;;
 esac
 exit

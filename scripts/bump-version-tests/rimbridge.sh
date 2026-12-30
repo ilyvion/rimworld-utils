@@ -81,6 +81,55 @@ context
 exited 0 && logged "Mode: recheck" && logged "gone from git" && logged "Source/New.cs"
 check "without the recorded files, the changes since the recorded commit are listed"
 
+setup saves
+old=.savedatafolder/1.6/Saves
+new=.savedatafolder/1.7/Saves
+mkdir -p "$old" "$new"
+make_saves() {
+    touch "$old"/{BumpCheck-perma.rws,BumpCheck-perma.rws.old,Colony.rws} \
+        "$new"/{"BumpCheck-two words.rws",BumpCheck-open.rws,BumpCheck-open.rws.old} \
+        "$new"/{BumpCheck-fixed.rws,BumpCheck-declined.rws,BumpCheck-blocked.rws,BumpCheck-ok.rws} \
+        "$new"/{"New Arrivals1.rws",MyBumpCheck-1.rws,Colony.rws.old,BumpCheck-notes.txt}
+}
+saves() { (cd .savedatafolder && printf '%s\n' */Saves/* | sort | tr '\n' ' '); }
+users="1.6/Saves/Colony.rws 1.7/Saves/BumpCheck-notes.txt 1.7/Saves/Colony.rws.old"
+users+=" 1.7/Saves/MyBumpCheck-1.rws 1.7/Saves/New Arrivals1.rws "
+make_saves
+before=$(saves)
+record finish "  "
+exited 4 && [ "$(saves)" = "$before" ]
+check "a rejected report deletes no saves"
+record finish "Checked on 1.7, save BumpCheck-ok."
+exited 0 && [ "$(LC_ALL=C saves)" = "$users" ] && logged "$old/BumpCheck-perma.rws.old"
+check "a finished check deletes its own saves on every version, and no others"
+make_saves
+cat >RR.md <<'EOF'
+## Findings
+
+### RR-001 [ui] Open
+
+- **Description:** Load `BumpCheck-open`.
+
+### ✅ RR-002 [ui] Fixed
+
+- **Description:** Load `BumpCheck-fixed`.
+
+### ❌ RR-003 [ui] Declined
+
+- **Description:** Load `BumpCheck-declined`.
+EOF
+record partial "Checked on 1.7, save BumpCheck-ok.
+- Problem: RR-001: wrong label
+- Blocked: a button: needs a mod;
+  load BumpCheck-blocked
+- OK: a tab: seen in BumpCheck-ok"
+exited 0 && [ -e "$new/BumpCheck-open.rws" ] && [ -e "$new/BumpCheck-open.rws.old" ] \
+    && [ -e "$new/BumpCheck-blocked.rws" ] && logged "Kept $new/BumpCheck-open.rws"
+check "saves that an open problem or a blocked item names are kept"
+[ ! -e "$new/BumpCheck-fixed.rws" ] && [ ! -e "$new/BumpCheck-declined.rws" ] \
+    && [ ! -e "$new/BumpCheck-ok.rws" ] && [ ! -e "$old/BumpCheck-perma.rws" ]
+check "an unfinished check deletes its other saves"
+
 setup gate
 record partial "- Problem: RR-001: wrong label"
 run scripts/bump_version.sh 1.1.0
