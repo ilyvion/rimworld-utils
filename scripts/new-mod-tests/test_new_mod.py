@@ -141,6 +141,38 @@ class NewMod(unittest.TestCase):
             r"OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies" + "\\",
         )
 
+    def test_the_source_files_have_filename_and_copyright_headers(self):
+        self.run_script(NAME)
+        sources = [path for path in self.files() if path.suffix == ".cs"]
+        self.assertEqual(
+            {path.name for path in sources}, {"Constants.cs", "Settings.cs", "SomeNewHTTPModMod.cs"}
+        )
+        for path in sources:
+            with self.subTest(file=path.name):
+                lines = path.read_text("utf-8").splitlines()
+                self.assertEqual(lines[0], f"// {path.name}")
+                self.assertRegex(lines[1], r"^// Copyright \(c\) \d{4} Alexander Krivács Schrøder$")
+                self.assertEqual(lines[2], "")
+                self.assertNotEqual(lines[3], "")
+        # Fails unless most files have the copyright line, which is when builds and releases look after it.
+        check = subprocess.run(
+            ["scripts/update_headers.py", "--check", "--if-used"],
+            cwd=self.mod,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertIn("The headers of all 3 .cs files are right.", check.stdout)
+
+    def test_the_mod_is_complete_even_if_the_headers_cannot_be_added(self):
+        # The years come from the history, so update_headers.py refuses a shallow clone.
+        self.git("-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-q", "--allow-empty", "-m", "First")
+        (self.mod / ".git/shallow").write_text(self.git("rev-parse", "HEAD"), "utf-8")
+        output = self.run_script(NAME)
+        self.assertIn("doesn't have its whole git history", output)
+        self.assertIn("scripts/update_headers.py --apply --update-missing", output)
+        self.assertIn(f"Created {NAME}", output)
+
     def test_the_workflows_pass_inputs_that_the_shared_ones_have(self):
         self.run_script(NAME)
         called = set()

@@ -550,6 +550,14 @@ jobs:
             post_to_discord: ${{ inputs.post_to_discord }}
 EOF
 
+# --- Filename and copyright lines of the C# files ---
+
+# Builds and releases only look after these lines in a mod where most files have them.
+if ! scripts/update_headers.py --apply --update-missing >/dev/null; then
+    echo "The .cs files have no filename and copyright lines yet. Once the problem above is solved, add them with:" >&2
+    echo "  scripts/update_headers.py --apply --update-missing" >&2
+fi
+
 echo "Created $mod (package ID $package_id, name '$display_name')."
 echo "The changelog's links use $repository_url."
 if [[ -z "${origin:-}" ]]; then
