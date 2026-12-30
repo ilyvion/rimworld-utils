@@ -249,6 +249,24 @@ class MoveEntries(unittest.TestCase):
         self.write_plan(PLAN.replace('"[tests] No test of the thing"', '"[dx] An old one"'))
         self.assert_refused("TaskList: OPP-007 already has the title 'An old one'")
 
+    def test_a_deferred_entry_covers_its_subject_but_does_not_move(self):
+        deferred = MOD_REPORT.replace("### OPP-007", "### ⌚ OPP-007").replace("Do it.", "Do it.\n- **Deferred:** Until 2.0.")
+        self.power_diode.write_text(deferred)
+        self.task_list.write_text(deferred)
+        self.assertIn("PowerDiode/OPPORTUNITIES.md OPP-007 (deferred): An old one", self.run_script(0, "search", "that"))
+        self.apply(0)
+        self.write_plan(PLAN.replace('"[tests] No test of the thing"', '"[dx] An old one"'))
+        self.assertIn("TaskList: OPP-007 already has the title", self.apply(1))
+
+        self.write_plan(PLAN)
+        self.source.write_text(
+            SOURCE.replace("### OPP-001", "### ⌚ OPP-001").replace("- **Suggestion:** Add it.", "- **Deferred:** Until 2.0.\n- **Suggestion:** Add it.", 1)
+        )
+        self.assertIn("OPP-001 is deferred; only open entries move", self.apply(1))
+        likely, _, rest = self.run_script(0, "candidates", self.source).partition("Deferred, so not looked at (1): ")
+        self.assertNotIn("OPP-001 ", likely)
+        self.assertEqual(rest.strip(), "OPP-001")
+
     def test_mistakes_in_the_plan_change_nothing(self):
         for old, new, message in (
             ('from = "OPP-001"', 'from = "OPP-099"', "OPP-099: not found"),

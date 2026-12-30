@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Lists the open tasks in Markdown task files, or with --completed the completed ones.
+"""Lists the open tasks in Markdown task files, or the deferred or completed ones.
 
-Usage: scripts/list_tasks.py [--completed] [FILE...]
+Usage: scripts/list_tasks.py [--deferred|--completed] [FILE...]
 
 With no FILE, reads the reports in the project root (.md files with a '<!-- report: ... -->' marker or with
 entries like OPP-014), and the other files named *BUG*, *OPPORTUNIT*, *ISSUE*, *TODO*, *PERF* or *LOG*,
@@ -13,8 +13,9 @@ A task is one of:
   a table row starting with an ID  | BUG-2 | Medium | ... |
   a checkbox                       - [ ] Title
 
-A task is completed if its ID is prefixed with ✅ or its box is ticked. One marked ❌ (declined) or
-dismissed (under a 'Dismissed' heading, or in a table with a 'dismissed' column) is neither.
+A task is completed if its ID is prefixed with ✅ or its box is ticked, and deferred if its ID is prefixed
+with ⌚. One marked ❌ (declined) or dismissed (under a 'Dismissed' heading, or in a table with a 'dismissed'
+column) is never listed. The list of open tasks ends with the number of deferred ones, if there are any.
 
 The parser is ~/.claude/scripts/report/reportlib.py, which this needs.
 
@@ -53,16 +54,20 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--completed", action="store_true", help="list completed tasks instead")
+    state = parser.add_mutually_exclusive_group()
+    state.add_argument("--deferred", dest="wanted", action="store_const", const="deferred", help="list deferred tasks instead")
+    state.add_argument("--completed", dest="wanted", action="store_const", const="completed", help="list completed tasks instead")
     parser.add_argument("files", nargs="*", metavar="FILE")
     args = parser.parse_args()
 
-    wanted = "completed" if args.completed else "open"
+    wanted = args.wanted or "open"
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    total = 0
+    total = deferred = 0
     try:
         for path in args.files or reportlib.task_files(root):
-            found = [(n, text) for n, state, text in tasks(reportlib.Document.read(path)) if state == wanted]
+            all_tasks = tasks(reportlib.Document.read(path))
+            deferred += sum(state == "deferred" for _, state, _ in all_tasks)
+            found = [(n, text) for n, state, text in all_tasks if state == wanted]
             if not found:
                 continue
             total += len(found)
@@ -73,7 +78,8 @@ def main():
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-    print(f"{total} {wanted} task{'' if total == 1 else 's'}")
+    more = f", {deferred} deferred (--deferred lists them)" if deferred and wanted == "open" else ""
+    print(f"{total} {wanted} task{'' if total == 1 else 's'}{more}")
     return 0
 
 

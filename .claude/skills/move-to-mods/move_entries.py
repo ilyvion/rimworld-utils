@@ -3,10 +3,12 @@
 
   move_entries.py candidates FILE
       List the open entries that are likely about other mods, and those that only name one in their text.
+      Deferred entries (⌚) are only counted.
   move_entries.py mods
       List the mods, with their name, supported versions and reports.
   move_entries.py search REGEX... [--state open|all]
       List the entries of all mods' reports that match any REGEX (case-insensitive), with the first match.
+      The open ones include the deferred ones.
   move_entries.py apply FILE PLAN [--to NAME] [--write] [--create]
       Do what PLAN says with the entries of FILE. Without --write, only check it, and show the result.
       --to is the file name of the mods' reports, if it isn't that of FILE.
@@ -82,7 +84,7 @@ default = "1.5"
 TaskList = " Its build fails on 1.5."
 default = ""
 
-# Mods that have an open entry for it already. Nothing is written to them.
+# Mods that have an open or deferred entry for it already. Nothing is written to them.
 [[covered]]
 from = ["OPP-012"]
 mods = { TacticsMode = "OPP-034" }
@@ -176,14 +178,9 @@ def cmd_candidates(args):
     print(f"Only the text does ({len(named)}):", *named, sep="\n")
     print(f"Only the text does, and only of mods in general ({len(general)}): {', '.join(general)}")
     print(f"No mod named: {plural(rest, 'open entry', 'open entries')}")
+    if deferred := [e.id for e in doc.entries if e.state == "deferred"]:
+        print(f"Deferred, so not looked at ({len(deferred)}): {', '.join(deferred)}")
     return 0
-
-
-def excerpt(text, match, width=80):
-    line_start, line_end = text.rfind("\n", 0, match.start()) + 1, text.find("\n", match.end())
-    line_end = len(text) if line_end < 0 else line_end
-    start, end = max(line_start, match.start() - width), min(line_end, match.end() + width)
-    return ("…" if start > line_start else "") + text[start:end].strip() + ("…" if end < line_end else "")
 
 
 def cmd_search(args):
@@ -196,17 +193,17 @@ def cmd_search(args):
     for mod in find_mods(args.root):
         for doc in mod.reports():
             for entry in doc.entries:
-                if args.state != "all" and entry.state != args.state:
+                if args.state != "all" and not entry.unfinished:
                     continue
                 text = "\n".join(doc.lines[entry.start : entry.end])
                 match = pattern.search(text)
                 if not match:
                     continue
                 total += 1
-                state = f" ({entry.state})" if args.state == "all" else ""
+                state = f" ({entry.state})" if args.state == "all" or entry.state == "deferred" else ""
                 print(f"{mod.id}/{Path(doc.path).name} {entry.id}{state}: {entry.title[:120]}")
                 if match.start() >= len(doc.lines[entry.start]):
-                    print(f"      {excerpt(text, match)}")
+                    print(f"      {lib.excerpt(text, match)}")
     print(plural(total, "entry", "entries"))
     return 0
 
@@ -353,7 +350,8 @@ def cmd_apply(args):
     moved = [i for item in (*plan["entry"], *plan["covered"]) for i in item["from"]]
     entries, errors = source_doc.find(list(dict.fromkeys([*moved, *plan["left"]])))
     problems += [f"{source}: {e}" for e in errors]
-    problems += [f"{source}: {e.id} is already {e.state}" for e in entries if e.state != "open"]
+    problems += [f"{source}: {e.id} is already {e.state}" for e in entries if not e.unfinished]
+    problems += [f"{source}: {e.id} is deferred; only open entries move" for e in entries if e.state == "deferred"]
     named_mods = {*drafts, *(mod for item in plan["covered"] for mod in item["mods"])}
     problems += [f"{mod} isn't a mod next to {UTILS}" for mod in sorted(named_mods - folders.keys())]
     targets = {mod: source if mod == own else folders[mod] / file_name for mod in named_mods & folders.keys()}
@@ -376,9 +374,9 @@ def cmd_apply(args):
                 continue
             found, errors = docs[mod].find([entry_id]) if mod in docs else ([], [f"there is no {file_name}"])
             problems += [f"{mod}: {e}" for e in errors]
-            problems += [f"{mod}: {e.id} is {e.state}, so it doesn't cover anything" for e in found if e.state != "open"]
+            problems += [f"{mod}: {e.id} is {e.state}, so it doesn't cover anything" for e in found if not e.unfinished]
     for mod, texts in drafts.items():
-        titles = {e.title.casefold(): e.id for e in docs[mod].entries if e.state == "open"} if mod in docs else {}
+        titles = {e.title.casefold(): e.id for e in docs[mod].entries if e.unfinished} if mod in docs else {}
         for entry in lib.Document("\n\n".join(text for _, text in texts)).entries:
             if entry.title.casefold() in titles:
                 problems.append(f"{mod}: {titles[entry.title.casefold()]} already has the title '{entry.title}'")
@@ -486,7 +484,7 @@ def print_notices(source_doc, moved, drafts, copies, folders, ids, own):
     mentions = []
     for i, line in enumerate(source_doc.lines):
         entry = inside.get(i)
-        if entry and (entry.state != "open" or entry.key in moved_keys):
+        if entry and (not entry.unfinished or entry.key in moved_keys):
             continue
         for mention in dict.fromkeys(ID_RE.findall(line)):
             if lib.id_key(mention) in moved_keys:

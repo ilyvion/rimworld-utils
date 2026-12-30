@@ -39,7 +39,7 @@ The user has the entries in `RR.md` fixed and starts this skill again. It then c
 
 `context` has printed the report of the recorded check and the files changed since it. Read `RR.md`, if there is one, and the diffs of the changed files, and write a checklist to the scratchpad with only these items:
 
-1. **Each entry in `RR.md` marked `✅`** (fixed): the steps that showed the problem, on every version it was seen on, and what the fix's diff affects around it (the other states, rows or inputs the changed code handles). An entry marked `❌` was declined by the user: don't check it, and report it as accepted. An unmarked entry still counts as a problem, unless the diff shows a fix for it; then check it like a `✅` one.
+1. **Each entry in `RR.md` marked `✅`** (fixed): the steps that showed the problem, on every version it was seen on, and what the fix's diff affects around it (the other states, rows or inputs the changed code handles). An entry marked `❌` was declined by the user, and one marked `⌚` deferred: don't check it, and report it as accepted. An unmarked entry still counts as a problem, unless the diff shows a fix for it; then check it like a `✅` one.
 2. **Each item the report lists as blocked**, if what blocked it may be gone.
 3. **Changes that no `RR.md` entry explains**, such as a feature added since: whatever section 1, items 2 and 3, would put on the list for them. They have never been checked.
 4. **Each note that `context` lists**, as in section 1, item 4: it was added since, or wasn't seen working. For one that the report lists as a problem or as blocked, items 1 and 2 say whether to check it.
@@ -96,7 +96,7 @@ Checked on 1.7, save <name>.
 - OK: <change>: <what you did and saw>
 - Covered by tests: <change> (<test class>)
 - Problem: <RR id>: <change>: <versions it was seen on, and the steps that show it>
-- Accepted: <RR id>: <problem the user declined to fix>
+- Accepted: <RR id>: <problem the user declined to fix or deferred>
 - Blocked: <change>: <what blocks it>
 EOF
 ```
@@ -129,4 +129,4 @@ Then run `REPORT add RR.md <draft> --type release-check`. It gives the entries t
 
 - **Changelog:** a problem in something that is itself new since the last release needs no entry of its own: say so, and quote the unreleased entry it belongs to. A problem that the last release also has needs one when its fix isn't already described there.
 - In a recheck, add new problems the same way, with a draft that leaves out the line above `## Findings`. If a `✅` entry's problem is still there, remove its mark with `REPORT mark RR.md <ID> --open`, and add what you saw with `REPORT edit RR.md <ID> --field Description --append` (the text goes on stdin, in a `<<'EOF'` heredoc). Leave the other entries as they are.
-- In a full check, start a new report when all entries of an existing `RR.md` are marked `✅` or `❌` (`REPORT list RR.md` lists the open ones): delete the old file, then add. If some are open, keep the file, check those too, and add to it.
+- In a full check, start a new report when all entries of an existing `RR.md` are marked `✅` or `❌` (`REPORT list RR.md` lists the open ones and counts the deferred ones): delete the old file, then add. If some are open or deferred, keep the file, check the open ones too, and add to it.

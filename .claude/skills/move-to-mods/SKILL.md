@@ -23,7 +23,7 @@ Two scripts read and write the reports. Never read a whole report, and never wri
 
 ## 1. Find the entries
 
-1. Run `SCRIPT candidates REPORT`. It lists the open entries whose title or File field names a mod, and separately those that only name one in their text.
+1. Run `SCRIPT candidates REPORT`. It lists the open entries whose title or File field names a mod, and separately those that only name one in their text. Deferred entries (`⌚`) stay where they are, unless the user names them: then make them open with `REPORT_PY mark REPORT <ID> --open`, which removes the `Deferred` field and prints its text, and after applying, defer the new entries with `REPORT_PY mark <mod's report> <ID> --deferred --until '<that text>'`.
 2. Read the first group, and those of the second whose title could be about a mod, with `REPORT_PY show REPORT <ID>... --no-intro`.
 3. Sort them by **where the work is done**, not by which mods they mention:
     - **Move:** what has to change is in a mod's repository, or on its Workshop page.
@@ -36,7 +36,7 @@ A project without a report among the mods that `SCRIPT mods` lists, such as `../
 
 An entry that lists several mods is a summary, often from some time ago. For each mod:
 
-- **Is it covered already?** Run `SCRIPT search <regex>...` with words for the problem, such as a file, option or diagnostic that every entry about it would name. It searches the open entries of all mods' reports. Read the ones that could match with `REPORT_PY show`. An entry that covers it gets no second one. If it lacks a detail, add that with `REPORT_PY edit <mod's report> <ID> --field Description --append`, which adds a paragraph of its own.
+- **Is it covered already?** Run `SCRIPT search <regex>...` with words for the problem, such as a file, option or diagnostic that every entry about it would name. It searches the open and deferred entries of all mods' reports. Read the ones that could match with `REPORT_PY show`. An entry that covers it gets no second one. If it lacks a detail, add that with `REPORT_PY edit <mod's report> <ID> --field Description --append`, which adds a paragraph of its own.
 - **Is it still true there?** Check the claim in the mod, with reads only: the file or line it names, `SCRIPT mods` for supported versions, a script that only reports, such as `scripts/doc_check.sh`. A mod without the problem gets no entry. If only a build or the game could tell, say in the entry that it wasn't checked.
 - **What applies only to this mod?** Counts, versions, obstacles, and other entries in its report that have to be done first.
 
