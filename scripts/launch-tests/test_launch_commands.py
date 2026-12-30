@@ -239,6 +239,29 @@ class LaunchCommands(unittest.TestCase):
             with self.subTest(launch=launch.__name__):
                 self.assertNotIn(x11, launch("1.7")[1])
 
+    def test_a_window_is_hidden_only_when_asked(self):
+        # Records its arguments, and runs the command after them.
+        self.write(
+            self.base / "bin/gamescope",
+            '#!/usr/bin/env bash\necho "$*" >"$GAMESCOPE_ARGS"\nwhile [[ "$1" != -- ]]; do shift; done\nshift\n"$@"\n',
+        )
+        display = self.base / "gamescope-args"
+        for version, hidden in (("1.7", False), ("1.7", True), ("1.6", False), ("1.6", True)):
+            with self.subTest(version=version, hidden=hidden):
+                display.unlink(missing_ok=True)
+                _, args = self.run_command(
+                    "scripts/gabs-launch.sh",
+                    *("--rimworld-version", version),
+                    *(["--hidden-window"] if hidden else []),
+                    GAMESCOPE_ARGS=str(display),
+                    GABP_SERVER_PORT="1234",
+                    GABP_TOKEN="token",
+                )
+                self.assertTrue(args)
+                self.assertEqual("-NoWindow" in args, hidden and version == "1.7")
+                self.assertEqual(display.exists(), hidden and version == "1.6")
+                self.assertNotIn("--hidden-window", args)
+
     def test_only_the_rimworld_config_uses_the_games_own_saves(self):
         _, args = self.vscode("Rimworld", "1.6")
         self.assertFalse([arg for arg in args if arg.startswith("-savedatafolder")])

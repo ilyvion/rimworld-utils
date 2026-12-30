@@ -5,6 +5,7 @@
 # Usage: scripts/bump_version.sh <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty]
 #                                [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check]
 #                                [--skip-release-checks] [--allow-version-mismatch]
+#                                [--allow-recent-laboratory] [--dry-run]
 #        scripts/bump_version.sh -h|--help
 #
 # --next releases the version that the changelog's Unreleased section calls for: the next patch version
@@ -18,6 +19,12 @@
 # GitHub, marked as a pre-release. The changelog in its tag lists the unreleased changes under its
 # version. A second commit moves them back to Unreleased, so the next regular release has all changes
 # since the last regular release.
+#
+# If the mod requires a version of ilyvion's Laboratory that was released less than 24 hours ago, the
+# script asks before it makes a regular release. --yes doesn't answer this question either;
+# --allow-recent-laboratory does.
+#
+# --dry-run makes all the checks, in the same way, and stops before the first change.
 #
 # If the release can't be completed, such as when signing the tag fails, its changes are undone.
 #
@@ -37,6 +44,8 @@ skip_refs_check="false"
 skip_harmony_check="false"
 skip_release_checks="false"
 allow_version_mismatch="false"
+allow_recent_laboratory="false"
+dry_run="false"
 choose_next="false"
 major_option=()
 args=()
@@ -61,6 +70,10 @@ for arg in "$@"; do
         skip_release_checks="true"
     elif [[ "$arg" == "--allow-version-mismatch" ]]; then
         allow_version_mismatch="true"
+    elif [[ "$arg" == "--allow-recent-laboratory" ]]; then
+        allow_recent_laboratory="true"
+    elif [[ "$arg" == "--dry-run" ]]; then
+        dry_run="true"
     elif [[ "$arg" == "-h" || "$arg" == "--help" ]]; then
         # The comment block at the top of this file.
         sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
@@ -113,7 +126,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks] [--allow-version-mismatch]"
+    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks] [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]"
     if [[ "$first_release" == "true" ]]; then
         echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
@@ -306,6 +319,21 @@ if [[ "$skip_changelog_check" != "true" ]]; then
     fi
 fi
 
+# --- Ask about a Laboratory version that players may not have yet ---
+# A pre-release isn't uploaded to Steam, whose updates are what players would be waiting for.
+if [[ "$prerelease" != "true" && "$allow_recent_laboratory" != "true" ]] \
+    && ! scripts/check_laboratory_release.py; then
+    ans=""
+    if [[ "$auto_yes" != "true" ]]; then
+        # Without input, read fails, which counts as a no.
+        read -r -p "Release anyway? [y/N] " ans || true
+    fi
+    case "$ans" in
+        [yY]|[yY][eE][sS]) ;;
+        *) echo "Aborting (pass --allow-recent-laboratory to release anyway)."; exit 1 ;;
+    esac
+fi
+
 # --- Check that the mod still builds against the current versions of the mods it references ---
 if [[ "$skip_refs_check" != "true" && -f .deps/originals_config.sh ]]; then
     if ! scripts/check_refs.sh; then
@@ -322,8 +350,7 @@ if [[ "$skip_release_checks" == "true" ]]; then
     echo "Skipping the release checks (--skip-release-checks given)."
 else
     for marker in "${!BUMP_CHECK_MARKERS[@]}"; do
-        if [[ "$marker" == .full_suite && -z "$(detect_test_framework .)" \
-            && -z "$(bump_check_unit_test_projects)" && -z "$(bump_check_smoke_versions)" ]]; then
+        if ! bump_check_marker_required "$marker"; then
             echo "No test project, and no supported version that needs a smoke run; not requiring $marker."
             continue
         fi
@@ -334,14 +361,10 @@ missing_markers=()
 stale_markers=()
 fingerprint="$(bump_check_fingerprint)"
 for marker in "${required_markers[@]}"; do
-    if [[ ! -f "$marker" ]]; then
-        missing_markers+=("$marker")
-        continue
-    fi
-    marker_fingerprint="$(bump_check_marker_fingerprint "$marker")"
-    if [[ -n "$marker_fingerprint" && "$marker_fingerprint" != "$fingerprint" ]]; then
-        stale_markers+=("$marker")
-    fi
+    case "$(bump_check_marker_state "$marker" "$fingerprint")" in
+        missing) missing_markers+=("$marker") ;;
+        stale) stale_markers+=("$marker") ;;
+    esac
 done
 if [[ ${#missing_markers[@]} -gt 0 ]]; then
     echo "Aborting: release checks not done. For each, type its command in Claude Code (agents can't start it), or 'touch' the marker to skip it (--skip-release-checks skips them all):"
@@ -371,6 +394,11 @@ fi
 if [[ "$skip_harmony_check" != "true" ]] && ! scripts/check_harmony.sh; then
     echo "Aborting: the check of the mod's Harmony API failed (pass --skip-harmony-check to release anyway)."
     exit 1
+fi
+
+if [[ "$dry_run" == "true" ]]; then
+    echo "Dry run: all checks passed, and nothing was changed."
+    exit
 fi
 
 # --- Undo the changes below if the release isn't completed ---

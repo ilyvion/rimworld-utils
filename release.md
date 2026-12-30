@@ -2,12 +2,14 @@
 
 The steps of a release, in order. Run the commands from the mod's root. Agents only make or push a release when the user asks for it.
 
+`/release-mod`, which only the user can start, does all of them: it has subagents do the release checks, asks for approval once, before step 5, and follows the release workflow to its end. The game's window stays hidden during its checks. Pushing `rimworld-utils` and fixing problems are left to the user. Its `release.sh` does the mechanical steps; `--help` lists its commands.
+
 | # | Step | Who |
 | --- | --- | --- |
 | 1 | Commit everything the release should have, including `CHANGELOG.md` | user or agent |
 | 2 | Push `rimworld-utils` if it has unpushed commits: the mods' workflows use its pushed `main` | user, or agent when asked |
-| 3 | `/bump-check-full-suite`, then `/bump-check-rimbridge` | user types them |
-| 4 | `scripts/release_preflight.sh <version>`, and the Steam login check | user or agent; the login check runs on GitHub |
+| 3 | `/bump-check-full-suite`, then `/bump-check-rimbridge` | user types them, or `/release-mod` |
+| 4 | `scripts/release_preflight.sh <version>` | user or agent |
 | 5 | `scripts/bump_version.sh --next`, or with a version in place of `--next` | user, or agent when asked |
 | 6 | `git push --follow-tags`, and the wiki's push | user, or agent when asked |
 | 7 | The release workflow, which the tag's push starts | GitHub |
@@ -30,44 +32,23 @@ Each skill writes a marker file in the mod's root when everything passed, and `b
 
 - A marker records a fingerprint of the mod's files, documentation excluded. If they changed since, the marker is stale, and `bump_version.sh` asks whether to release anyway. Running `/bump-check-full-suite` again repeats only the runs that the change can affect.
 - A marker made by hand (`touch .full_suite`) has no fingerprint, never becomes stale, and skips its check. Only the user decides to do that.
-- `/bump-check-rimbridge` writes the problems it finds to `RR.md`, and `.rimbridge_run_partial` in place of the marker. Run it again once they are fixed.
+- `/bump-check-rimbridge` writes the problems it finds to `RR.md`, and `.rimbridge_run_partial` in place of the marker. Run it again once they are fixed. Until the release, a new round checks only what changed since the last one, also after one in which everything passed.
 - `/bump-check-rimbridge` also checks the notes that agents left for it with `scripts/bump_check_note.sh`, which are kept inside the `.git` directory. `scripts/bump_check_note.sh list` shows them.
 - `bump_version.sh` deletes the markers after a release, and after a regular release also the notes marked as checked. The other notes stay for the next release.
 
 ## 4. Rehearse
 
-`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. A `SteamDescription.txt` over Steam's limit is a problem, and so is another version than the changelog calls for (see step 5). It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
+`scripts/release_preflight.sh <version>` prints the Discord announcement, and what the release would change in the Workshop item's version tags and description. A `SteamDescription.txt` over Steam's limit is a problem, and so are another version than the changelog calls for and a Laboratory version that players may not have yet (see step 5). It can't compare a hidden item, and skips a mod without an `About/PublishedFileId.txt`.
 
 For a mod that supports 1.7, it is also a problem if the installed game is another build than the one `AssetPackBaker` was last compared with, since the release's textures may then differ from the game's own. Run `scripts/check_asset_pack_baker.sh`. If the packs are the same, change the build in `AssetPackBaker/Waylith/NOTICE.md` in `rimworld-utils`; if not, that file says how to bring `AssetPackBaker` up to date. Push `rimworld-utils` before the release.
 
-The Steam login needs GitHub's secrets, so only a workflow can check it. In the mod's repository, start 'Update Steam Description' by hand with `check_only`: it logs in, shows what differs, and changes nothing. The mod's workflow file `steam-description.yml` has to pass the input on:
-
-```yaml
-on:
-    workflow_dispatch:
-        inputs:
-            check_only:
-                type: boolean
-                description: "Only check the Steam login and show what differs"
-                default: false
-
-jobs:
-    update:
-        uses: ilyvion/rimworld-utils/.github/workflows/update_steam_description.yml@main
-        secrets: inherit
-        with:
-            check_only: ${{ inputs.check_only }}
-```
-
-It checks the login that updates the tags and the description. With a stored session, it uses that and not the password.
-
-These parts can't be rehearsed: SteamCMD's login and upload, GitHub's check of the tag's signature, and posting to Discord.
+These parts can't be rehearsed: the logins to Steam, the upload, GitHub's check of the tag's signature, and posting to Discord.
 
 ## 5. `bump_version.sh`
 
 It makes these checks, in this order, and then sets the version in `About/About.xml` and `Directory.Build.props`, gives the changelog's Unreleased section the version and date, commits, and creates the signed tag. It pushes nothing except the wiki, if the user agrees to that. If a step fails, such as signing the tag, it undoes its changes.
 
-`--next` releases the version that the changelog calls for, by the rule in the table. From 1.0.0 on, add `--major` when the release has breaking changes, which the changelog's sections don't show: 1.2.3 becomes 2.0.0. In 0.x.y, x is raised for both major and minor versions, and y for patches. Pass a version for a mod's first release, for 1.0.0, for a pre-release, or to release as another version.
+`--next` releases the version that the changelog calls for, by the rule in the table. From 1.0.0 on, add `--major` when the release has breaking changes, which the changelog's sections don't show: 1.2.3 becomes 2.0.0. In 0.x.y, x is raised for both major and minor versions, and y for patches. `--dry-run` makes the same checks and stops before the first change. Pass a version for a mod's first release, for 1.0.0, for a pre-release, or to release as another version.
 
 | Check | To pass it anyway |
 | --- | --- |
@@ -82,18 +63,19 @@ It makes these checks, in this order, and then sets the version in `About/About.
 | The tag doesn't exist yet | answer the prompt, which overwrites it |
 | The changelog's repository URL is that of `origin` | |
 | The changelog has entries, and passes `changelog_lint.py` and `steam_changelog_check.sh` | `--skip-changelog-check` |
+| The Laboratory version that the mod requires was released at least 24 hours ago, so that Steam has given it to players (`check_laboratory_release.py`). Not checked for a pre-release | answer the prompt, or `--allow-recent-laboratory`, which an agent only passes when the user has agreed to it |
 | The mod builds against the current versions of the mods it references (`check_refs.sh`, if it has `.deps/originals_config.sh`) | `--skip-refs-check` |
 | The markers exist | `--skip-release-checks`, or `touch` one to skip only its check |
 | The markers aren't stale | answer the prompt |
 | The Harmony mod has all the Harmony API that the built assemblies use (`check_harmony.sh`), and isn't missing | `--skip-harmony-check` |
 
-`--yes` answers the prompts: it overwrites an existing tag and accepts stale markers, but doesn't accept a version that the changelog doesn't call for, and doesn't push the wiki.
+`--yes` answers the prompts: it overwrites an existing tag and accepts stale markers, but doesn't accept a version that the changelog doesn't call for or a Laboratory version that players may not have yet, and doesn't push the wiki.
 
 **Pre-releases:** a version with a suffix, such as `1.2.0-beta.1`, is only published on GitHub, marked as a pre-release. It needs the same markers, but its changelog doesn't have to fit Steam's limit. A second commit moves its changes back to Unreleased.
 
 ## 6. Push
 
-`git push --follow-tags` pushes the commit and the tag. From then on the release is public. `bump_version.sh` offers to push the wiki (`../<mod>.wiki`) if it has unpushed commits.
+`git push --follow-tags` pushes the commit and the tag. `/release-mod` pushes the branch and the version's tag by name, in one step that GitHub accepts or rejects as a whole, so that no other local tag goes along. From then on the release is public. `bump_version.sh` offers to push the wiki (`../<mod>.wiki`) if it has unpushed commits.
 
 ## 7. What the tag's push starts
 
@@ -110,4 +92,4 @@ A mod without an `About/PublishedFileId.txt` skips the Steam steps. HotSwap has 
 
 **If it fails:** once the cause is fixed, run the failed jobs again on GitHub; if the fix is in one of `rimworld-utils`' workflow files, run all jobs again, since running only the failed ones keeps the workflow's old version. An existing GitHub release keeps its notes and gets the new zip. A re-run uses the tag's files, so a mistake in those needs a new version.
 
-**To update only the description:** start 'Update Steam Description' in the mod's repository without `check_only`. A release leaves the description alone if the file didn't change since the last one, even if the item's differs.
+**To update only the description:** start 'Update Steam Description' in the mod's repository, without `check_only` if it has that input. A release leaves the description alone if the file didn't change since the last one, even if the item's differs.

@@ -16,11 +16,11 @@ The check goes in rounds until everything passes:
 
 | File in the mod's root | Written when | Content |
 | --- | --- | --- |
-| `.rimbridge_run` | everything passed | the final report; satisfies `bump_version.sh` |
+| `.rimbridge_run` | everything passed | the final report, and which files it is about; satisfies `bump_version.sh` |
 | `.rimbridge_run_partial` | only some things passed | the report so far, and which files it is about |
 | `RR.md` | problems were found | one entry per problem, for the user to have fixed |
 
-The user has the entries in `RR.md` fixed and starts this skill again. It then checks only the fixes, not everything that already passed.
+The user has the entries in `RR.md` fixed and starts this skill again. It then checks only the fixes, not everything that already passed. The same goes for changes made after everything passed: until the release, a new round checks only what changed since the last one.
 
 **Start with `rimbridge.sh context`.** Its `Mode:` line says which round this is: with `full`, continue with section 1; with `recheck`, with section 1b. If the user asks for a complete check, run `rimbridge.sh context --full` and continue with section 1.
 
@@ -37,14 +37,14 @@ The user has the entries in `RR.md` fixed and starts this skill again. It then c
 
 ## 1b. Work out what to check (recheck)
 
-`context` has printed the report of the recorded check and the files changed since it. Read `RR.md` and the diffs of the changed files, and write a checklist to the scratchpad with only these items:
+`context` has printed the report of the recorded check and the files changed since it. Read `RR.md`, if there is one, and the diffs of the changed files, and write a checklist to the scratchpad with only these items:
 
 1. **Each entry in `RR.md` marked `✅`** (fixed): the steps that showed the problem, on every version it was seen on, and what the fix's diff affects around it (the other states, rows or inputs the changed code handles). An entry marked `❌` was declined by the user: don't check it, and report it as accepted. An unmarked entry still counts as a problem, unless the diff shows a fix for it; then check it like a `✅` one.
 2. **Each item the report lists as blocked**, if what blocked it may be gone.
 3. **Changes that no `RR.md` entry explains**, such as a feature added since: whatever section 1, items 2 and 3, would put on the list for them. They have never been checked.
 4. **Each note that `context` lists**, as in section 1, item 4: it was added since, or wasn't seen working. For one that the report lists as a problem or as blocked, items 1 and 2 say whether to check it.
 
-Everything else the report lists as OK or covered by tests stays so; don't check it again. If nothing is marked, nothing changed and no note is new, tell the user that there is nothing to recheck, and stop. If `RR.md` is missing, use the problems in the report.
+Everything else the report lists as OK or covered by tests stays so; don't check it again. If nothing is marked, nothing changed and no note is new, tell the user that there is nothing to recheck, and stop. If `RR.md` is missing and the report lists problems, use the problems in the report.
 
 The launch for these items also shows whether the game starts without errors or warnings from this mod in the log; loading a colony is needed only if an item is.
 

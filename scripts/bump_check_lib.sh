@@ -71,6 +71,28 @@ bump_check_marker_fingerprint() {
     sed -n 's/^fingerprint: //p' "$1" | head -n 1
 }
 
+# Whether a release needs the marker $1. A mod without tests and without a version that gets a smoke run
+# needs no .full_suite.
+bump_check_marker_required() {
+    [[ "$1" != .full_suite || -n "$(detect_test_framework .)" || -n "$(bump_check_unit_test_projects)" \
+        || -n "$(bump_check_smoke_versions)" ]]
+}
+
+# Prints the state of the marker $1 for the fingerprint $2: missing, stale (made on other content) or done.
+bump_check_marker_state() {
+    local recorded
+    if [[ ! -f "$1" ]]; then
+        echo missing
+        return
+    fi
+    recorded="$(bump_check_marker_fingerprint "$1")"
+    if [[ -n "$recorded" && "$recorded" != "$2" ]]; then
+        echo stale
+    else
+        echo "done"
+    fi
+}
+
 # The versions in About/About.xml's <supportedVersions>, one per line.
 bump_check_supported_versions() {
     tr '\n' ' ' <About/About.xml \

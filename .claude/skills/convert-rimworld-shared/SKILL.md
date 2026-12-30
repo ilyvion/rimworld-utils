@@ -260,8 +260,7 @@ Rewrite the workflows `ci.yml` and `release.yml` to call the reusable
 workflows in `ilyvion/rimworld-utils`, using the mod name and extra/license files determined in
 step 1. Match this shape (adjust extra_files/license_files to what this project actually needs
 — the top of `../rimworld-utils/.github/workflows/build_mod.yml` and `release_mod.yml` has all
-inputs). Also add the `steam-description.yml` in `../rimworld-utils/release.md`, "4. Rehearse",
-with `name: Update Steam Description` at its top.
+inputs). Also add the `steam-description.yml` that `../rimworld-utils/scripts/new_mod.sh` writes.
 
 The workflows read the RimWorld versions to build and ship from `About/About.xml`'s
 `<supportedVersions>`. Don't pass `rw_versions`; it is deprecated and makes the workflows emit a

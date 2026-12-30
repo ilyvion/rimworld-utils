@@ -41,6 +41,13 @@ check "--full lists everything since the release"
 record finish "- OK: everything"
 exited 0 && [ -e .rimbridge_run ] && [ ! -e .rimbridge_run_partial ]
 check "a finished check replaces the record of the unfinished one"
+context
+exited 0 && logged "Mode: recheck" && logged "- OK: everything" && ! logged "Source/Fixed.cs"
+check "after a finished check, nothing that it covered is listed"
+echo 'Widgets.Label(third);' >Source/Later.cs
+context
+logged "Mode: recheck" && logged "Source/Later.cs" && ! logged "Source/Fixed.cs"
+check "after a finished check, only files changed since are listed"
 record partial "- Problem: RR-002: new"
 [ ! -e .rimbridge_run ] && [ -e .rimbridge_run_partial ]
 check "an unfinished check replaces the marker of an earlier finished one"
@@ -53,6 +60,11 @@ touch .rimbridge_run_partial
 context
 exited 0 && logged "Ignoring .rimbridge_run_partial" && logged "Mode: full"
 check "a partial file without a record leads to a full check"
+rm .rimbridge_run_partial
+touch .rimbridge_run
+context
+exited 0 && logged "Mode: full"
+check "a marker made by hand leads to a full check"
 
 setup released
 record partial "- Problem: RR-001: wrong label"

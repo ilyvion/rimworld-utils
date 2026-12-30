@@ -200,9 +200,9 @@ check sometimes "the steamdown checkout" "steam_markup.sh, steam_changelog_check
 check sometimes "the report scripts in ~/.claude" "list_tasks.py, the move-to-mods skill, other skills that write reports" \
     "clone https://github.com/ilyvion/dot-claude to $HOME/.claude" \
     test -f "$HOME/.claude/scripts/report/report.py"
-check sometimes "gh (GitHub CLI)" "the setup-github-repo skill, work on GitHub issues" "$package" has gh
+check sometimes "gh (GitHub CLI)" "the setup-github-repo and release-mod skills, work on GitHub issues" "$package" has gh
 if has gh >/dev/null; then
-    check sometimes "a login to GitHub in gh" "the setup-github-repo skill, work on GitHub issues" \
+    check sometimes "a login to GitHub in gh" "the setup-github-repo and release-mod skills, work on GitHub issues" \
         "gh auth login; 'gh auth status' says what is wrong, such as no network connection" gh_logged_in
 fi
 check sometimes "magick (ImageMagick)" "cropping screenshots in live game checks" "$package" has magick

@@ -214,7 +214,7 @@ class DoctorTests(unittest.TestCase):
     def test_a_missing_gh_is_listed_once(self):
         (self.bin / "gh").unlink()
         self.assert_missing(sometimes=["gh (GitHub CLI)"])
-        self.assertIn("Needed for: the setup-github-repo skill", self.doctor().stdout)
+        self.assertIn("Needed for: the setup-github-repo and release-mod skills", self.doctor().stdout)
 
     def test_the_32_bit_loader_matters_only_while_a_game_is_missing(self):
         self.loader.unlink()

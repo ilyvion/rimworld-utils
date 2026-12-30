@@ -8,6 +8,8 @@
 # Shows:
 #   - if CHANGELOG.md's Unreleased section calls for another version than <new-version>: a problem.
 #     bump_version.sh --help has the rule.
+#   - if the mod requires a version of ilyvion's Laboratory that isn't released, or was less than 24
+#     hours ago (check_laboratory_release.py): a problem
 #   - the Discord announcement made from CHANGELOG.md's Unreleased section, with <new-version> in its
 #     header; "---" separates its messages
 #   - what the release would change in the Workshop item's version tags and description, read from
@@ -70,6 +72,10 @@ if [[ $# -eq 1 ]]; then
     fi
 fi
 
+echo "== ilyvion's Laboratory"
+scripts/check_laboratory_release.py || problem "Players may not have the Laboratory version that the mod requires."
+
+echo
 echo "== Discord announcement"
 notes="$(scripts/unreleased_changelog.sh)"
 # The role that release_mod.yml pings by default.

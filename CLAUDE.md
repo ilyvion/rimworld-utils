@@ -36,6 +36,7 @@ Agents can't start these skills and don't see them in their skill list. When a t
 | `/add-multiplayer-support` | Makes a mod compatible with the Multiplayer mod |
 | `/update-rimworld-version` | Adds support for another RimWorld version |
 | `/fix-17-warnings` | Fixes the warnings of a mod's 1.7 build |
+| `/release-mod` | Releases a mod: does every step in `release.md`, the two release checks below included, and asks once before it publishes |
 | `/bump-check-full-suite` | Release check that runs the full test suite |
 | `/bump-check-rimbridge` | Release check of unreleased changes in a live game |
 | `/setup-github-repo` | Creates a mod's GitHub repository and `origin` remote |

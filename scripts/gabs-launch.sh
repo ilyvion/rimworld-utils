@@ -30,8 +30,9 @@
 # - GABS_LAUNCH_ARGS: Array of extra RimWorld command-line arguments
 # - MOD_NAME / TARGET: Where build.sh installs the mod (only needed for DevTools test runs)
 #
-# DevTools test runs show no window: 1.7 and later use -NoWindow, 1.6 and earlier run on a hidden
-# display made by gamescope (with a visible window if gamescope isn't installed).
+# DevTools test runs, and launches with --hidden-window, show no window: 1.7 and later use -NoWindow,
+# 1.6 and earlier run on a hidden display made by gamescope (with a visible window if gamescope isn't
+# installed). The game still renders, so tools can take screenshots and click in it.
 #
 # On 1.7 and later, every launch uses X11 (through Xwayland) instead of Wayland; see LAUNCH_ENV below.
 #
@@ -45,7 +46,7 @@
 #
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
-# launch. To pick the version per launch and for DevTools test runs (see devtools/results.md), declare
+# launch, and `--hidden-window`. To pick the version per launch and for DevTools test runs (see devtools/results.md), declare
 # launch inputs in the GABS game config, e.g.:
 #
 #   "launchInputs": {
@@ -54,6 +55,11 @@
 #       "type": "string",
 #       "pattern": "1\\.[0-9]+",
 #       "args": ["--rimworld-version", "${value}"]
+#     },
+#     "hiddenWindow": {
+#       "description": "Run the game without showing its window",
+#       "type": "boolean",
+#       "args": ["--hidden-window"]
 #     },
 #     "runTests": {
 #       "description": "Run the DevTools test suite, then quit the game",
@@ -107,10 +113,14 @@ VARS="$(build_config_vars MOD_NAME TARGET RIMWORLD_VERSION STEAM_COMMON GAMES_DI
 eval "$VARS"
 
 FORWARDED_ARGS=()
+HIDE_WINDOW=false
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == "--rimworld-version" && $# -ge 2 ]]; then
         RIMWORLD_VERSION="$2"
         shift 2
+    elif [[ "$1" == "--hidden-window" ]]; then
+        HIDE_WINDOW=true
+        shift
     else
         FORWARDED_ARGS+=("$1")
         shift
@@ -215,13 +225,7 @@ if [[ "$RUNNING_TESTS" == true ]]; then
         PACKAGE_ID="$(sed -n 's:.*<packageId>\(.*\)</packageId>.*:\1:p' "$PROJECT_DIR/About/About.xml" | head -1)"
         FORWARDED_ARGS=(--pid "$PACKAGE_ID" "${FORWARDED_ARGS[@]}")
     fi
-    # -NoWindow (headless-style launch) exists in 1.7+; 1.6 and earlier are not known to support it
-    # and run on a hidden display instead (HIDDEN_STATUS).
-    if [[ "$HAS_LOGFILE" == false ]]; then
-        FORWARDED_ARGS+=(-NoWindow)
-    else
-        HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
-    fi
+    HIDE_WINDOW=true
     # build.sh deletes Configs from the mod folder, so the config is written after it. Test.log is truncated
     # by DevTools at the start of each run; remove it too so a stale one can't be read.
     mkdir -p "$TARGET/Configs"
@@ -260,8 +264,16 @@ if [[ "$RUNNING_TESTS" == true ]]; then
 fi
 
 if [[ -n "${SMOKE_SAVE_DIR:-}" ]]; then
-    HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
+    HIDE_WINDOW=true
     find "$TARGET" \( -name DevTools.dll -o -name '*.Tests.dll' \) -delete
+fi
+
+# -NoWindow exists in 1.7+; 1.6 and earlier are not known to support it and run on a hidden display
+# instead (HIDDEN_STATUS).
+if [[ "$HIDE_WINDOW" == true && "$HAS_LOGFILE" == false ]]; then
+    FORWARDED_ARGS+=(-NoWindow)
+elif [[ "$HIDE_WINDOW" == true ]]; then
+    HIDDEN_STATUS="$SAVE_DIR/hidden-display-status"
 fi
 
 # An unfocused or hidden game stops updating, so its tests never start, unless it runs in the

@@ -4,8 +4,8 @@
 #
 # Usage: rimbridge.sh <command>
 #
-#   context [--full]   Print what to check. "Mode: recheck" if .rimbridge_run_partial records an
-#                      unfinished check for this release: that record, and what changed since it.
+#   context [--full]   Print what to check. "Mode: recheck" if .rimbridge_run_partial or .rimbridge_run
+#                      records a check for this release: that record, and what changed since it.
 #                      Otherwise, or with --full, "Mode: full": the CHANGELOG Unreleased section and
 #                      what changed since the last release tag. Both print the notes that
 #                      bump_check_note.sh keeps; a recheck leaves out those that are checked.
@@ -70,9 +70,13 @@ print_changed_files() {
     print_group "Tests and companion tools" "${tests[@]}"
 }
 
-# The value of a header line in the partial record.
-partial_field() {
-    sed -n "/^\$/q; s/^$1: //p" "$PARTIAL"
+# The file with the record of the last check. There is at most one of the two, except by hand.
+RECORD="$PARTIAL"
+[[ -f "$PARTIAL" ]] || RECORD="$MARKER"
+
+# The value of a header line in the record.
+record_field() {
+    sed -n "/^\$/q; s/^$1: //p" "$RECORD"
 }
 
 # Writes the report on stdin to a file, below a header that identifies the code it is about.
@@ -99,12 +103,12 @@ write_record() {
 
 print_recheck_context() {
     local tree commit base new
-    tree="$(partial_field tree)"
-    commit="$(partial_field commit)"
-    echo "Mode: recheck (recorded $(partial_field date))"
+    tree="$(record_field tree)"
+    commit="$(record_field commit)"
+    echo "Mode: recheck (recorded $(record_field date))"
     echo
-    echo "== $PARTIAL =="
-    sed '1,/^$/d' "$PARTIAL"
+    echo "== $RECORD =="
+    sed '1,/^$/d' "$RECORD"
     echo
     echo "== Notes for this check that aren't marked as checked =="
     bump_check_print_notes --open
@@ -164,12 +168,13 @@ print_full_context() {
 
 case "${1:-}" in
     context)
-        if [[ -f "$PARTIAL" && "${2:-}" != --full ]]; then
-            if [[ -n "$(partial_field tree)" && "$(partial_field since)" == "$(bump_check_last_tag)" ]]; then
+        if [[ -f "$RECORD" && "${2:-}" != --full ]]; then
+            if [[ -n "$(record_field tree)" && "$(record_field since)" == "$(bump_check_last_tag)" ]]; then
                 print_recheck_context
                 exit 0
             fi
-            echo "Ignoring $PARTIAL: it has no record of a check, or one for another release."
+            # A marker made by hand never has a record.
+            [[ "$RECORD" == "$MARKER" ]] || echo "Ignoring $RECORD: it has no record of a check, or one for another release."
         fi
         print_full_context
         ;;
