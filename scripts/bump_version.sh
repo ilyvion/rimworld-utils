@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes a release of the mod: sets the version, commits, and creates the signed tag that starts the
-# release workflow when pushed. Run it from the mod's root.
+# release workflow when pushed. The mod is the one whose scripts symlink it is called through, whatever
+# the current folder.
 #
 # Usage: scripts/bump_version.sh <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty]
 #                                [--skip-changelog-check] [--skip-refs-check] [--skip-harmony-check]
@@ -88,6 +89,7 @@ done
 set -- "${args[@]}"
 
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/bump_check_lib.sh"
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # --- Config ---
 about_file="About/About.xml"

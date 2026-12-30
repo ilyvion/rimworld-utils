@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# The mechanical steps of a mod's release, around bump_version.sh, for the release-mod skill. Run it from
-# the mod's repository root. release.md describes the whole process.
+# The mechanical steps of a mod's release, around bump_version.sh, for the release-mod skill. release.md
+# describes the whole process.
 #
-# Usage: release.sh <command>
+# Usage: release.sh [--mod <folder>] <command>
+#
+#   --mod <folder>    The mod. Only needed if the script isn't called through the mod's .claude/skills
+#                     link, which otherwise decides it. The current folder never does.
 #
 #   prepare [<version>|--major] [bump_version.sh options]
 #                     Check everything that doesn't need the release checks' markers: the state of the
@@ -35,16 +38,18 @@ source "$UTILS_DIR/scripts/bump_check_lib.sh"
 
 usage() { sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"; }
 
+mod="$(dirname "${BASH_SOURCE[0]}")/../../.."
+if [[ "${1:-}" == --mod && $# -ge 2 ]]; then
+    mod="$2"
+    shift 2
+fi
 command="${1:-}"
 case "$command" in
     -h|--help) usage; exit 0 ;;
     prepare|checks|push|watch) shift ;;
     *) usage >&2; exit 4 ;;
 esac
-if [[ ! -f About/About.xml ]]; then
-    echo "Run this from the mod's repository root (no About/About.xml here)." >&2
-    exit 4
-fi
+enter_mod "$mod" "pass --mod <folder> before the command" .claude/skills/release-mod
 
 problems=0
 problem() { echo "PROBLEM: $*"; problems=1; }
@@ -256,7 +261,9 @@ checks() {
         elif [[ "$marker" == .rimbridge_run && -f "$BUMP_CHECK_PARTIAL_RIMBRIDGE" ]]; then
             echo "  an earlier check found problems (RR.md, $BUMP_CHECK_PARTIAL_RIMBRIDGE); the next one checks only what changed"
         fi
-        skill="$UTILS_DIR/.claude/skills/${BUMP_CHECK_MARKERS[$marker]}/SKILL.md"
+        # The path through the mod's link, if it has one, so that the skill's script finds the mod by it.
+        skill="$PROJECT_DIR/.claude/skills/${BUMP_CHECK_MARKERS[$marker]}/SKILL.md"
+        [[ -f "$skill" ]] || skill="$UTILS_DIR/.claude/skills/${BUMP_CHECK_MARKERS[$marker]}/SKILL.md"
         echo "  skill: $skill"
         for field in model effort; do
             sed -n "2,/^---\$/s/^$field: /  $field: /p" "$skill"

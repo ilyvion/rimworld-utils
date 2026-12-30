@@ -11,7 +11,7 @@ The raw arguments, if any, are: $ARGUMENTS
 
 A leading version, such as `1.0.0` or `1.2.0-beta.1`, is the one to release, and `--major` means that the release has breaking changes. Without either, the changelog decides the version. Anything else is additional instructions.
 
-`release.md` in rimworld-utils describes the process: what each check is for, how to pass it anyway, and what the release workflow does. Read it first. `${CLAUDE_SKILL_DIR}/release.sh`, `release.sh` below, does the mechanical steps. Run it by its full path, from the mod's repository root, with the Bash tool's `timeout: 600000`.
+`release.md` in rimworld-utils describes the process: what each check is for, how to pass it anyway, and what the release workflow does. Read it first. `${CLAUDE_SKILL_DIR}/release.sh`, `release.sh` below, does the mechanical steps. Run it by its full path, with the Bash tool's `timeout: 600000`. It works on the mod whose `.claude/skills` link it is called through. If it says that `rimworld-utils` isn't a mod, put `--mod <the mod's root>` before the command.
 
 - The user approves the release once, in step 3. **Before that, don't commit, tag or push anything.** The approval covers exactly what the question names.
 - **Don't fix problems in the mod as part of this skill.** Do the checks that are left, report all the problems together, and end. Once they are fixed, the user types `/release-mod` again, and only what isn't done is repeated.

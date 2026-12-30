@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # This script builds a RimWorld mod and copies the necessary files to the target directory.
-# Run it from the project folder as scripts/build.sh, through the project's scripts symlink to
-# rimworld-utils/scripts. Meant to be used with the tasks.json file from this repository.
+# It builds the mod whose scripts symlink it is called through (<mod>/scripts/build.sh), whatever the
+# current folder. Meant to be used with the tasks.json file from this repository.
 #
 # Usage: build.sh [--if-outdated | --dependencies] [version]
 # - --if-outdated: Do nothing if the version is installed and was built from the mod's current source.
@@ -73,13 +73,15 @@ case "${1:-}" in
         ;;
 esac
 
-PROJECT_DIR="$(pwd -P)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 # shellcheck source=build_lock_lib.sh
 source "$UTILS_DIR/scripts/build_lock_lib.sh"
 # shellcheck source=lib.sh
 source "$UTILS_DIR/scripts/lib.sh"
 require_rg 2
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
+# own_mods.py prints paths without links, which this is compared with.
+PROJECT_DIR="$(pwd -P)"
 
 # Lists the content of a repository's working tree, committed or not, or only of the given paths in it.
 tree_content() (

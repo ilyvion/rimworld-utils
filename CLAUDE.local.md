@@ -31,7 +31,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/release_preflight.sh`, `discord_release_notes.sh`, the build that `AssetPackBaker/Waylith/NOTICE.md` names, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
 | `steam_workshop_update.py`, `steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
 | A script that starts using `rg`, which has to call `require_rg` from `scripts/lib.sh` first, or a workflow that runs one, which has to install ripgrep | `scripts/launch-tests/test_defaults.sh` |
-| `scripts/lib.sh` | `scripts/launch-tests/test_defaults.sh`, `scripts/refs-tests/link_originals.sh`, `scripts/bump-version-tests/markers.sh`, and the checks for `scripts/build.sh`, `scripts/bump_check_lib.sh`, `scripts/launch_lib.sh` and `scripts/wait_for_test_runner.sh`, which source it. A new release marker goes in its `BUMP_CHECK_MARKERS` |
+| `scripts/lib.sh` | `scripts/launch-tests/test_defaults.sh`, `scripts/refs-tests/link_originals.sh`, `scripts/bump-version-tests/markers.sh`, `scripts/new-mod-tests/test_new_mod.py`, `scripts/steam-tools-tests/test_fetch_description.py`, and the checks for `scripts/build.sh`, `scripts/bump_check_lib.sh`, `scripts/launch_lib.sh` and `scripts/wait_for_test_runner.sh`, which source it. A new release marker goes in its `BUMP_CHECK_MARKERS` |
 | `scripts/build_lock_lib.sh` | `scripts/build-tests/test_build_lock.py`, and the checks for `scripts/build.sh` and `scripts/run_unit_tests.sh`, which source it |
 | `scripts/build.sh`, `scripts/own_mods.py` | `test_about_files.sh`, `test_assembly_cleanup.sh`, `test_build_lock.py` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
 | `scripts/build_all.sh` | `test_build_all.py` and `test_install_state.py` in `scripts/build-tests/`, and run it in one mod |
@@ -43,7 +43,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh`, `scripts/launch-tests/test_defaults.sh` and `scripts/test-history-tests/test_test_history.py` |
 | `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
-| `html_to_steam.py`, `json_to_md.py` | The test script of the same name in `scripts/steam-tools-tests/` |
+| `html_to_steam.py`, `json_to_md.py`, `fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
 | `scripts/generate_refs.sh`, `scripts/link_originals.sh` | The test script of the same name in `scripts/refs-tests/` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
@@ -91,6 +91,11 @@ Run only what covers the change, and run independent checks at the same time. `s
 ## Naming a skill's own files
 
 A `SKILL.md` names the scripts and templates in its folder as `${CLAUDE_SKILL_DIR}/<file>`, which Claude Code replaces with the folder's path when the skill starts. It does so only in `SKILL.md`, not in other files of the skill.
+
+## Which folder a script works on
+
+- A script for a mod works on the mod whose link it is called through, whatever the current folder. `enter_mod` in `scripts/lib.sh` changes to that mod's root, and stops the script if it isn't called through a mod. A skill's script takes `--mod <folder>` too, for calls by its path in this repository.
+- A script that works on the current folder, since nothing else says which one is meant, asks first with `confirm_current_folder`, and takes `--yes` to skip the question. One that changes nothing doesn't need to.
 
 ## Effect on the mods
 

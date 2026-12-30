@@ -66,13 +66,13 @@ class LaunchCommands(unittest.TestCase):
         self.write(folder / "Version.txt", f"\ufeff{version}\r\n")
         self.write(folder / executable, "")
 
-    def run_command(self, *command, **env):
-        """Runs a command in the mod's folder. Returns its result and what it passed to flatpak."""
+    def run_command(self, *command, cwd=None, **env):
+        """Runs a command, by default in the mod's folder. Returns its result and what it passed to flatpak."""
         self.args_file.unlink(missing_ok=True)
         unset = ("OBJ_DIR", "GABP_SERVER_PORT", "TEST_RAND_SEED", "STEAM_COMMON", "GAMES_DIR")
         result = subprocess.run(
             command,
-            cwd=self.mod,
+            cwd=cwd or self.mod,
             env={
                 **{key: value for key, value in os.environ.items() if key not in unset},
                 "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
@@ -282,6 +282,53 @@ class LaunchCommands(unittest.TestCase):
         result, _ = self.vscode_17()
         self.assertEqual(result.returncode, 7)
         self.assertIn("game output", result.stdout)
+
+    def other_mod(self):
+        """Creates a second mod and returns its folder."""
+        other = self.base / "Other"
+        self.write(other / "About/About.xml", "<packageId>test.other</packageId>\n")
+        self.write(other / ".vscode/build_config.sh", "MOD_NAME=Other\n")
+        (other / "scripts").symlink_to(SCRIPTS)
+        return other
+
+    def test_the_mod_is_the_one_whose_link_is_used_and_not_the_current_folder(self):
+        other = self.other_mod()
+        before = sorted(other.rglob("*"))
+        commands = {
+            "gabs-launch.sh": ("--rimworld-version", "1.7"),
+            "debug-launch.sh": ("1.7",),
+            "hot-reload.sh": ("--launch", "1.7"),
+            "launch-game.sh": ("1.7",),
+        }
+        for cwd in (other, self.base):
+            for script, arguments in commands.items():
+                with self.subTest(script=script, cwd=cwd.name):
+                    # Relative, since a script that changes folder could lose track of itself.
+                    path = os.path.relpath(self.mod, cwd) + f"/scripts/{script}"
+                    _, args = self.run_command(path, *arguments, cwd=cwd, **HOT_RELOAD_ENV)
+                    self.assertIn(f"-savedatafolder={self.mod}/.savedatafolder/1.7", args)
+        self.assertEqual(sorted(other.rglob("*")), before)
+        self.assertTrue((self.common / "RimWorld/Mods/Mod/1.7").is_dir())
+        self.assertFalse((self.common / "RimWorld/Mods/Other").exists())
+
+    def test_dotnet_watch_runs_the_script_through_the_mods_link(self):
+        self.write(self.base / "bin/dotnet", '#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
+        runtime = self.base / "runtime"
+        (runtime / ".flatpak/com.valvesoftware.Steam/tmp").mkdir(parents=True)
+        result, _ = self.run_command(
+            "../Mod/scripts/hot-reload.sh", cwd=self.other_mod(), XDG_RUNTIME_DIR=str(runtime)
+        )
+        lines = result.stdout.splitlines()
+        self.assertIn(f"RunCommand={self.mod}/scripts/hot-reload.sh", lines, result.stderr)
+        self.assertIn(f"RunWorkingDirectory={self.mod}", lines)
+
+    def test_a_script_called_by_its_own_path_starts_nothing(self):
+        for script in ("gabs-launch.sh", "debug-launch.sh", "hot-reload.sh", "launch-game.sh"):
+            with self.subTest(script=script):
+                result, args = self.run_command(str(SCRIPTS / script), "1.7", **HOT_RELOAD_ENV)
+                self.assertEqual(args, [])
+                self.assertEqual(result.returncode, 4)
+                self.assertIn(f"<mod>/scripts/{script}", result.stderr)
 
     def test_without_steam_nothing_starts(self):
         for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):

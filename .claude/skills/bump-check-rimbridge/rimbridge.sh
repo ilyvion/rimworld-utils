@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Gathers what the in-game (GABS/RimBridge) release check has to look at, and records its result.
-# Run it from the mod's repository root.
 #
-# Usage: rimbridge.sh <command>
+# Usage: rimbridge.sh [--mod <folder>] <command>
+#
+#   --mod <folder>     The mod. Only needed if the script isn't called through the mod's .claude/skills
+#                      link, which otherwise decides it. The current folder never does.
 #
 #   context [--full]   Print what to check. "Mode: recheck" if .rimbridge_run_partial or .rimbridge_run
 #                      records a check for this release: that record, and what changed since it.
@@ -21,10 +23,20 @@ UTILS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pw
 # shellcheck source=../../../scripts/bump_check_lib.sh
 source "$UTILS_DIR/scripts/bump_check_lib.sh"
 
-if [[ ! -f About/About.xml ]]; then
-    echo "Run this from the mod's repository root (no About/About.xml here)." >&2
-    exit 4
+mod="$(dirname "${BASH_SOURCE[0]}")/../../.."
+if [[ "${1:-}" == --mod && $# -ge 2 ]]; then
+    mod="$2"
+    shift 2
 fi
+case "${1:-}" in
+    context|finish|partial) ;;
+    *)
+        sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
+        [[ "${1:-}" == -h || "${1:-}" == --help ]] && exit 0
+        exit 4
+        ;;
+esac
+enter_mod "$mod" "pass --mod <folder> before the command" .claude/skills/bump-check-rimbridge
 
 MARKER=".rimbridge_run"
 PARTIAL="$BUMP_CHECK_PARTIAL_RIMBRIDGE"
@@ -185,11 +197,6 @@ case "${1:-}" in
     partial)
         write_record "$PARTIAL"
         rm -f "$MARKER"
-        ;;
-    *)
-        sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
-        [[ "${1:-}" == -h || "${1:-}" == --help ]] && exit 0
-        exit 4
         ;;
 esac
 exit

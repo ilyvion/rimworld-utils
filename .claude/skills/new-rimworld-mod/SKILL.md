@@ -16,9 +16,10 @@ If it is empty, ask for it; don't take it from the folder's name.
 ## 1. Create the files
 
 ```bash
-../rimworld-utils/scripts/new_mod.sh <ModName>
+../rimworld-utils/scripts/new_mod.sh --yes <ModName>
 ```
 
+`--yes` answers its question whether this is the right folder: starting this skill in it did.
 If it fails, it has written nothing. Pass its message on to the user and stop. `README.md` in `../rimworld-utils`, "What a mod consists of", describes the files.
 
 ## 2. Build

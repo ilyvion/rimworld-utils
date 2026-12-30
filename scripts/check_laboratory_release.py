@@ -3,8 +3,8 @@
 
 Usage: scripts/check_laboratory_release.py
 
-Run it from the mod's root. It reads the version from the VersionCheckDef in Common/Defs or Defs, and
-looks up when it was released on GitHub. Steam takes a while to give players an update; until then, a mod
+The mod is the one whose scripts symlink it is called through, whatever the current folder. It reads the
+version from the VersionCheckDef in Common/Defs or Defs, and looks up when it was released on GitHub. Steam takes a while to give players an update; until then, a mod
 that requires it shows them the 'version check mismatch' dialog.
 
 LABORATORY_RELEASES_URL in the environment replaces the URL that the version's tag is appended to.
@@ -58,11 +58,17 @@ def main():
     if len(sys.argv) > 1:
         print(f"Unknown argument: {sys.argv[1]}", file=sys.stderr)
         return 4
-    if not Path("About/About.xml").is_file():
-        print("Run this from a mod's root (no About/About.xml here).", file=sys.stderr)
+    # The folder that the scripts link is in: abspath doesn't follow links.
+    mod = Path(os.path.abspath(__file__)).parent.parent
+    if not (mod / "About/About.xml").is_file():
+        print(
+            f"{mod} isn't a mod (it has no About/About.xml). Call this script through the mod's link: "
+            "<mod>/scripts/check_laboratory_release.py",
+            file=sys.stderr,
+        )
         return 4
 
-    version = required_version(Path("."))
+    version = required_version(mod)
     if version is None:
         print("The mod doesn't require a version of ilyvion's Laboratory.")
         return 0

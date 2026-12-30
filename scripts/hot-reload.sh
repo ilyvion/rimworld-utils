@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # Runs a RimWorld mod project under `dotnet watch`, so C# edits are applied to the running game
-# (hot reload) without restarting it. RimWorld 1.7 and later only, since they run on CoreCLR. Run it
-# from the project folder as scripts/hot-reload.sh, through the project's scripts symlink.
+# (hot reload) without restarting it. RimWorld 1.7 and later only, since they run on CoreCLR. The
+# project is the one whose scripts symlink it is called through, whatever the current folder.
 #
 # `dotnet watch` builds the mod's project (Source/$MOD_NAME/$MOD_NAME.csproj), then starts this
 # script again with --launch as the project's RunCommand. That installs the mod with build.sh and
@@ -29,12 +29,10 @@
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-PROJECT_DIR="$(pwd)"
-SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 CONFIG_FILE="$PROJECT_DIR/.vscode/build_config.sh"
 OBJ_DIR=obj/watch
-
-source "$(dirname "$SCRIPT_PATH")/launch_lib.sh"
 
 MOD_NAME=""
 CONFIGURATION=""
@@ -84,7 +82,7 @@ watch() {
         --configuration Debug \
         --property "RimWorldVersion=$version" \
         --property "BaseIntermediateOutputPath=$OBJ_DIR/$version/" \
-        --property "RunCommand=$SCRIPT_PATH" \
+        --property "RunCommand=$PROJECT_DIR/scripts/hot-reload.sh" \
         --property "RunArguments=--launch $version" \
         --property "RunWorkingDirectory=$PROJECT_DIR" \
         "$@"

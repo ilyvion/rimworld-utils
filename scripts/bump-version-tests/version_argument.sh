@@ -48,4 +48,16 @@ bump_to 1.1.0-beta.1
 exited 1 && logged "already 1.1.0-beta.1" && ! tagged 1.1.0-beta.1 && clean
 check "the pre-release version the mod already has isn't released again"
 
+setup other
+other=$PWD
+setup elsewhere
+before=$(git rev-parse HEAD)
+run ../other/scripts/bump_version.sh 1.1.0 --skip-release-checks
+exited 0 && git -C "$other" rev-parse -q --verify refs/tags/v1.1.0 >/dev/null &&
+    [ "$(git rev-parse HEAD)" = "$before" ] && ! tagged 1.1.0 && clean
+check "the mod whose link is used is released, not the one in the current folder"
+run "$src/bump_version.sh" 1.1.0 --skip-release-checks
+exited 4 && logged "<mod>/scripts/bump_version.sh" && [ "$(git rev-parse HEAD)" = "$before" ] && ! tagged 1.1.0
+check "called by its own path, it releases nothing"
+
 finish

@@ -12,7 +12,7 @@ cp -R "$src" "$utils/scripts"
 cp -R "$src/../.claude/skills/bump-check-rimbridge" "$utils/.claude/skills/"
 sed -i 's/^declare -A BUMP_CHECK_MARKERS=(/&\n    [.new_gate]=bump-check-new/' "$utils"/scripts/*lib.sh
 src=$utils/scripts
-rimbridge=$utils/.claude/skills/bump-check-rimbridge/rimbridge.sh
+rimbridge=.claude/skills/bump-check-rimbridge/rimbridge.sh
 
 fingerprint() { (source scripts/bump_check_lib.sh && bump_check_fingerprint); }
 untracked() { (source scripts/bump_check_lib.sh && bump_check_untracked_files); }

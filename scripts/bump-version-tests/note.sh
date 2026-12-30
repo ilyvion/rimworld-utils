@@ -6,7 +6,7 @@
 # shellcheck source=scripts/bump-version-tests/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-rimbridge=$src/../.claude/skills/bump-check-rimbridge/rimbridge.sh
+rimbridge=.claude/skills/bump-check-rimbridge/rimbridge.sh
 
 note() { run scripts/bump_check_note.sh "$@"; }
 context() { run "$rimbridge" context; }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 
 # Launches a RimWorld mod project's game (1.7 and later, which run on CoreCLR) so a debugger can
-# attach before any game or mod code runs. Run it from the project folder; tasks.json's
-# "start 1.7 for debugging" task does, as the preLaunchTask of launch.json's attach config.
+# attach before any game or mod code runs. The project is the one whose scripts symlink it is called
+# through, whatever the current folder. tasks.json's "start 1.7 for debugging" task runs it, as the
+# preLaunchTask of launch.json's attach config.
 #
 # The game runs inside Steam's Flatpak sandbox and Steam Linux Runtime container, which have their
 # own /tmp and PID namespace. The runtime names its debugger pipes and diagnostics socket after its
@@ -27,9 +28,9 @@
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-PROJECT_DIR="$(pwd)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 source "$UTILS_DIR/scripts/launch_lib.sh"
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 VARS="$(build_config_vars STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE)"
 eval "$VARS"

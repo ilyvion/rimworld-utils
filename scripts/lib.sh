@@ -1,10 +1,10 @@
 # shellcheck shell=bash
 # What several of the scripts need to know about a mod: its config files, default RimWorld version and
 # test framework, and the names of the release markers. Also has the check for ripgrep that every script
-# which uses it makes.
+# which uses it makes, and how a script gets to the folder it works on.
 #
 # The functions take the mod's folder or file as an argument, and depend neither on the current folder
-# nor on the caller's variables.
+# nor on the caller's variables, except for confirm_current_folder.
 
 # Stops the script with the exit code $1 (default 4) if ripgrep is missing: a condition that runs it would
 # only count as false. Also keeps the user's ripgrep config from changing what the script finds.
@@ -13,6 +13,36 @@ require_rg() {
     command -v rg >/dev/null && return
     echo "ripgrep (rg) is not installed" >&2
     exit "${1:-4}"
+}
+
+# Changes to the root of the mod $1 and sets PROJECT_DIR to it. A script passes the folder that its link
+# is in, so that it works on that mod whatever the current folder is:
+#   enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
+# Stops the script with the exit code 4 if that isn't a mod, such as when it was called by its path in
+# rimworld-utils. For the message, $2 is another way to name the mod, and $3 the script's folder in a mod
+# (default: scripts). Relative paths to the script and to the files it sources don't work afterwards.
+enter_mod() {
+    # Without -P, cd takes the .. off the path as it is written, so links aren't followed.
+    if ! cd -L -- "$1" >/dev/null || [[ ! -f About/About.xml ]]; then
+        echo "$PWD isn't a mod (it has no About/About.xml). Call this script through the mod's link: <mod>/${3:-scripts}/$(basename "$0")${2:+, or $2}" >&2
+        exit 4
+    fi
+    # shellcheck disable=SC2034 # used by the scripts that source this file
+    PROJECT_DIR="$PWD"
+}
+
+# For a script that works on whatever folder is current: asks whether to do $1 there, unless $2 is true.
+# Stops the script with the exit code 1 on anything but a yes, which includes having no input.
+confirm_current_folder() {
+    local answer=""
+    [[ "$2" != true ]] || return 0
+    echo "This will $1 in $PWD."
+    read -r -p "Continue? [y/N] " answer || true
+    case "$answer" in
+        [yY] | [yY][eE][sS]) return 0 ;;
+    esac
+    echo "Nothing was done (pass --yes to do it without this question)." >&2
+    exit 1
 }
 
 # Prints declarations of the named variables that the config file $1 sets, for the caller to eval:

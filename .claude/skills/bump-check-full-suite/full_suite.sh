@@ -2,9 +2,13 @@
 # Tracks the full test suite runs a release needs (the unit tests that run without the game, a smoke
 # run on every supported version before 1.6, and the in-game tests on every test-capable supported
 # version, on DevTools with every test plan) and writes the .full_suite release marker once all of them
-# passed on the current code. Run it from the mod's repository root.
+# passed on the current code.
 #
-# Usage: full_suite.sh <command> [args]
+# Usage: full_suite.sh [--mod <folder>] <command> [args]
+#
+#   --mod <folder>                The mod. Only needed if the script isn't called through the mod's
+#                                 .claude/skills link, which otherwise decides it. The current folder
+#                                 never does.
 #
 #   plan                          List the command for each run still to do, and all recorded results.
 #   run all unit                  Run the unit tests on every supported version with
@@ -45,10 +49,23 @@ UTILS_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pw
 # shellcheck source=../../../scripts/bump_check_lib.sh
 source "$UTILS_DIR/scripts/bump_check_lib.sh"
 
-if [[ ! -f About/About.xml ]]; then
-    echo "Run this from the mod's repository root (no About/About.xml here)." >&2
-    exit 4
+mod="$(dirname "${BASH_SOURCE[0]}")/../../.."
+# How to run this script again from any folder, for the commands it prints.
+SELF="$(realpath --no-symlinks "$0")"
+if [[ "${1:-}" == --mod && $# -ge 2 ]]; then
+    mod="$2"
+    SELF+=" --mod $(realpath --no-symlinks "$2")"
+    shift 2
 fi
+case "${1:-}" in
+    plan|run|wait|skip|status|finish|reset) ;;
+    *)
+        sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
+        [[ "${1:-}" == -h || "${1:-}" == --help ]] && exit 0
+        exit 4
+        ;;
+esac
+enter_mod "$mod" "pass --mod <folder> before the command" .claude/skills/bump-check-full-suite
 
 STATE=".savedatafolder/bump-check-full-suite.state"
 LOGS=".savedatafolder/bump-check-full-suite-logs"
@@ -334,10 +351,10 @@ case "$command" in
         remaining=0
         while read -r version run; do
             is_done "$version" "$run" && continue
-            echo "  $0 run $version $run"
+            echo "  $SELF run $version $run"
             remaining=$((remaining + 1))
         done < <(runs)
-        [[ "$remaining" -gt 0 ]] || echo "  (none; write the marker with: $0 finish)"
+        [[ "$remaining" -gt 0 ]] || echo "  (none; write the marker with: $SELF finish)"
         echo
         echo "Recorded results:"
         show_status || true
@@ -349,11 +366,11 @@ case "$command" in
         shift 2
         valid_run "$version" "$run"
         if [[ "$run" == unit && ("$command" == wait || $# -gt 0) ]]; then
-            echo "The unit tests can't be waited for and take no options; use: $0 run all unit" >&2
+            echo "The unit tests can't be waited for and take no options; use: $SELF run all unit" >&2
             exit 4
         fi
         if [[ "$run" == smoke && "$command" == wait ]]; then
-            echo "A smoke run can't be waited for; use: $0 run $version smoke" >&2
+            echo "A smoke run can't be waited for; use: $SELF run $version smoke" >&2
             exit 4
         fi
         started="$(mktemp)"
@@ -412,11 +429,6 @@ case "$command" in
     reset)
         rm -f "$STATE"
         echo "Recorded results cleared."
-        ;;
-    *)
-        sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
-        [[ "$command" == -h || "$command" == --help ]] && exit 0
-        exit 4
         ;;
 esac
 exit

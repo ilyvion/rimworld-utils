@@ -19,7 +19,7 @@ cp "$src/../AssetPackBaker/Waylith/NOTICE.md" "$utils/AssetPackBaker/Waylith/"
 # steam_markup.sh looks for it next to the folder of the real repository.
 export STEAMDOWN_DIR=${STEAMDOWN_DIR:-$src/../../../steamdown}
 src=$utils/scripts
-release=$utils/.claude/skills/release-mod/release.sh
+release=.claude/skills/release-mod/release.sh
 
 # Makes a bare repository, as the origin of the repository $1, and pushes main to it.
 add_remote() {
@@ -139,13 +139,13 @@ setup_mod checks
 fingerprint() { (source scripts/bump_check_lib.sh && bump_check_fingerprint); }
 run "$release" checks
 exited 1 && logged ".full_suite: not required" && logged ".rimbridge_run: missing" &&
-    logged "skill: $utils/.claude/skills/bump-check-rimbridge/SKILL.md" && logged "model: " && logged "effort: "
+    logged "skill: $PWD/.claude/skills/bump-check-rimbridge/SKILL.md" && logged "model: " && logged "effort: "
 check "a missing marker is shown with its skill, model and effort"
-"$utils/.claude/skills/bump-check-rimbridge/rimbridge.sh" partial <<<"- Problem: RR-001" >/dev/null
+.claude/skills/bump-check-rimbridge/rimbridge.sh partial <<<"- Problem: RR-001" >/dev/null
 run "$release" checks
 exited 1 && logged ".rimbridge_run: missing" && logged "an earlier check found problems"
 check "an unfinished in-game check is pointed out"
-"$utils/.claude/skills/bump-check-rimbridge/rimbridge.sh" finish <<<"- OK: everything" >/dev/null
+.claude/skills/bump-check-rimbridge/rimbridge.sh finish <<<"- OK: everything" >/dev/null
 run "$release" checks
 exited 0 && logged ".rimbridge_run: done"
 check "it passes when every required marker is there"
@@ -205,5 +205,42 @@ check "a release without a workflow run is a problem"
 run "$release" publish
 exited 4
 check "an unknown command is a usage error"
+
+# The mod is the one whose link is used, or that --mod names, and never the one in the current folder.
+setup_mod chosen
+chosen=$PWD
+echo "NOTE FOR CHOSEN" | scripts/bump_check_note.sh add >/dev/null
+sed -i 's/<li>1.7/<li>1.5<\/li>&/' About/About.xml
+setup_mod current
+for call in "../chosen/.claude/skills" "$utils/.claude/skills --mod ../chosen"; do
+    read -r skills options <<<"$call"
+    # shellcheck disable=SC2086
+    run "$skills/bump-check-rimbridge/rimbridge.sh" $options context
+    exited 0 && logged "NOTE FOR CHOSEN"
+    check "rimbridge.sh works on the chosen mod: $call"
+    # shellcheck disable=SC2086
+    run "$skills/release-mod/release.sh" $options checks
+    exited 1 && logged ".full_suite: missing" && logged "skill: $chosen/.claude/skills/"
+    check "release.sh works on the chosen mod: $call"
+    # shellcheck disable=SC2086
+    run "$skills/bump-check-full-suite/full_suite.sh" $options plan
+    exited 0 && logged "run 1.5 smoke"
+    check "full_suite.sh works on the chosen mod: $call"
+    # The command as printed, from any folder.
+    command=$(sed -n 's/^  \(.*\) run 1\.5 smoke$/\1/p' "$log")
+    # shellcheck disable=SC2086
+    cd / && run $command skip 1.5 smoke "test"
+    exited 0 && [ -f "$chosen/.savedatafolder/bump-check-full-suite.state" ]
+    check "the command that full_suite.sh prints works from another folder: $call"
+    rm -f "$chosen/.savedatafolder/bump-check-full-suite.state"
+    cd "$base/current" || exit 1
+done
+for script in "release-mod/release.sh checks" "bump-check-rimbridge/rimbridge.sh finish" \
+    "bump-check-full-suite/full_suite.sh reset"; do
+    # shellcheck disable=SC2086
+    run "$utils/.claude/skills/"$script
+    exited 4 && logged "--mod <folder>" && [ ! -e .rimbridge_run ]
+    check "called by its path in rimworld-utils, it doesn't take the current folder: $script"
+done
 
 finish

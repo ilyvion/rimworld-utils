@@ -45,6 +45,14 @@ look_up
 exited 0 && logged "v0.30.0"
 check "a version released more than 24 hours ago passes"
 
+cd "$base/none" || exit 1
+run ../old/scripts/check_laboratory_release.py
+exited 0 && logged "v0.30.0"
+check "the mod whose link is used is checked, not the one in the current folder"
+run "$src/check_laboratory_release.py"
+exited 4 && logged "<mod>/scripts/check_laboratory_release.py"
+check "called by its own path, it says to use the mod's link"
+
 setup_requiring build 0 31 '<buildVersion>2</buildVersion>'
 look_up
 exited 1 && logged "v0.31.2"

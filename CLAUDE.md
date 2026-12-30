@@ -13,7 +13,7 @@ Both live next to this repo under `RimWorld/` and are the user's own; read their
 - **`../ilyvion.Laboratory`**: shared library mod (namespace `ilyvion.Laboratory`; caches, coroutines, `Boxed<T>`, other utilities), for projects that set `<UseLaboratory>true</UseLaboratory>`. Check here first for a type not found in `Source/`. The mod's `VersionCheckDef` (`Common/Defs/VersionCheck.xml`) names the Laboratory version it needs; `LAB…` build errors and warnings say when to add or raise it.
 - **`../rimworld-utils`**: shared build tooling (not a mod): `Common.props`/`Common.targets` (imported by `Directory.Build.props`), scripts, shared conventions.
 
-`scripts/` in a mod's root is a symlink to `rimworld-utils/scripts`. Run the scripts from the mod's root as `scripts/<name>.sh`, never through their resolved path: they find the mod from the path they're called by.
+`scripts/` in a mod's root is a symlink to `rimworld-utils/scripts`. A script works on the mod whose link it is called through, whatever the current folder: `scripts/<name>.sh` from the mod's root, or `../OtherMod/scripts/<name>.sh`. Never call one through its resolved path in `rimworld-utils`.
 
 When a script fails because a program, game copy or checkout is missing, `scripts/doctor.sh` lists everything that is missing on this computer, what needs it and how to get it. Tell the user what to install.
 

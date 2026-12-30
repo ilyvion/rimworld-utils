@@ -10,18 +10,16 @@
 #   gabs games add <game-id>
 #     Launch Mode: CustomCommand
 #     Target: <absolute path to project>/scripts/gabs-launch.sh
-#     Working Directory: <absolute path to project>   <-- required, see below
+#     Working Directory: <absolute path to project>
+#
+# The Target decides which project is launched, so it must be the path through that project's scripts
+# symlink. The script doesn't use the Working Directory.
 #
 # GABS execs its CustomCommand target directly (no shell), so a bare command
 # string can't do `$GABP_SERVER_PORT`-style expansion of the env vars GABS
 # injects. This script exists to read those real process env vars and
 # forward them into the Flatpak Steam sandbox, which does not inherit host
 # env vars on its own.
-#
-# Working Directory must be set explicitly in `gabs games add`: GABS leaves
-# the child process's cwd as whatever `gabs server` itself was started from
-# when this field is left blank, and this script locates the project by its
-# own working directory (`$(pwd)`), not by its own location on disk.
 #
 # Configuration is loaded from .vscode/build_config.sh, the same file
 # build.sh reads. Recognized variables (all optional):
@@ -100,9 +98,10 @@
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-PROJECT_DIR="$(pwd)"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
 require_rg
+# launcher_running in launch_lib.sh recognizes this script by its current folder.
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 MOD_NAME=""
 TARGET=""

@@ -7,7 +7,7 @@
 # shellcheck source=scripts/bump-version-tests/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-full_suite=$src/../.claude/skills/bump-check-full-suite/full_suite.sh
+full_suite=.claude/skills/bump-check-full-suite/full_suite.sh
 
 mkdir "$base/bin"
 cat >"$base/bin/dotnet" <<'STUB'

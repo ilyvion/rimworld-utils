@@ -3,14 +3,15 @@
 # 1.6 and 1.7 that builds, with an in-game test project, GitHub workflows and the links to the shared
 # files. README.md, "What a mod consists of", describes them.
 #
-# Usage, from the mod's folder: ../rimworld-utils/scripts/new_mod.sh <ModName>
+# Usage, from the mod's folder: ../rimworld-utils/scripts/new_mod.sh [--yes] <ModName>
+#   --yes      don't ask whether this is the right folder
 #   <ModName>  in PascalCase, such as MyNewMod; can have parts separated by dots, such as PUAH.Unloading
 #
 # The folder has to be a git repository next to rimworld-utils and ilyvion.Laboratory. The changelog's
 # links use the URL of its origin remote, or a guess if it has none. Nothing is built or committed.
 #
-# Exit codes: 0 done; 1 the folder isn't suitable or has files that would be overwritten, and nothing was
-# written; 2 usage error.
+# Exit codes: 0 done; 1 the folder isn't suitable, has files that would be overwritten, or wasn't
+# confirmed, and nothing was written; 2 usage error.
 #
 # Tests: scripts/new-mod-tests/test_new_mod.py
 
@@ -23,12 +24,19 @@ case "${1:-}" in
         exit 0
         ;;
 esac
-if [[ $# -ne 1 || ! "$1" =~ ^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$ ]]; then
-    echo "Usage: new_mod.sh <ModName>, in PascalCase, such as MyNewMod or PUAH.Unloading" >&2
+yes=false
+if [[ "${1:-}" == --yes ]]; then
+    yes=true
+    shift
+fi
+if [[ $# -ne 1 ||! "$1" =~ ^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$ ]]; then
+    echo "Usage: new_mod.sh [--yes] <ModName>, in PascalCase, such as MyNewMod or PUAH.Unloading" >&2
     exit 2
 fi
 mod="$1"
 utils="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+# shellcheck source=lib.sh
+source "$utils/scripts/lib.sh"
 
 # --- Checks ---
 
@@ -53,6 +61,7 @@ for path in About Source Common 1.6 1.7 .vscode .github .claude .savedatafolder 
     fi
 done
 [[ ${#existing[@]} -eq 0 ]] || fail "These already exist, and nothing is overwritten: ${existing[*]}"
+confirm_current_folder "create the files of the mod $mod" "$yes"
 
 # --- Names ---
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 # Starts a RimWorld mod project's game and waits for it to exit. launch.json's configurations run it,
-# after building the mod; it doesn't build anything itself. Run it from the project folder.
+# after building the mod; it doesn't build anything itself. The project is the one whose scripts symlink
+# it is called through, whatever the current folder.
 #
 # Usage: launch-game.sh [--shared-saves] <version> [<RimWorld arguments>]
 #
@@ -16,8 +17,8 @@
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-PROJECT_DIR="$(pwd)"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 VARS="$(build_config_vars STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE)"
 eval "$VARS"

@@ -20,9 +20,10 @@ export GIT_CONFIG_KEY_4=user.signingkey GIT_CONFIG_VALUE_4=$base/key.pub
 setup() {
     echo "## $1"
     log=$base/$1.log
-    mkdir -p "$base/$1/About" "$base/$1/Source"
+    mkdir -p "$base/$1/About" "$base/$1/Source" "$base/$1/.claude"
     cd "$base/$1" || exit 1
     ln -s "$src" scripts
+    ln -s "$(dirname "$src")/.claude/skills" .claude/skills
     echo '<ModMetaData><modVersion>1.0.0</modVersion></ModMetaData>' >About/About.xml
     echo '<Project><VersionPrefix>1.0.0</VersionPrefix></Project>' >Directory.Build.props
     printf '%s\n' '## [Unreleased]' '' '### Added' '' '- An entry.' '' \

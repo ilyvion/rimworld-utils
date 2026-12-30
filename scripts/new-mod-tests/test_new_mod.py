@@ -39,10 +39,13 @@ class NewMod(unittest.TestCase):
             ["git", *args], cwd=self.mod, check=True, capture_output=True, text=True
         ).stdout
 
-    def run_script(self, *args, status=0):
+    def run_script(self, *args, status=0, answer=None):
+        """Runs new_mod.sh with --yes, or with an answer to its question."""
+        options = ["--yes"] if answer is None else []
         result = subprocess.run(
-            ["../rimworld-utils/scripts/new_mod.sh", *args],
+            ["../rimworld-utils/scripts/new_mod.sh", *options, *args],
             cwd=self.mod,
+            input=answer or "",
             capture_output=True,
             text=True,
         )
@@ -210,6 +213,16 @@ class NewMod(unittest.TestCase):
         (self.mod / ".git").rename(self.base / "git")
         self.assertIn("git init", self.run_script(NAME, status=1))
         self.assertEqual(self.files(), set())
+
+    def test_it_writes_nothing_until_the_folder_is_confirmed(self):
+        for answer in ("", "n\n"):
+            with self.subTest(answer=answer):
+                output = self.run_script(NAME, status=1, answer=answer)
+                self.assertIn(str(self.mod), output)
+                self.assertIn("--yes", output)
+                self.assertEqual(self.files(), set())
+        self.run_script(NAME, answer="y\n")
+        self.assertTrue((self.mod / "About/About.xml").is_file())
 
     def test_usage_errors(self):
         for args in ((), ("lowerCase",), ("With Space",), ("Trailing.",), ("One", "Two")):
