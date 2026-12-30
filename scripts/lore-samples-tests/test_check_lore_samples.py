@@ -3,6 +3,7 @@
 
 import fcntl
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -185,12 +186,17 @@ if (x)
             self.assertEqual(2, len(self.builds))
 
             process = self.start_check("--with-laboratory")
-            time.sleep(1)
+            self.addCleanup(process.communicate)
+            self.addCleanup(process.kill)
+            # Also ready when the script exits, and then without a line.
+            ready, _, _ = select.select([process.stderr], [], [], 60)
+            self.assertTrue(ready, "the script neither waited nor exited")
+            self.assertEqual("Waiting for another build to finish: /another/mod\n", process.stderr.readline())
+            time.sleep(0.5)  # Time for a build that doesn't wait after all.
             self.assertEqual([], self.read_builds())
-        _, stderr = process.communicate()
+        process.communicate()
         self.assertEqual(0, process.returncode)
         self.assertEqual(2, len(self.read_builds()))
-        self.assertIn("Waiting for another build to finish: /another/mod", stderr)
 
     def test_each_variant_has_a_folder_of_its_own_for_the_samples(self):
         self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")

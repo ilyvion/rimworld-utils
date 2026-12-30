@@ -5,6 +5,7 @@ import contextlib
 import fcntl
 import io
 import os
+import select
 import subprocess
 import sys
 import tempfile
@@ -107,11 +108,16 @@ class BuildTests(unittest.TestCase):
                 env={**os.environ, "PATH": f"{base}/bin:{os.environ['PATH']}", "HOME": f"{base}/home",
                      "CALLS": f"{base}/calls", "GENERATED": f"{base}/LanguageData.g.cs"},
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            time.sleep(1)
+            self.addCleanup(process.communicate)
+            self.addCleanup(process.kill)
+            # Also ready when the script exits, and then without a line.
+            ready, _, _ = select.select([process.stderr], [], [], 60)
+            self.assertTrue(ready, "the script neither waited nor exited")
+            self.assertEqual("Waiting for another build to finish: /another/mod\n", process.stderr.readline())
+            time.sleep(0.5)  # Time for a build that doesn't wait after all.
             self.assertEqual("", (base / "calls").read_text())
         _, stderr = process.communicate()
         self.assertEqual(0, process.returncode, stderr)
-        self.assertIn("Waiting for another build to finish: /another/mod", stderr)
         self.assertIn("S => LanguageData.A;", (base / "project/C.cs").read_text(encoding="utf-8"))
 
 
