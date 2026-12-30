@@ -8,9 +8,9 @@
 #   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs dotnet, PyYAML, uv
 #            and the steamdown checkout that steam_markup.sh describes
 #   lint     shellcheck (warnings and errors), ruff, actionlint and csharpier's format check, over
-#            tracked and new files, and check_agent_docs.py; needs dotnet. Also prints a note, which
-#            isn't a failure, when check_devtools_docs.py finds that DevTools has changed or a
-#            name in devtools/ doesn't exist
+#            tracked and new files, check_agent_docs.py, and update_headers.py --check, which needs
+#            the whole git history; needs dotnet. Also prints a note, which isn't a failure, when
+#            check_devtools_docs.py finds that DevTools has changed or a name in devtools/ doesn't exist
 #   lore     check_lore_samples.py, without the samples that need ilyvion.Laboratory
 #   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes,
 #            then check_lore_samples.py with the samples that need ilyvion.Laboratory
@@ -109,6 +109,7 @@ if selected lint; then
     start "csharpier (fix with: dotnet tool exec --yes $CSHARPIER -- format .)" \
         dotnet tool exec --yes "$CSHARPIER" -- check .
     start "agent docs" scripts/check_agent_docs.py
+    start "source file headers" scripts/update_headers.py --check
 fi
 if selected lore; then
     start "lore samples" scripts/check_lore_samples.py

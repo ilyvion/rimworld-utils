@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -152,6 +153,79 @@ class CheckFormatting(unittest.TestCase):
         check = names.index("Check Formatting")
         self.assertGreater(check, names.index("Setup Dotnet"))
         self.assertLess(check, names.index("Checkout ilyvion.Laboratory Repository"))
+
+
+class CheckHeaders(unittest.TestCase):
+    NAME = "Check Source File Headers"
+
+    def run_in_mod(self, text, scripts=ROOT / "scripts", depth=None):
+        """Runs the step in a mod whose only source file has the text; returns its output."""
+        with tempfile.TemporaryDirectory() as folder:
+            mod = Path(folder, "mod")
+            mod.mkdir()
+            Path(mod, "Foo.cs").write_text(text, encoding="utf-8")
+            if scripts:
+                Path(mod, "scripts").symlink_to(scripts)
+            identity = ["-c", "user.name=Test", "-c", "user.email=alexschrod@gmail.com"]
+            for args in [
+                ["init", "-q"],
+                ["add", "-A"],
+                [*identity, "-c", "commit.gpgsign=false", "commit", "-qm", "test"],
+            ]:
+                subprocess.run(["git", *args], cwd=mod, check=True)
+            if depth:
+                clone = Path(folder, "clone")
+                subprocess.run(
+                    ["git", "clone", "-q", f"--depth={depth}", f"file://{mod}", clone],
+                    check=True,
+                )
+                mod = clone
+            result = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+                + [step(self.NAME)["run"]],
+                cwd=mod,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout + result.stderr
+
+    def test_a_mod_that_does_not_use_the_headers_gets_no_warning(self):
+        output = self.run_in_mod("class Foo { }\n")
+        self.assertIn("not checking them", output)
+        self.assertNotIn("::", output)
+
+    def test_a_mod_without_the_script_gets_no_warning(self):
+        output = self.run_in_mod("class Foo { }\n", scripts=None)
+        self.assertIn("skipping", output)
+        self.assertNotIn("::", output)
+
+    def test_a_wrong_header_is_a_warning_and_not_a_failure(self):
+        output = self.run_in_mod(
+            "// Foo.cs\n// Copyright (c) 2001 Alexander Krivács Schrøder\n\nclass Foo { }\n"
+        )
+        self.assertIn("Foo.cs: copyright: 2001 ->", output)
+        self.assertRegex(output, r"(?m)^::warning ")
+
+    def test_right_headers_get_no_warning(self):
+        output = self.run_in_mod(
+            "// Foo.cs\n// Copyright (c) "
+            f"{date.today().year} Alexander Krivács Schrøder\n\nclass Foo {{ }}\n"
+        )
+        self.assertIn("are right", output)
+        self.assertNotIn("::", output)
+
+    def test_the_mod_is_checked_out_with_the_history_the_years_come_from(self):
+        self.assertIn("::warning ", self.run_in_mod("class Foo { }\n", depth=1))
+        self.assertEqual(step("Checkout Repository")["with"]["fetch-depth"], "0")
+
+    def test_runs_before_anything_is_added_to_the_mod(self):
+        names = [step.get("name") for step in STEPS]
+        check = names.index(self.NAME)
+        self.assertEqual(
+            check, names.index("Move to parent, where it's expected") + 1
+        )
+        self.assertLess(check, names.index("Post-Checkout Repository Hook"))
 
 
 class Artifact(unittest.TestCase):

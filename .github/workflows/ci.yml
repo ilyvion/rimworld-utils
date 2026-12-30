@@ -18,8 +18,11 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
+            # The lint group's check of the source files' headers needs the whole history.
             - name: Checkout Repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
 
             # The release tests convert change notes to Steam markup with it.
             - name: Checkout steamdown Repository

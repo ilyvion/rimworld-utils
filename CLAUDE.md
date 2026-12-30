@@ -79,7 +79,7 @@ Files don't `using Verse;`/`RimWorld`/`UnityEngine`/`HarmonyLib` etc. because sh
 
 ### Filename and copyright headers
 
-In a mod whose `.cs` files start with their name and a copyright line, `scripts/build_all.sh --format` adds and corrects these lines from the git history (`scripts/update_headers.py`). Don't write or edit them by hand, except for lines that name other authors, which the script never touches. Mark a folder of other people's code as `linguist-vendored` in `.gitattributes` to have the script skip it.
+In a mod whose `.cs` files start with their name and a copyright line, `scripts/build_all.sh --format` adds and corrects these lines from the git history (`scripts/update_headers.py`), and the mod's GitHub builds warn about wrong or missing ones. Don't write or edit them by hand, except for lines that name other authors, which the script never touches. Mark a folder of other people's code as `linguist-vendored` in `.gitattributes` to have the script skip it.
 
 ### Translations
 

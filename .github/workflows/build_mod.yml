@@ -77,8 +77,11 @@ jobs:
               shell: bash
               run: echo "::warning title=Deprecated Input::The rw_versions input is deprecated and ignored; the versions to build for are read from About/About.xml's <supportedVersions>. Remove rw_versions from the calling workflow."
 
+            # "Check Source File Headers" needs the whole history.
             - name: Checkout Repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
 
             - name: Checkout rimworld-utils Repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,6 +92,19 @@ jobs:
             - name: Move to parent, where it's expected
               shell: bash
               run: mv rimworld-utils ..
+
+            # Only a warning, since merging or rebasing in a new year changes which years are right. Says
+            # nothing about a mod that doesn't use the headers. Runs before hooks and other checkouts add
+            # files to the mod.
+            - name: Check Source File Headers
+              shell: bash
+              run: |
+                  if [ ! -x scripts/update_headers.py ]; then
+                    echo "No scripts/update_headers.py; skipping the check."
+                    exit 0
+                  fi
+                  scripts/update_headers.py --check --if-used ||
+                    echo "::warning title=Source File Headers::The check of the .cs files' filename and copyright lines failed. The log of the step 'Check Source File Headers' says why."
 
             # dotnet uses the newest installed SDK unless a global.json in the working directory or
             # one of its parents says otherwise.

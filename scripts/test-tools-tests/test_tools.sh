@@ -23,6 +23,8 @@ export PATH="$base/bin:$PATH" CALLS="$base/calls"
 # shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_agent_docs.py" 'echo "agent-docs" >>"$CALLS"; [ "${FAIL:-}" != agent-docs ]'
 # shellcheck disable=SC2016 # expanded by the fake script
+add_script "$repo/scripts/update_headers.py" 'echo "headers $*" >>"$CALLS"; [ "${FAIL:-}" != headers ]'
+# shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_lore_samples.py" 'echo "lore-samples$*" >>"$CALLS"; [ "${FAIL:-}" != "lore-samples$*" ]'
 # shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_testkit.sh" 'echo "testkit" >>"$CALLS"; [ "${FAIL:-}" != testkit ]'
@@ -62,6 +64,9 @@ check "every group runs without arguments"
 ! printed "common.sh" && ! printed "hidden output"
 check "common.sh isn't run as a test, and a passing check's output isn't printed"
 
+[[ $'\n'"$(<"$CALLS")"$'\n' == *$'\nheaders --check\n'* ]]
+check "the headers of the source files are checked, and not changed"
+
 called "scripts/test_tools.sh"
 check "shellcheck gets files that git doesn't track yet"
 
@@ -90,7 +95,7 @@ exited 0 && printed "ok    .claude/skills/b/test_b.py"
 check "a mod's scripts symlink checks rimworld-utils"
 
 # Both ruff and csharpier are called with "check", so these name what only one of them gets.
-for tool in test shellcheck --no-cache "-- check" actionlint agent-docs lore-samples testkit \
+for tool in test shellcheck --no-cache "-- check" actionlint agent-docs headers lore-samples testkit \
     lore-samples--with-laboratory; do
     FAIL=$tool run "$repo/scripts/test_tools.sh"
     exited 1 && printed "FAIL  "
