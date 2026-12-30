@@ -24,7 +24,13 @@ Not for:
 
   Use it only for one-off clicks that no other tool can make, or to check that a control responds to a click. Every click needs a screenshot or layout to aim and usually another to see the effect, which costs many tokens. For anything that takes several clicks or is repeated, prefer the built-in tools that act on a target or call the game directly, or write a companion tool that does the specific thing.
 
-The project also has tools for checking Laboratory's own features:
+- **`laboratory/type_text`** (1.6 and 1.7): types `text` into whatever has the keyboard focus, then presses `key`, a `UnityEngine.KeyCode` such as `Return`, `Backspace` or `Escape`, `times` times (default 1). All three are optional. Something must have the focus first: click a text field with `laboratory/click_screen_point`. A line break in `text` presses Return, which can also accept a dialog. It doesn't hold keys down or press them together with Ctrl or Shift. `success` only means that the keys were sent, so check the effect. With an unknown key it returns an error and types nothing.
+- **`laboratory/move_pointer`** (1.6 and 1.7): moves the pointer that the game sees to `x` and `y` without a click, to show hover effects and tooltips.
+- **`laboratory/press_slider`** (1.6 and 1.7): presses a point, given as `x` and `y`, of one of the game's horizontal sliders, which moves its handle there. `laboratory/click_screen_point` doesn't move sliders.
+- **`laboratory/resize_window`** (1.6 and 1.7): sets the `width` and `height` of the topmost open window whose type name, without namespace, is `windowType`.
+- **`laboratory/click_screen_point_later`** (1.6 and 1.7): left clicks a point, given as `x` and `y`, two seconds after the call has returned, for a button that closes the game.
+
+The project also has tools for checking Laboratory's own features. `games_tool_names` with `query: "laboratory/"` lists all of them; some are:
 
 - `laboratory/show_update_notification`: shows a given Markdown text in the main menu's update notifications.
 - `laboratory/empty_update_history`: opens the window with all updates as it looks when no mod has any.
