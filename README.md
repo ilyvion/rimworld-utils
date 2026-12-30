@@ -26,7 +26,7 @@ mkdir MyNewMod && cd MyNewMod && git init
 scripts/build_all.sh
 ```
 
-The result is an empty mod for RimWorld 1.6 and 1.7 that uses ilyvion.Laboratory. In Claude Code, `/new-rimworld-mod` does the same, and lists what is left to do by hand.
+The result is an empty mod for RimWorld 1.6 and 1.7 that uses ilyvion.Laboratory. The name can also be the display name in quotes, such as `"My New Mod"`, which is then kept as typed. In Claude Code, `/new-rimworld-mod` does the same, and lists what is left to do by hand.
 
 To move an existing mod to this tooling, use the `convert-rimworld-shared` skill.
 

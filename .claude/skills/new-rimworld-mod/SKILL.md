@@ -2,21 +2,21 @@
 name: new-rimworld-mod
 disable-model-invocation: true
 description: Creates a new, empty RimWorld mod that uses the shared rimworld-utils tooling, in the current folder, and checks that it builds.
-argument-hint: "<ModName>"
+argument-hint: "<Display Name or ModName>"
 ---
 
 # New RimWorld mod
 
 Creates an empty mod in the current folder, which the user has already created and run `git init` in. Do neither yourself.
 
-The mod's name, in PascalCase, is: $ARGUMENTS
+The mod's name is: $ARGUMENTS
 
-If it is empty, ask for it; don't take it from the folder's name.
+If it is empty, ask for it; don't take it from the folder's name. It is either the display name with spaces, such as `Chain of Command`, or a name in PascalCase, such as `MyNewMod`. Pass it on exactly as given.
 
 ## 1. Create the files
 
 ```bash
-../rimworld-utils/scripts/new_mod.sh --yes <ModName>
+../rimworld-utils/scripts/new_mod.sh --yes "<name>"
 ```
 
 `--yes` answers its question whether this is the right folder: starting this skill in it did.
@@ -33,7 +33,7 @@ Don't launch the game.
 ## 3. Tell the user
 
 - `About/ModIcon.png` and `About/Preview.png` are missing. Don't make placeholders.
-- `<name>` in `About/About.xml` was made by splitting the mod's name at its capital letters. If it is changed, `<modName>` in `Common/Defs/VersionCheck.xml` has to be too.
+- The display name and the name in code, which the script prints. If the name was given in PascalCase, the display name was made by splitting it at its capital letters. If `<name>` in `About/About.xml` is changed, `<modName>` in `Common/Defs/VersionCheck.xml` has to be too.
 - If the script said that the changelog's URL is a guess: `/setup-github-repo` creates the repository, and the `[Unreleased]` link in `CHANGELOG.md` has to match it.
 - For the Steam Workshop: `SteamDescription.txt` (in Steam's BBCode), and `About/PublishedFileId.txt` after a first upload by hand. Releases skip Steam until that file exists.
 - For live game sessions, the mod needs an entry in GABS, which the top of `scripts/gabs-launch.sh` describes.

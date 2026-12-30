@@ -3,9 +3,13 @@
 # 1.6 and 1.7 that builds, with an in-game test project, GitHub workflows and the links to the shared
 # files. README.md, "What a mod consists of", describes them.
 #
-# Usage, from the mod's folder: ../rimworld-utils/scripts/new_mod.sh [--yes] <ModName>
-#   --yes      don't ask whether this is the right folder
-#   <ModName>  in PascalCase, such as MyNewMod; can have parts separated by dots, such as PUAH.Unloading
+# Usage, from the mod's folder: ../rimworld-utils/scripts/new_mod.sh [--yes] <name>
+#   --yes   don't ask whether this is the right folder
+#   <name>  one of:
+#           - the display name, as one argument with spaces, such as "Chain of Command". It is kept as it
+#             is, and the mod is called ChainOfCommand in code and file names.
+#           - the name in PascalCase, such as MyNewMod, which can have parts separated by dots, such as
+#             PUAH.Unloading. The display name is made by splitting it at its capital letters and dots.
 #
 # The folder has to be a git repository next to rimworld-utils and ilyvion.Laboratory. The changelog's
 # links use the URL of its origin remote, or a guess if it has none. Nothing is built or committed.
@@ -29,11 +33,20 @@ if [[ "${1:-}" == --yes ]]; then
     yes=true
     shift
 fi
-if [[ $# -ne 1 ||! "$1" =~ ^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$ ]]; then
-    echo "Usage: new_mod.sh [--yes] <ModName>, in PascalCase, such as MyNewMod or PUAH.Unloading" >&2
+words_pattern='^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)+$'
+if [[ $# -eq 1 && "$1" =~ $words_pattern ]]; then
+    display_name="$1"
+    mod=""
+    for word in $1; do
+        mod+="${word^}"
+    done
+elif [[ $# -eq 1 && "$1" =~ ^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$ ]]; then
+    mod="$1"
+    display_name="$(sed -E 's/([a-z0-9])([A-Z])/\1 \2/g; s/([A-Z])([A-Z][a-z])/\1 \2/g; s/\./ /g' <<<"$mod")"
+else
+    echo "Usage: new_mod.sh [--yes] <name>, such as \"Chain of Command\", MyNewMod or PUAH.Unloading" >&2
     exit 4
 fi
-mod="$1"
 utils="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 # shellcheck source=lib.sh
 source "$utils/scripts/lib.sh"
@@ -66,7 +79,6 @@ confirm_current_folder "create the files of the mod $mod" "$yes"
 # --- Names ---
 
 package_id="ilyvion.$mod"
-display_name="$(sed -E 's/([a-z0-9])([A-Z])/\1 \2/g; s/([A-Z])([A-Z][a-z])/\1 \2/g; s/\./ /g' <<<"$mod")"
 kebab_name="${display_name// /-}"
 kebab_name="${kebab_name,,}"
 # For names that can't have a dot.

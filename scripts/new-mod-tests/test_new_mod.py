@@ -99,6 +99,18 @@ class NewMod(unittest.TestCase):
         self.assertEqual(about.findtext("packageId"), f"ilyvion.{NAME}")
         self.assertEqual(about.findtext("name"), "Some New HTTP Mod")
 
+    def test_a_name_with_spaces_is_the_display_name_as_typed(self):
+        output = self.run_script("Chain of 2nd Command")
+        about = ET.fromstring(self.read("About/About.xml").encode("utf-8"))
+        self.assertEqual(about.findtext("packageId"), "ilyvion.ChainOf2ndCommand")
+        self.assertEqual(about.findtext("name"), "Chain of 2nd Command")
+        check = ET.fromstring(self.read("Common/Defs/VersionCheck.xml").encode("utf-8"))[0]
+        self.assertEqual(check.findtext("modName"), "Chain of 2nd Command")
+        self.assertTrue(self.read("README.md").startswith("# Chain of 2nd Command\n"))
+        self.assertTrue((self.mod / "ChainOf2ndCommand.sln").is_file())
+        self.assertIn("https://github.com/ilyvion/chain-of-2nd-command", output)
+        self.assertEqual([path for path in self.mod.rglob("* *") if not path.is_symlink()], [])
+
     def test_the_version_check_asks_for_the_laboratory_next_to_the_mod(self):
         # Without the def, the first build has a warning.
         self.run_script(NAME)
@@ -259,7 +271,17 @@ class NewMod(unittest.TestCase):
         self.assertTrue((self.mod / "About/About.xml").is_file())
 
     def test_usage_errors(self):
-        for args in ((), ("lowerCase",), ("With Space",), ("Trailing.",), ("One", "Two")):
+        for args in (
+            (),
+            ("lowerCase",),
+            ("Trailing.",),
+            ("One", "Two"),
+            ("Trailing ",),
+            ("Two  Spaces",),
+            ("2 Digits First",),
+            ("Dot.And Space",),
+            ("Slash /tmp",),
+        ):
             with self.subTest(args=args):
                 self.assertIn("Usage", self.run_script(*args, status=4))
         self.assertEqual(self.files(), set())
