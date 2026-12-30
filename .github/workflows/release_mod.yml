@@ -397,7 +397,8 @@ jobs:
                   itemid=$(<"$MOD_PATH/About/PublishedFileId.txt")
                   echo "itemid=$itemid" >> "$GITHUB_OUTPUT"
 
-            # SteamCMD is a 32-bit program, and the runner has no 32-bit libraries. steam_session.sh needs ripgrep.
+            # SteamCMD is a 32-bit program, and the runner has no 32-bit libraries. steam_session.sh and the
+            # upload need ripgrep.
             - name: Install SteamCMD and ripgrep
               if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' }}
               shell: bash
@@ -432,6 +433,7 @@ jobs:
                   echo "enabled=true" >> "$GITHUB_OUTPUT"
                   bash rimworld-utils/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
 
+            # Tests: scripts/release-workflow-tests/test_steam_upload.py
             - name: Upload to Steam Workshop
               if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' }}
               shell: bash
@@ -468,11 +470,11 @@ jobs:
 
                   uploaded=false
                   credential_login=true
-                  if grep -qs '"ConnectCache"' "$HOME/Steam/config/config.vdf"; then
+                  if rg -q --no-messages '"ConnectCache"' "$HOME/Steam/config/config.vdf"; then
                     echo "Logging in with SteamCMD's stored session."
                     if steamcmd "$STEAM_USERNAME"; then
                       uploaded=true
-                    elif grep -q "^Logging in user .* to Steam Public\.\.\.OK" < <(sed 's/\x1b\[[0-9;]*m//g' "$output"); then
+                    elif rg -q "^Logging in user .* to Steam Public\.\.\.OK" - < <(sed 's/\x1b\[[0-9;]*m//g' "$output"); then
                       echo "::error::SteamCMD logged in with the stored session, but the upload failed."
                       credential_login=false
                     else

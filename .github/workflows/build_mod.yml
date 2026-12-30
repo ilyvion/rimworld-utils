@@ -154,9 +154,15 @@ jobs:
             - name: Find ilyvion.Laboratory Location
               id: laboratory
               shell: bash
+              env:
+                  MOD_NAME: ${{ inputs.mod_name }}
+                  SUPPORTED_VERSIONS: ${{ steps.supported_versions.outputs.versions }}
+                  SOLUTION_CONFIGURATION: ${{ inputs.solution_configuration }}
+                  PROJECT_DEPENDENCIES_BASE_PATH: ${{ inputs.project_dependencies_base_path }}
+                  STEAM_WORKSHOP_FOLDER_PATH: ${{ inputs.steam_workshop_folder_path }}
               run: |
                   references_file=$(mktemp)
-                  mapfile -t rw_versions <<< "${{ steps.supported_versions.outputs.versions }}"
+                  mapfile -t rw_versions <<< "$SUPPORTED_VERSIONS"
                   for rw_version in "${rw_versions[@]}"; do
                     dotnet msbuild \
                     -nologo \
@@ -165,10 +171,10 @@ jobs:
                     --property "CustomAfterMicrosoftCommonTargets=$(realpath ../rimworld-utils/LaboratoryReferences.targets)" \
                     --property "LaboratoryReferencesFile=$references_file" \
                     --property "RimWorldVersion=$rw_version"\
-                    --property "ProjectDependenciesBasePath=${{ inputs.project_dependencies_base_path }}"\
-                    --property "RimWorldSteamWorkshopFolderPath=${{ inputs.steam_workshop_folder_path }}"\
-                    --property "Configuration=${{ inputs.solution_configuration }}" \
-                    "${{ inputs.mod_name }}.sln"
+                    --property "ProjectDependenciesBasePath=$PROJECT_DEPENDENCIES_BASE_PATH"\
+                    --property "RimWorldSteamWorkshopFolderPath=$STEAM_WORKSHOP_FOLDER_PATH"\
+                    --property "Configuration=$SOLUTION_CONFIGURATION" \
+                    "$MOD_NAME.sln"
                   done
 
                   # <repo>/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj -> <repo>
@@ -218,28 +224,33 @@ jobs:
               shell: bash
               env:
                   WARNINGS_AS_ERRORS: ${{ inputs.warnings_as_errors }}
+                  MOD_NAME: ${{ inputs.mod_name }}
+                  SUPPORTED_VERSIONS: ${{ steps.supported_versions.outputs.versions }}
+                  SOLUTION_CONFIGURATION: ${{ inputs.solution_configuration }}
+                  PROJECT_DEPENDENCIES_BASE_PATH: ${{ inputs.project_dependencies_base_path }}
+                  STEAM_WORKSHOP_FOLDER_PATH: ${{ inputs.steam_workshop_folder_path }}
               run: |
                   options=()
                   if [ "$WARNINGS_AS_ERRORS" = "true" ]; then
                     options+=(-warnaserror)
                   fi
-                  mapfile -t rw_versions <<< "${{ steps.supported_versions.outputs.versions }}"
+                  mapfile -t rw_versions <<< "$SUPPORTED_VERSIONS"
                   for rw_version in "${rw_versions[@]}"; do
                     echo "Building for RimWorld version: $rw_version"
                     dotnet build "${options[@]}" \
                     --property "RimWorldVersion=$rw_version"\
-                    --property "ProjectDependenciesBasePath=${{ inputs.project_dependencies_base_path }}"\
-                    --property "RimWorldSteamWorkshopFolderPath=${{ inputs.steam_workshop_folder_path }}"\
+                    --property "ProjectDependenciesBasePath=$PROJECT_DEPENDENCIES_BASE_PATH"\
+                    --property "RimWorldSteamWorkshopFolderPath=$STEAM_WORKSHOP_FOLDER_PATH"\
                     --property "BuiltModPath=$PWD" \
-                    --configuration "${{ inputs.solution_configuration }}" \
-                    "${{ inputs.mod_name }}.sln"
+                    --configuration "$SOLUTION_CONFIGURATION" \
+                    "$MOD_NAME.sln"
                   done
 
             - name: Post-Build Mod Hook
               uses: ./.github/build_hooks/post_build_mod_hook
               if: ${{ hashFiles('./.github/build_hooks/post_build_mod_hook/action.yml') != '' }}
 
-            # For run_unit_tests.sh.
+            # For run_unit_tests.sh and "List Skipped About Files".
             - name: Install ripgrep
               shell: bash
               run: command -v rg || { sudo apt-get update && sudo apt-get install --yes ripgrep; }
@@ -265,12 +276,16 @@ jobs:
             - name: Run Unit Tests
               if: ${{ steps.unit_tests.outputs.found == 'true' }}
               shell: bash
+              env:
+                  SOLUTION_CONFIGURATION: ${{ inputs.solution_configuration }}
+                  PROJECT_DEPENDENCIES_BASE_PATH: ${{ inputs.project_dependencies_base_path }}
+                  STEAM_WORKSHOP_FOLDER_PATH: ${{ inputs.steam_workshop_folder_path }}
               run: |
                   scripts/run_unit_tests.sh \
-                  --configuration "${{ inputs.solution_configuration }}" \
+                  --configuration "$SOLUTION_CONFIGURATION" \
                   --no-dependencies \
-                  --property "ProjectDependenciesBasePath=${{ inputs.project_dependencies_base_path }}" \
-                  --property "RimWorldSteamWorkshopFolderPath=${{ inputs.steam_workshop_folder_path }}"
+                  --property "ProjectDependenciesBasePath=$PROJECT_DEPENDENCIES_BASE_PATH" \
+                  --property "RimWorldSteamWorkshopFolderPath=$STEAM_WORKSHOP_FOLDER_PATH"
 
             - name: Pre-Bake Asset Packs Hook
               uses: ./.github/build_hooks/pre_bake_asset_packs_hook
@@ -294,8 +309,10 @@ jobs:
             - name: Generate versions directory list
               id: directory_list
               shell: bash
+              env:
+                  SUPPORTED_VERSIONS: ${{ steps.supported_versions.outputs.versions }}
               run: |
-                  mapfile -t rw_versions <<< "${{ steps.supported_versions.outputs.versions }}"
+                  mapfile -t rw_versions <<< "$SUPPORTED_VERSIONS"
                   {
                     echo "mod_folders<<EOF"
                     printf "%s\n" "${rw_versions[@]}"
@@ -316,7 +333,7 @@ jobs:
                   EXTRA_FILES: ${{ inputs.extra_files }}
               run: |
                   shopt -s globstar nullglob
-                  patterns=$(printf '%s\n' "$ABOUT_FILES" "$EXTRA_FILES" | grep '^About')
+                  patterns=$(printf '%s\n' "$ABOUT_FILES" "$EXTRA_FILES" | rg '^About')
                   IFS=$'\n'
                   # shellcheck disable=SC2086 # The patterns are split into lines and expanded.
                   included=$(find $patterns -type f 2>/dev/null | sort -u || true)

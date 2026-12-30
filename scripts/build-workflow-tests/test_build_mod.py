@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests build_mod.yml: which checks its inputs turn on, and which About/ files its artifact has.
+"""Tests build_mod.yml: which checks its inputs turn on, that its scripts take inputs literally, and which
+About/ files its artifact has.
 
 The steps' scripts run with a stand-in for dotnet that records its arguments. Needs PyYAML.
 
@@ -89,6 +90,49 @@ class BuildMod(unittest.TestCase):
     def test_failed_build_fails_the_step(self):
         status, _ = run_step("Build Mod", dotnet_status=1)
         self.assertNotEqual(status, 0)
+
+
+class InputsInScripts(unittest.TestCase):
+    NAME = 'My $(echo "New") `Mod`'
+
+    def test_builds_take_inputs_literally(self):
+        status, calls = run_step(
+            "Build Mod",
+            mod_name=self.NAME,
+            solution_configuration="$HOME",
+            project_dependencies_base_path=r"..\$HOME",
+            steam_workshop_folder_path='"$HOME"',
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(len(calls), 2)
+        for call, version in zip(calls, VERSIONS.split()):
+            self.assertEqual(call[-1], f"{self.NAME}.sln")
+            self.assertEqual(call[call.index("--configuration") + 1], "$HOME")
+            self.assertIn(f"RimWorldVersion={version}", call)
+            self.assertIn(r"ProjectDependenciesBasePath=..\$HOME", call)
+            self.assertIn('RimWorldSteamWorkshopFolderPath="$HOME"', call)
+
+    def test_the_search_for_the_laboratory_takes_inputs_literally(self):
+        status, calls = run_step(
+            "Find ilyvion.Laboratory Location",
+            mod_name=self.NAME,
+            solution_configuration="$HOME",
+            project_dependencies_base_path=r"..\$HOME",
+            steam_workshop_folder_path='"$HOME"',
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(len(calls), 2)
+        for call, version in zip(calls, VERSIONS.split()):
+            self.assertEqual(call[-1], f"{self.NAME}.sln")
+            self.assertIn("Configuration=$HOME", call)
+            self.assertIn(f"RimWorldVersion={version}", call)
+            self.assertIn(r"ProjectDependenciesBasePath=..\$HOME", call)
+            self.assertIn('RimWorldSteamWorkshopFolderPath="$HOME"', call)
+
+    def test_no_script_has_an_expression_in_it(self):
+        for found in STEPS:
+            with self.subTest(step=found.get("name")):
+                self.assertNotIn("${{", found.get("run", ""))
 
 
 class CheckFormatting(unittest.TestCase):
