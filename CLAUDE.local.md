@@ -73,6 +73,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Create Mod Folder", "Zip Mod", "Check for Published File ID" and "Get Mod Item ID" steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/test_mod_path.py` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | `.github/workflows/update_steam_description.yml`, the files that it or `release_mod.yml` checks out from this repository, or the imports of `steam_workshop_update.py` | `scripts/release-workflow-tests/test_steam_description.py` |
+| `.github/workflows/withdraw_release.yml`, or the "Find Last Release" step in `.github/workflows/release_mod.yml` | `test_withdraw_release.py` and `test_steam_description.py` in `scripts/release-workflow-tests/` |
+| `scripts/plan_withdrawal.py` | `scripts/release-workflow-tests/test_plan_withdrawal.py` |
 | `scripts/doc_check.sh` | `scripts/doc-check-tests/test_doc_check.py` |
 | `scripts/doctor.sh`, or a program, checkout or path that a script or skill starts or stops needing, which `doctor.sh` has to list | `scripts/doctor-tests/test_doctor.py`, and run it |
 | `scripts/launch_lib.sh`'s `find_game`, `VERSIONS` or `LOADER` in `scripts/setup_games.py`, `CSHARPIER` in `scripts/build_all.sh`, or `.mcp.json` | `scripts/doctor-tests/test_doctor.py`, besides their own rows |

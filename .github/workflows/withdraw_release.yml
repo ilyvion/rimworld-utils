@@ -1,0 +1,200 @@
+# Withdraws a mod's newest release: reverts the Steam Workshop item to the upload that players had before it,
+# as "Revert to this version" on the item's Change Notes page does, restores the version tags and description
+# that belong to it, and makes the GitHub release a draft. The tag and the changelog stay as they are.
+# With check_only, it logs in to Steam and shows what it would do, and changes nothing.
+# If it fails halfway, it can run again: it skips what is already done.
+# Tests: scripts/release-workflow-tests/test_withdraw_release.py
+name: Withdraw Release Workflow
+
+on:
+    workflow_call:
+        inputs:
+            version:
+                type: "string"
+                description: "Tag of the release to withdraw, such as v1.2.0"
+                required: true
+            reason:
+                type: "string"
+                description: "Why it is withdrawn, for the change note on Steam and the Discord message"
+                required: true
+            check_only:
+                type: "boolean"
+                description: "Log in to Steam and show what would be done, without changing anything"
+                default: false
+                required: false
+            post_to_discord:
+                type: "boolean"
+                description: "Whether to post the withdrawal to Discord, without pinging a role"
+                default: false
+                required: false
+            steam_session_repo:
+                type: "string"
+                description: "Private repository (owner/name) the encrypted Steam login sessions are kept in; written with the STEAM_SESSION_TOKEN secret"
+                default: "ilyvion/steam-session"
+                required: false
+
+jobs:
+    withdraw:
+        name: Withdraw Release
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+
+            - name: Checkout rimworld-utils Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: "ilyvion/rimworld-utils"
+                  path: "rimworld-utils"
+                  sparse-checkout: |
+                      discord_release_notes.sh
+                      scripts/plan_withdrawal.py
+                      scripts/steam_change_note.py
+                      steam_guard.py
+                      steam_session.sh
+                      steam_workshop_update.py
+                  sparse-checkout-cone-mode: false
+
+            - name: Plan Withdrawal
+              id: plan
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  if ! plan=$(python3 rimworld-utils/scripts/plan_withdrawal.py "$VERSION" 2>"$RUNNER_TEMP/plan_error"); then
+                    echo "::error title=Can't Withdraw::$(tr '\n' ' ' <"$RUNNER_TEMP/plan_error")"
+                    exit 1
+                  fi
+                  echo "$plan" | tee -a "$GITHUB_OUTPUT"
+                  if [ -f About/PublishedFileId.txt ]; then
+                    echo "on_steam=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "on_steam=false" >> "$GITHUB_OUTPUT"
+                    echo "::notice::No About/PublishedFileId.txt found; only the GitHub release is withdrawn."
+                  fi
+
+            - name: Check Steam Credentials Are Set
+              if: ${{ steps.plan.outputs.on_steam == 'true' }}
+              shell: bash
+              env:
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: |
+                  missing=()
+                  [ -z "$STEAM_USERNAME" ] && missing+=("STEAM_USERNAME")
+                  [ -z "$STEAM_PASSWORD" ] && missing+=("STEAM_PASSWORD")
+                  [ -z "$STEAM_TFASEED" ] && missing+=("STEAM_TFASEED")
+
+                  if [ "${#missing[@]}" -gt 0 ]; then
+                    echo "::error::Missing required secret(s) for reverting the Steam Workshop item: ${missing[*]}"
+                    exit 1
+                  fi
+
+            # steam_session.sh needs ripgrep.
+            - name: Prepare Steam Session
+              if: ${{ steps.plan.outputs.on_steam == 'true' }}
+              shell: bash
+              run: |
+                  {
+                    echo "STEAM_SCRIPT_SESSION=$RUNNER_TEMP/steam_workshop_update_session.json"
+                    echo "STEAM_SESSION_STATE=$RUNNER_TEMP/steam_session_state"
+                  } >> "$GITHUB_ENV"
+                  command -v rg || { sudo apt-get update && sudo apt-get install --yes ripgrep; }
+
+            - name: Restore Steam Login Sessions
+              if: ${{ steps.plan.outputs.on_steam == 'true' }}
+              id: steam_session
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.STEAM_SESSION_TOKEN }}
+                  STEAM_SESSION_REPO: ${{ inputs.steam_session_repo }}
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: |
+                  if [ -z "$GH_TOKEN" ]; then
+                    echo "enabled=false" >> "$GITHUB_OUTPUT"
+                    echo "::notice title=Steam Session::No STEAM_SESSION_TOKEN secret found, so Steam login sessions aren't kept between runs and each run authorizes a new device."
+                    exit 0
+                  fi
+                  echo "enabled=true" >> "$GITHUB_OUTPUT"
+                  bash rimworld-utils/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
+
+            - name: Revert Steam Workshop Item
+              if: ${{ steps.plan.outputs.on_steam == 'true' }}
+              shell: bash
+              env:
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+                  VERSION: ${{ inputs.version }}
+                  REASON: ${{ inputs.reason }}
+                  CHECK_ONLY: ${{ inputs.check_only }}
+                  PREVIOUS: ${{ steps.plan.outputs.previous }}
+                  START: ${{ steps.plan.outputs.start }}
+                  END: ${{ steps.plan.outputs.end }}
+                  DESCRIPTION_CHANGED: ${{ steps.plan.outputs.description_changed }}
+                  PREVIEW_CHANGED: ${{ steps.plan.outputs.preview_changed }}
+              run: |
+                  item_id=$(tr -d '[:space:]' < About/PublishedFileId.txt)
+                  git show "refs/tags/$PREVIOUS:About/About.xml" > "$RUNNER_TEMP/About.xml"
+                  args=(
+                    "$item_id" --session-file "$STEAM_SCRIPT_SESSION"
+                    --revert-to-upload-between "$START" "$END"
+                    --change-note "$VERSION was withdrawn, and this is $PREVIOUS again. Reason: $REASON"
+                    --versions-from "$RUNNER_TEMP/About.xml"
+                  )
+                  if [ "$DESCRIPTION_CHANGED" = "true" ]; then
+                    if git show "refs/tags/$PREVIOUS:SteamDescription.txt" > "$RUNNER_TEMP/SteamDescription.txt"; then
+                      args+=(--description-from "$RUNNER_TEMP/SteamDescription.txt")
+                    else
+                      echo "::warning title=Steam Description::$PREVIOUS has no SteamDescription.txt, so the description stays as it is."
+                    fi
+                  fi
+                  if [ "$PREVIEW_CHANGED" = "true" ]; then
+                    echo "::warning title=Steam Preview Image::About/Preview.png differs between $PREVIOUS and $VERSION, and this workflow doesn't restore the item's preview image."
+                  fi
+                  if [ "$CHECK_ONLY" = "true" ]; then
+                    args+=(--check-login)
+                  fi
+                  pipx run rimworld-utils/steam_workshop_update.py "${args[@]}"
+
+            - name: Save Steam Login Sessions
+              if: ${{ always() && steps.steam_session.outputs.enabled == 'true' }}
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.STEAM_SESSION_TOKEN }}
+                  STEAM_SESSION_REPO: ${{ inputs.steam_session_repo }}
+                  STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+                  STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+                  STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
+              run: bash rimworld-utils/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next run may authorize a new device."
+
+            - name: Make GitHub Release a Draft
+              if: ${{ !inputs.check_only && steps.plan.outputs.already_draft != 'true' }}
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ inputs.version }}
+              run: gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --draft
+
+            - name: Post Withdrawal to Discord
+              if: ${{ !inputs.check_only && inputs.post_to_discord }}
+              shell: bash
+              env:
+                  DISCORD_WEBHOOK_URL: ${{ secrets.ANNOUNCEMENTS_WEBHOOK }}
+                  CHANGELOG_CONTENT: ${{ inputs.reason }}
+                  VERSION: ${{ steps.plan.outputs.previous }}
+                  WITHDRAWN: ${{ inputs.version }}
+              run: |
+                  if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+                    echo "::warning::No ANNOUNCEMENTS_WEBHOOK secret found; skipping the Discord message."
+                    exit 0
+                  fi
+                  display_name=$(python3 -c 'import sys, xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).findtext("name"))' About/About.xml)
+                  bash rimworld-utils/discord_release_notes.sh --post --title "$display_name Rolled Back" \
+                    --subheader "$WITHDRAWN was withdrawn, and $VERSION is the current version again. Reason:"

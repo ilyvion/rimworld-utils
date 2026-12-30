@@ -109,6 +109,9 @@ Release notes:
 """,
         )
 
+    def test_subheader(self):
+        self.assertIn("(v1.2.3)\nWithdrawn:\n\nIt breaks", self.output("It breaks", "--subheader", "Withdrawn:"))
+
     def test_links(self):
         definitions = "\n\n[Label]: <https://example.com/a>\n[p]: https://example.com/a_(b)\n"
         for markdown, expected in {
@@ -181,7 +184,7 @@ class Arguments(DiscordTestCase):
         self.check("CHANGELOG_CONTENT must be set.", VERSION="v1.2.3", CHANGELOG_CONTENT="")
 
     def test_options_need_their_value(self):
-        for option in ("--title", "--pre-header"):
+        for option in ("--title", "--subheader", "--pre-header"):
             with self.subTest(option):
                 self.check(f"{option} needs a value.", option, CHANGELOG_CONTENT="- An entry.", VERSION="v1.2.3")
 

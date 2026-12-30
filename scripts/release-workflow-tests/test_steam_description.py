@@ -53,6 +53,9 @@ class SparseCheckout(unittest.TestCase):
     def test_update_steam_description(self):
         self.check("update_steam_description.yml")
 
+    def test_withdraw_release(self):
+        self.check("withdraw_release.yml")
+
 
 class UpdateStep(unittest.TestCase):
     def arguments(self, check_only):

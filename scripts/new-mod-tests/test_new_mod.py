@@ -157,7 +157,9 @@ class NewMod(unittest.TestCase):
                     self.assertLessEqual(set(job["with"]), set(inputs))
                     required = {key for key, value in inputs.items() if value.get("required")}
                     self.assertLessEqual(required, set(job["with"]))
-        self.assertEqual(called, {"build_mod.yml", "release_mod.yml", "update_steam_description.yml"})
+        self.assertEqual(
+            called, {"build_mod.yml", "release_mod.yml", "update_steam_description.yml", "withdraw_release.yml"}
+        )
 
     def test_the_changelog_can_be_released(self):
         self.git("remote", "add", "origin", "git@github.com:someone/some-repo.git")

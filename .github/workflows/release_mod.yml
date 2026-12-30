@@ -95,12 +95,40 @@ jobs:
                     exit 1
                   fi
 
+            # A draft was withdrawn with withdraw_release.yml, which put back the description of the release before it.
+            # Tests: scripts/release-workflow-tests/test_withdraw_release.py
+            - name: Find Last Release
+              if: ${{ steps.variables.outputs.prerelease != 'true' }}
+              id: last_release
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  CURRENT_TAG: ${{ steps.variables.outputs.version }}
+              run: |
+                  last_tag() { git describe --tags --abbrev=0 --exclude 'v*-*' "$1^" 2>/dev/null || true; }
+                  error="$RUNNER_TEMP/last_release_error"
+                  tag=$(last_tag "$CURRENT_TAG")
+                  while [ -n "$tag" ]; do
+                    if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>"$error"); then
+                      [ "$draft" = "true" ] || break
+                      echo "::notice::$tag was withdrawn, so this release is compared with the one before it."
+                      tag=$(last_tag "$tag")
+                    elif [[ "$(<"$error")" == *"release not found"* ]]; then
+                      break
+                    else
+                      echo "::error::Couldn't look up the release $tag: $(tr '\n' ' ' <"$error")"
+                      exit 1
+                    fi
+                  done
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
             - name: Check Steam Description for Changes Since Last Release
               if: ${{ steps.variables.outputs.prerelease != 'true' }}
               id: steam_description
               shell: bash
               env:
                   CURRENT_TAG: ${{ steps.variables.outputs.version }}
+                  previous_tag: ${{ steps.last_release.outputs.tag }}
                   UPLOAD_TO_STEAM: ${{ inputs.upload_to_steam }}
               run: |
                   echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -109,8 +137,6 @@ jobs:
                     echo "::warning file=SteamDescription.txt,title=Steam Description Missing::No SteamDescription.txt found in the repository root."
                     exit 0
                   fi
-
-                  previous_tag=$(git describe --tags --abbrev=0 --exclude 'v*-*' "${CURRENT_TAG}^" 2>/dev/null || true)
 
                   # A first release counts as changed, since the Steam Workshop description may not match the file yet.
                   if [ -z "$previous_tag" ]; then
@@ -134,6 +160,7 @@ jobs:
               shell: bash
               env:
                   CURRENT_TAG: ${{ steps.variables.outputs.version }}
+                  previous_tag: ${{ steps.last_release.outputs.tag }}
                   UPLOAD_TO_STEAM: ${{ inputs.upload_to_steam }}
               run: |
                   echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -142,8 +169,6 @@ jobs:
                     echo "::warning file=About/Preview.png,title=Steam Preview Image Missing::No About/Preview.png found in the repository."
                     exit 0
                   fi
-
-                  previous_tag=$(git describe --tags --abbrev=0 --exclude 'v*-*' "${CURRENT_TAG}^" 2>/dev/null || true)
 
                   # A first release counts as changed, since the Steam Workshop preview image may not match the file yet.
                   if [ -z "$previous_tag" ]; then

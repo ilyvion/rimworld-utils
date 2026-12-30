@@ -80,6 +80,7 @@ A mod's workflows call the ones in this repository, from its pushed `main`. Each
 | `ci.yml` | [build_mod.yml](.github/workflows/build_mod.yml) | On a push or pull request |
 | `release.yml` | `build_mod.yml`, then [release_mod.yml](.github/workflows/release_mod.yml) | On a version tag |
 | `steam-description.yml` | [update_steam_description.yml](.github/workflows/update_steam_description.yml) | Started by hand |
+| `withdraw-release.yml` | [withdraw_release.yml](.github/workflows/withdraw_release.yml) | Started by hand, to go back to the previous release |
 
 `extra_files` and `license_files` name what a release contains besides the standard files; the workflows don't read `build_config.sh`. Uploads to the Steam Workshop need `About/PublishedFileId.txt`, `SteamDescription.txt` and these repository secrets: `STEAM_USERNAME`, `STEAM_PASSWORD`, `STEAM_TFASEED` and `STEAM_SESSION_TOKEN`. `ANNOUNCEMENTS_WEBHOOK` is for the Discord announcement, and optional. [release.md](release.md) has the steps of a release.
 

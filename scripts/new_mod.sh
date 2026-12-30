@@ -514,6 +514,42 @@ jobs:
             check_only: ${{ inputs.check_only }}
 EOF
 
+cat >.github/workflows/withdraw-release.yml <<'EOF'
+name: Withdraw Release
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                type: string
+                description: "Tag of the release to withdraw, such as v1.2.0"
+                required: true
+            reason:
+                type: string
+                description: "Why, for Steam's change note and Discord"
+                required: true
+            check_only:
+                type: boolean
+                description: "Only check the Steam login and show what would be done"
+                default: true
+            post_to_discord:
+                type: boolean
+                description: "Post it to Discord"
+                default: false
+
+jobs:
+    withdraw:
+        permissions:
+            contents: write
+        uses: ilyvion/rimworld-utils/.github/workflows/withdraw_release.yml@main
+        secrets: inherit
+        with:
+            version: ${{ inputs.version }}
+            reason: ${{ inputs.reason }}
+            check_only: ${{ inputs.check_only }}
+            post_to_discord: ${{ inputs.post_to_discord }}
+EOF
+
 echo "Created $mod (package ID $package_id, name '$display_name')."
 echo "The changelog's links use $repository_url."
 if [[ -z "${origin:-}" ]]; then

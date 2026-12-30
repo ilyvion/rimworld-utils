@@ -105,7 +105,7 @@ else
     if [[ ! -f SteamDescription.txt ]]; then
         echo "There is no SteamDescription.txt, so the release leaves the description alone."
     elif [[ -n "$last_tag" ]] && git diff --quiet "$last_tag" -- SteamDescription.txt; then
-        echo "SteamDescription.txt hasn't changed since $last_tag, so the release leaves the description alone, even if it differs."
+        echo "SteamDescription.txt hasn't changed since $last_tag, so the release leaves the description alone, even if it differs, unless $last_tag was withdrawn."
     fi
 fi
 

@@ -2,8 +2,9 @@
 # Formats a changelog entry as Discord release notes, split into messages that fit Discord's
 # 2000-character limit. Prints the messages to stdout separated by "---", or posts them with --post.
 #
-# Usage: discord_release_notes.sh [--title TITLE] [--pre-header TEXT] [--post]
+# Usage: discord_release_notes.sh [--title TITLE] [--subheader TEXT] [--pre-header TEXT] [--post]
 #   --title TITLE      Text before the date in the header line (default: "Updated")
+#   --subheader TEXT   Line below the header (default: "Release notes:")
 #   --pre-header TEXT  Line placed above the header, e.g. a role mention: <@&ROLE_ID>
 #   --post             Post each message to the webhook in DISCORD_WEBHOOK_URL
 #
@@ -21,12 +22,13 @@ discord_limit=2000
 max_post_attempts=5
 
 title="Updated"
+subheader="Release notes:"
 pre_header=""
 post=false
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --title | --pre-header)
+    --title | --subheader | --pre-header)
       if [ "$#" -lt 2 ]; then
         echo "$1 needs a value." >&2
         exit 2
@@ -34,6 +36,10 @@ while [ "$#" -gt 0 ]; do
       ;;&
     --title)
       title="$2"
+      shift 2
+      ;;
+    --subheader)
+      subheader="$2"
       shift 2
       ;;
     --pre-header)
@@ -63,7 +69,6 @@ if [ "$post" = true ] && [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
 fi
 
 header="**${title} $(date +%Y-%m-%d)** (${VERSION})"
-subheader="Release notes:"
 
 # Discord doesn't support reference-style links ([text][label] plus a
 # separate "[label]: url" line), so those are converted to inline links.

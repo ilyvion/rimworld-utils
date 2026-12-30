@@ -92,4 +92,13 @@ A mod without an `About/PublishedFileId.txt` skips the Steam steps. HotSwap has 
 
 **If it fails:** once the cause is fixed, run the failed jobs again on GitHub; if the fix is in one of `rimworld-utils`' workflow files, run all jobs again, since running only the failed ones keeps the workflow's old version. An existing GitHub release keeps its notes and gets the new zip. A re-run uses the tag's files, so a mistake in those needs a new version.
 
+**To withdraw a release:** start 'Withdraw Release' in the mod's repository with the tag of its newest release and the reason, first with `check_only`, which logs in to Steam, shows what would be done and changes nothing. Agents only start it when the user asks for it. Without `check_only`, it does the following, and can run again if it fails halfway:
+
+1. Reverts the Workshop item to the upload that players had before that release, as 'Revert to this version' on the item's Change Notes page does, with the reason as the change note. If this fails, that button does the same by hand.
+2. Makes the item's version tags match the previous release, and restores its description if the withdrawn release changed it. It doesn't restore the preview image, and warns if that differs.
+3. Makes the GitHub release a draft. Running its release workflow again publishes it again.
+4. With `post_to_discord`, posts the reason to Discord, without pinging a role.
+
+The tag, the changelog and the version on `main` stay, so the fix is released as the next version. That release compares the description and the preview image with the last release that isn't a draft.
+
 **To update only the description:** start 'Update Steam Description' in the mod's repository, without `check_only` if it has that input. A release leaves the description alone if the file didn't change since the last one, even if the item's differs.

@@ -2,11 +2,15 @@
 # requires-python = ">=3.9"
 # dependencies = ["websocket-client==1.9.2", "rsa==4.9.1", "pyasn1==0.6.4"]
 # ///
-"""Updates the tags and description of a Steam Workshop item.
+"""Updates the tags and description of a Steam Workshop item, and reverts its files to an earlier upload.
 
 This logs in to a Steam CM server as a Steam client (the same way the Steam client and the
 steam-user/steam-session Node libraries do) and sends the PublishedFile.Update#1 service call with
 the new tags and description. Nothing is sent when the item is already up to date.
+
+--revert-to-upload-between does what "Revert to this version" on the item's Change Notes page does, through the address
+that this button uses. It takes the newest upload in a period, given as two Unix times, and does nothing when the item
+already has the files of that upload. Steam has no documented API for it.
 
 The dependencies are declared inline (PEP 723), so `uv run steam_workshop_update.py` or
 `pipx run steam_workshop_update.py` installs them into a temporary environment.
@@ -23,6 +27,7 @@ Examples:
     steam_workshop_update.py 2009463077 --add 1.7 --remove 1.3 --dry-run
     steam_workshop_update.py 2009463077 --check-login
     steam_workshop_update.py 2009463077 --versions-from MyMod/About/About.xml --session-file session.json
+    steam_workshop_update.py 2009463077 --revert-to-upload-between 1791521424 1792510515 --change-note "Back to v1.0"
 
 With --session-file, the script logs on with the refresh token stored in that file, so it reuses one Steam login
 session instead of authorizing a new device each run. When the file is missing or Steam rejects its token, the script
@@ -35,6 +40,7 @@ import collections
 import contextlib
 import gzip
 import hashlib
+import html
 import http.client
 import json
 import os
@@ -61,12 +67,14 @@ RIMWORLD_APPID = 294100
 VERSION_TAG = re.compile(r"\d+\.\d+")
 
 WEBAPI_BASE = "https://api.steampowered.com"
+COMMUNITY_BASE = "https://steamcommunity.com"
 HTTP_TIMEOUT = 30
 SOCKET_TIMEOUT = 30
 SESSION_ATTEMPTS = 3
 AUTH_POLL_TIMEOUT = 60
 VERIFY_ATTEMPTS = 5
 VERIFY_DELAY = 2
+HISTORY_PAGE = 100
 
 PROTOCOL_VERSION = 65580
 PROTO_MASK = 0x80000000
@@ -530,6 +538,7 @@ def fetch_session_details(cm, item_id):
             "appid": pb_int(details, 5),
             "tags": [pb_text(pb_decode(t), 1) for t in details.get(52, [])],
             "description": pb_text(details, 17),
+            "manifest": pb_int(details, 14),
         }
 
 
@@ -647,6 +656,111 @@ def update_item_in_session(cm, appid, item_id, plan, check_only, public_tags):
     raise RuntimeError("Steam accepted the update, but reports a description that differs from the one sent.")
 
 
+# Reverting to an earlier upload
+
+
+def fetch_uploads(cm, item_id):
+    """Returns the item's uploads from its change history, oldest first."""
+    method = "PublishedFile.GetChangeHistory#1"
+    uploads = []
+    seen = 0
+    while True:
+        response = cm.call(method, pb_fixed64(1, item_id) + pb_varint(3, seen) + pb_varint(4, HISTORY_PAGE))
+        with during(method):
+            entries = [pb_decode(e) for e in response.get(1, [])]
+            for entry in entries:
+                time_, manifest = pb_int(entry, 1), pb_int(entry, 7)
+                if time_ and manifest:
+                    uploads.append({"time": time_, "manifest": manifest, "note": pb_text(entry, 2)})
+            seen += len(entries)
+            if not entries or seen >= pb_int(response, 2, 0):
+                return sorted(uploads, key=lambda u: u["time"])
+
+
+def describe_upload(upload):
+    uploaded = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(upload["time"]))
+    note = upload["note"].strip().splitlines()
+    return f"the upload of {uploaded} ({f'change note: {note[0][:100]}' if note else 'without a change note'})"
+
+
+class WebSession:
+    """A login to steamcommunity.com, made from the session that the script is logged on with."""
+
+    def __init__(self, cm, session):
+        method = "Authentication.GenerateAccessTokenForApp#1"
+        response = cm.call(method, pb_string(1, session["refresh_token"]) + pb_fixed64(2, session["steamid"]))
+        with during(method), reading("the web login"):
+            token = pb_text(response, 1)
+            if not token:
+                raise ValueError("there is no access token")
+        # The website only compares this cookie with the form field of the same name
+        self.session_id = os.urandom(12).hex()
+        login = urllib.parse.quote(f"{session['steamid']}||{token}", safe="")
+        self._cookies = f"steamLoginSecure={login}; sessionid={self.session_id}"
+
+    def request(self, path, form=None):
+        data = None if form is None else urllib.parse.urlencode(form).encode("ascii")
+        request = urllib.request.Request(f"{COMMUNITY_BASE}{path}", data=data)
+        # Isn't sent along when the website redirects
+        request.add_unredirected_header("Cookie", self._cookies)
+        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+            return response.read().decode("utf-8", errors="replace")
+
+
+def check_revert(web, item_id, upload):
+    """Checks without changing anything that the website accepts the login and offers to revert to the upload."""
+    page = html.unescape(web.request(f"/sharedfiles/filedetails/changelog/{item_id}"))
+    if '"logged_in":true' not in page:
+        raise RuntimeError("steamcommunity.com didn't accept the login, so it wouldn't accept the revert either.")
+    if re.search(rf"RevertWorkshopFile\([^)]*\b{upload['time']}\b", page):
+        print("The item's Change Notes page offers to revert to it.")
+    else:
+        print("The login works, but the first page of the item's Change Notes has no button to revert to it.")
+
+
+def revert_in_session(cm, session, appid, item_id, revert, check_only):
+    """Reverts the item to its newest upload in the period. `revert` is (start, end, change note)."""
+    start, end, note = revert
+    details = fetch_session_details(cm, item_id)
+    check_item(details, item_id, appid)
+    title = details["title"]
+    uploads = [u for u in fetch_uploads(cm, item_id) if start <= u["time"] < end]
+    if not uploads:
+        raise RuntimeError(f"'{title}' has no upload from the given period, so there is nothing to revert to.")
+    upload = uploads[-1]
+    if details["manifest"] == upload["manifest"]:
+        print(f"'{title}' already has the files of {describe_upload(upload)}.")
+        if check_only:
+            check_revert(WebSession(cm, session), item_id, upload)
+        return
+
+    web = WebSession(cm, session)
+    if check_only:
+        print(f"Would revert '{title}' to {describe_upload(upload)}.")
+        check_revert(web, item_id, upload)
+        return
+
+    answer = web.request(
+        "/sharedfiles/ajaxreverttochangelogentry/",
+        {"sessionid": web.session_id, "id": item_id, "timestamp": upload["time"], "change_description": note},
+    )
+    with during("ajaxreverttochangelogentry"), reading("the answer to the revert"):
+        eresult = int(json.loads(answer)["success"])
+    if eresult != ERESULT_OK:
+        raise SteamError(f"Reverting '{title}'", eresult)
+
+    for attempt in range(VERIFY_ATTEMPTS):
+        manifest = fetch_session_details(cm, item_id)["manifest"]
+        if manifest != details["manifest"]:
+            print(f"Reverted '{title}' to {describe_upload(upload)}.")
+            if manifest != upload["manifest"]:
+                print(f"Its files have the manifest {manifest}, and that upload's have {upload['manifest']}.")
+            return
+        if attempt + 1 < VERIFY_ATTEMPTS:
+            time.sleep(VERIFY_DELAY)
+    raise RuntimeError(f"Steam accepted the revert, but '{title}' still has the same files as before.")
+
+
 def read_session(session_file, username):
     """Returns the session stored in session_file for this account, or None when there isn't a usable one."""
     if not session_file or not os.path.exists(session_file):
@@ -670,9 +784,21 @@ def write_session(session_file, username, steamid, refresh_token):
 
 
 def update_item(
-    appid, item_id, plan, username, password, shared_secret, check_only=False, session_file=None, public_tags=None
+    appid,
+    item_id,
+    plan,
+    username,
+    password,
+    shared_secret,
+    check_only=False,
+    session_file=None,
+    public_tags=None,
+    revert=None,
 ):
-    """Logs in and sends the planned changes. `public_tags` are the item's tags from the Web API, or None if unknown."""
+    """Logs in, reverts the item if asked to, and sends the planned changes.
+
+    `public_tags` are the item's tags from the Web API, or None if unknown. `revert` is what revert_in_session takes.
+    """
     endpoints = fetch_cm_endpoints()
     session = read_session(session_file, username)
     attempt = 0
@@ -700,6 +826,8 @@ def update_item(
                 if session_file:
                     write_session(session_file, username, steamid, refresh_token)
                 session = {"steamid": steamid, "refresh_token": refresh_token}
+            if revert is not None:
+                revert_in_session(cm, session, appid, item_id, revert, check_only)
             update_item_in_session(cm, appid, item_id, plan, check_only, public_tags)
             cm.log_off()
             return
@@ -734,7 +862,7 @@ def read_description(path):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Update the tags and description of a Steam Workshop item.",
+        description="Update the tags and description of a Steam Workshop item, or revert its files.",
         epilog="Credentials are read from STEAM_USERNAME, STEAM_PASSWORD and STEAM_TFASEED.",
     )
     parser.add_argument("item_id", type=int, help="the Workshop item's published file id")
@@ -752,6 +880,14 @@ def main():
         help="make the item's description match this file (Steam markup, e.g. SteamDescription.txt)",
     )
     parser.add_argument(
+        "--revert-to-upload-between",
+        nargs=2,
+        type=int,
+        metavar=("START", "END"),
+        help="revert the item's files to its newest upload from START until before END (Unix times); needs --change-note",
+    )
+    parser.add_argument("--change-note", metavar="TEXT", help="the change note that the revert gets")
+    parser.add_argument(
         "--session-file",
         metavar="FILE",
         help="log on with the session stored in this file, and store the session here after a credential login",
@@ -765,8 +901,16 @@ def main():
     )
     args = parser.parse_args()
 
-    if not (args.versions_from or args.add or args.remove or args.description_from or args.check_login):
-        parser.error("nothing to do; pass --versions-from, --add, --remove, --description-from or --check-login")
+    period = args.revert_to_upload_between
+    if not (args.versions_from or args.add or args.remove or args.description_from or args.check_login or period):
+        parser.error(
+            "nothing to do; pass --versions-from, --add, --remove, --description-from, --revert-to-upload-between "
+            "or --check-login"
+        )
+    if bool(period) != bool(args.change_note):
+        parser.error("--revert-to-upload-between and --change-note need each other")
+    if period and args.dry_run:
+        parser.error("--revert-to-upload-between needs a login; use --check-login to change nothing")
     conflicting = {t.casefold() for t in args.add} & {t.casefold() for t in args.remove}
     if conflicting:
         parser.error(f"tags both added and removed: {', '.join(sorted(conflicting))}")
@@ -788,10 +932,11 @@ def main():
             else:
                 check_item(public, args.item_id, args.appid)
                 new_tags, new_description = plan(public)
-                if new_tags is None and new_description is None:
+                if new_tags is not None or new_description is not None:
+                    print(f"'{public['title']}' needs updating: {describe_changes(public, new_tags, new_description)}")
+                elif not period:
                     print(f"'{public['title']}' is already up to date. Tags: [{', '.join(public['tags'])}]")
                     return 0
-                print(f"'{public['title']}' needs updating: {describe_changes(public, new_tags, new_description)}")
                 if args.dry_run:
                     return 0
 
@@ -809,6 +954,7 @@ def main():
             check_only=args.check_login,
             session_file=args.session_file,
             public_tags=public["tags"] if public else None,
+            revert=(*period, args.change_note) if period else None,
         )
         return 0
     except (*NETWORK_ERRORS, RuntimeError, SteamError, ElementTree.ParseError, UnicodeDecodeError) as e:

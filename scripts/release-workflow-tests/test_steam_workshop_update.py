@@ -19,6 +19,8 @@ import sys
 import tempfile
 import types
 import unittest
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -62,9 +64,11 @@ class FakeSteam:
     """A CM server with one Workshop item. `bodies` replaces the response body of a method or of "logon",
     and `wrap` changes the packets that are sent."""
 
-    def __init__(self, tags=(), description="", bodies=None, wrap=lambda p: p):
+    def __init__(self, tags=(), description="", bodies=None, wrap=lambda p: p, uploads=(), manifest=None):
         self.tags = list(tags)
         self.description = description
+        self.uploads = list(uploads)
+        self.manifest = manifest
         self.bodies = bodies or {}
         self.wrap = wrap
         self.connections = 0
@@ -119,11 +123,27 @@ class FakeSteam:
         details = (
             steam.pb_varint(1, 1)
             + steam.pb_varint(5, steam.RIMWORLD_APPID)
+            + (steam.pb_fixed64(14, self.manifest) if self.manifest else b"")
             + steam.pb_string(16, "Test Mod")
             + steam.pb_string(17, self.description)
             + b"".join(steam.pb_bytes(52, steam.pb_string(1, t)) for t in self.tags)
         )
         return steam.pb_bytes(1, details)
+
+    def GenerateAccessTokenForApp(self, body):
+        fields = steam.pb_decode(body)
+        assert (steam.pb_text(fields, 1), steam.pb_int(fields, 2)) == ("token", STEAMID)
+        return steam.pb_string(1, "access-token")
+
+    def GetChangeHistory(self, body):
+        """`uploads` are (time, manifest, change note), oldest first; Steam sends the newest first."""
+        fields = steam.pb_decode(body)
+        first = steam.pb_int(fields, 3, 0)
+        newest_first = self.uploads[::-1]
+        return b"".join(
+            steam.pb_bytes(1, steam.pb_varint(1, t) + steam.pb_string(2, note) + steam.pb_fixed64(7, manifest))
+            for t, manifest, note in newest_first[first : first + steam.pb_int(fields, 4)]
+        ) + steam.pb_varint(2, len(newest_first))
 
     def Update(self, body):
         fields = steam.pb_decode(body)
@@ -154,13 +174,16 @@ class CutOffDownload(io.BytesIO):
 
 
 class SteamTestCase(unittest.TestCase):
-    def run_script(self, *args, server=None, servers=None, details=None, shared_secret=None):
+    def run_script(self, *args, server=None, servers=None, details=None, shared_secret=None, website=None):
         """Runs the script; returns its exit code, stdout and stderr. An exception it doesn't handle is a failure.
 
         `servers` and `details` are what the Web API answers: a string, a stream, or an object to send as JSON.
-        `shared_secret` is the value of STEAM_TFASEED."""
+        `shared_secret` is the value of STEAM_TFASEED. `website` gets the requests to steamcommunity.com, and returns
+        the answer as a string."""
 
         def urlopen(url, data=None, timeout=None):
+            if isinstance(url, urllib.request.Request):
+                return io.BytesIO(website(url).encode("utf-8"))
             answer = servers if "GetCMListForConnect" in url else details
             if isinstance(answer, io.BytesIO):
                 return answer
@@ -485,6 +508,130 @@ class Update(SteamTestCase):
                 self.assertEqual((code, err), (0, ""))
                 self.assertIn("Tags on 'Test Mod': [Mod]", out)
                 self.assertEqual(server.updates, [])
+
+
+class Revert(SteamTestCase):
+    """Reverting from the upload with manifest 13 to the one with manifest 12."""
+
+    UPLOADS = ((100, 11, "v1.0"), (200, 12, "v1.1\nFixes"), (300, 13, "v1.2"))
+
+    def setUp(self):
+        self.server = FakeSteam(tags=["Mod", "1.7"], uploads=self.UPLOADS, manifest=13)
+        self.requests = []
+        self.answer = '{"success":1}'
+        self.reverts = True
+        self.page = '<div data-userinfo="{&quot;logged_in&quot;:true}"></div>'
+
+    def website(self, request):
+        self.requests.append(request)
+        if request.data is None:
+            return self.page
+        form = dict(urllib.parse.parse_qsl(request.data.decode("ascii")))
+        if self.reverts:
+            [self.server.manifest] = [m for t, m, _ in self.server.uploads if t == int(form["timestamp"])]
+        return self.answer
+
+    def revert(self, *args, start=150, end=250):
+        period = ("--revert-to-upload-between", str(start), str(end), "--change-note", "Back & forth: é")
+        return self.run_script(
+            *period, *args, server=self.server, details=public_details(["Mod", "1.7"]), website=self.website
+        )
+
+    def test_reverts_to_the_newest_upload_of_the_period(self):
+        code, out, err = self.revert(start=100, end=300)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.server.manifest, 12)
+        self.assertIn("Reverted 'Test Mod' to the upload of 1970-01-01 00:03:20 UTC (change note: v1.1)", out)
+        [request] = self.requests
+        self.assertEqual(request.full_url, "https://steamcommunity.com/sharedfiles/ajaxreverttochangelogentry/")
+        form = dict(urllib.parse.parse_qsl(request.data.decode("ascii")))
+        cookies = dict(c.split("=", 1) for c in request.unredirected_hdrs["Cookie"].split("; "))
+        self.assertEqual(cookies["steamLoginSecure"], f"{STEAMID}%7C%7Caccess-token")
+        self.assertEqual(
+            form,
+            {
+                "sessionid": cookies["sessionid"],
+                "id": str(ITEM_ID),
+                "timestamp": "200",
+                "change_description": "Back & forth: é",
+            },
+        )
+
+    def test_the_login_is_not_shown_or_sent_along_on_a_redirect(self):
+        _, out, err = self.revert()
+        self.assertNotIn("access-token", out + err)
+        self.assertNotIn("Cookie", self.requests[0].headers)
+
+    def test_the_start_is_in_the_period_and_the_end_is_not(self):
+        self.revert(start=200, end=300)
+        self.assertEqual(self.server.manifest, 12)
+
+    def test_an_upload_on_a_later_page_of_the_history(self):
+        later = tuple((1000 + i, 1000 + i, "") for i in range(steam.HISTORY_PAGE * 2))
+        self.server.uploads += later
+        self.assertEqual(self.revert()[0], 0)
+        self.assertEqual(self.server.manifest, 12)
+
+    def test_tags_are_restored_after_the_revert(self):
+        code, _, err = self.revert("--remove", "1.7", "--add", "1.6")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((self.server.manifest, self.server.tags), (12, ["Mod", "1.6"]))
+
+    def test_running_again_only_does_the_rest(self):
+        self.server.manifest = 12
+        code, out, _ = self.revert("--add", "1.6")
+        self.assertEqual(code, 0)
+        self.assertIn("already has the files", out)
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.server.tags, ["Mod", "1.7", "1.6"])
+
+    def test_a_period_without_an_upload_changes_nothing(self):
+        code, _, err = self.revert("--add", "1.6", start=201, end=300)
+        self.assertEqual(code, 1)
+        self.assertIn("no upload from the given period", err)
+        self.assertEqual((self.requests, self.server.updates), ([], []))
+
+    def test_a_refused_revert_stops_the_rest(self):
+        self.reverts = False
+        for answer, message in (
+            ('{"success":15}', "EResult 15"),
+            ("<html>Sign in</html>", "Unexpected response from Steam"),
+            ("{}", "Unexpected response from Steam"),
+            ('{"success":1}', "still has the same files"),
+        ):
+            with self.subTest(answer=answer):
+                self.answer = answer
+                code, _, err = self.revert("--add", "1.6")
+                self.assertEqual(code, 1)
+                self.assertIn(message, err)
+                self.assertEqual(self.server.updates, [])
+
+    def test_a_check_changes_nothing(self):
+        for button, message in (
+            ("", "has no button"),
+            (f"RevertWorkshopFile( '{ITEM_ID}', 200, 'x' )", "offers to revert"),
+        ):
+            with self.subTest(message):
+                self.requests.clear()
+                self.page += button
+                code, out, err = self.revert("--check-login", "--add", "1.6")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("Would revert 'Test Mod' to the upload of 1970-01-01 00:03:20", out)
+                self.assertIn(message, out)
+                self.assertEqual([r.data for r in self.requests], [None])
+                self.assertEqual((self.server.manifest, self.server.updates), (13, []))
+
+    def test_a_check_notices_that_the_website_refuses_the_login(self):
+        self.page = '<div data-userinfo="{&quot;logged_in&quot;:false}"></div>'
+        code, _, err = self.revert("--check-login")
+        self.assertEqual(code, 1)
+        self.assertIn("didn't accept the login", err)
+
+    def test_options_that_do_not_fit_together(self):
+        period = ("--revert-to-upload-between", "1", "2")
+        for args in (period, ("--change-note", "x", "--add", "Mod"), (*period, "--change-note", "x", "--dry-run")):
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                self.run_script(*args)
 
 
 class MalformedResponses(SteamTestCase):
