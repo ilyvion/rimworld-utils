@@ -97,6 +97,24 @@ What the pack can change:
 - `<borderMipMaps>` or `<uncompressed>` in a def applies to a packed texture only if the def is in the `Defs` folder of the same load folder and has the `<texPath>` next to it. Defs added or changed by XML patches don't count.
 - Baking fails if a `.png`, `.jpg` or `.psd` file holds another format, and skips symbolic links under `Textures/`.
 
+## On 1.7, delete every old `Assets.zip` before baking with the game itself, which can keep outdated packs
+<!-- hint cs,search: \b(ModAssetPacks|BakeModAssetPacks|BakeForUpload|BakeAndUpload)\b -->
+<!-- checked: 1.7 -->
+
+**Symptom:** after a bake with `-BakeModAssetPacks=<mod folder>` or an upload from the in-game mod list, players hear the old version of an edited sound, or deleted textures and sounds still load. Or the game logs `Asset pack ... could not be opened and will be ignored: The pack's manifest is damaged`.
+
+**Do:** delete `Assets.zip` and the `Assets.zip.*` files next to it in every load folder before the bake or upload, also if the upload doesn't build packs. Remove a `Textures/` or `Sounds/` folder that has nothing to bake. AssetPackBaker, which CI uses, has none of these problems.
+
+**Why:** the game's bake goes wrong in three cases:
+
+- **A sound that is a symbolic link to a file:** the bake follows the link, but `AssetPackManifest.Stamp` takes the size and time of the link itself. After an edit of the target, `ContentPackBaker.Bake` finds the same fingerprint and keeps the old pack.
+- **A load folder with nothing to bake**, such as one whose `Textures/` is empty or holds only `.dds` files: it gets a pack with an empty manifest, which `AssetPack.TryOpen` rejects. The loose files still load.
+- **A load folder that no longer has `Textures/` or `Sounds/`:** `ModAssetPacks.HasBakeableContent` leaves it out of the bake, so its old pack stays, is uploaded, and still provides its files. An upload with the pack option off keeps old packs too.
+
+When `Workshop.BakeAndUpload` bakes a pack, or the mod contains links, it uploads a copy without the `Assets.zip.*` files. Without `Assets.zip.stamps`, an outdated pack wins over newer loose files.
+
+**Unverified:** the result of a real upload, and how the bake treats links on Windows. Uploading a test mod, and baking one with a linked sound on Windows, would settle it.
+
 ## Get assets from the AssetBundles that RimWorld already loaded, not with `AssetBundle.LoadFromFile`
 <!-- hint cs: \bAssetBundle\.LoadFrom -->
 <!-- checked: 1.6, 1.7 -->

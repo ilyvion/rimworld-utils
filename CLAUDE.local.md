@@ -87,6 +87,10 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The T4 template parts of `Common.targets` | `scripts/build-tests/test_t4_tool.sh`, and the next row, with a mod that has a `.tt` file, such as LoadingProgress |
 | `Common.props`, `Common.targets` and other files that mods compile or import | `scripts/check_testkit.sh` imports them, but uses only some of their options, so build one mod that uses the changed part, from that mod's root |
 
+## After an update of RimWorld 1.7
+
+[game-updates.md](game-updates.md) lists what to check again on each new build of 1.7: scripts to run, and game bugs that may be fixed. Add a row there for anything that depends on a bug of the current build.
+
 ## Keeping `devtools/` up to date
 
 `devtools/` describes DevTools, which is developed in its own repository, `../Third-Party/DevTools`. `scripts/check_devtools_docs.py` lists what has been committed there since the two were last compared, the names in code in `devtools/` that don't exist, and the methods of `Expect` that `assertions.md` lacks. A name from the game, a mod or an example goes in the script's `OTHER_NAMES`. `scripts/test_tools.sh lint` prints the same as a note. If the task isn't about `devtools/`, only tell the user about the note. Otherwise compare the listed changes with `devtools/`, correct it, and run the script with `--mark-checked`. The commit that it records in `overview.md` is the only DevTools commit or version that `devtools/` names.

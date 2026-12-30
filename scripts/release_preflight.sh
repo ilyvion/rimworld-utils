@@ -19,7 +19,8 @@
 #   - for a mod that supports 1.7, if the installed RimWorld 1.7 is another build than the one that
 #     AssetPackBaker/Waylith/NOTICE.md in rimworld-utils names: a problem, since AssetPackBaker, which
 #     bakes the release's textures, has to be compared with it first (scripts/check_asset_pack_baker.sh).
-#     Nothing is shown if they match or the game isn't installed.
+#     It also names game-updates.md, which lists what else to check on a new build. Nothing is shown
+#     if the builds match or the game isn't installed.
 #
 # STEAM_COMMON in the environment is the Steam install's steamapps/common folder (default: the Flatpak
 # Steam's).
@@ -116,7 +117,7 @@ if [[ -n "$(bump_check_supported_among 1.7)" && -f "$game/Waylith.dll" && -f "$g
     if [[ "$notice" != *"$build"[!0-9]* ]]; then
         echo
         echo "== Asset packs"
-        problem "AssetPackBaker was last compared with another build of the game than the installed $build, so the release's textures may differ from the game's own. Run scripts/check_asset_pack_baker.sh, and follow what it prints."
+        problem "AssetPackBaker was last compared with another build of the game than the installed $build, so the release's textures may differ from the game's own. Run scripts/check_asset_pack_baker.sh, and follow what it prints. $UTILS_DIR/game-updates.md lists what else to check on a new build."
     fi
 fi
 
