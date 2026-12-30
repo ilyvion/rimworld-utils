@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Tests of convert_langdata.py's main, with the project build replaced by made-up generated source."""
+"""Tests of convert_langdata.py, with the project build replaced by made-up generated source."""
 
 import contextlib
+import fcntl
 import io
+import os
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -69,6 +73,46 @@ class MainTests(unittest.TestCase):
             self.run_main(EMPTY)
         self.assertIn("has no keys", str(raised.exception.code))
         self.assertEqual(SOURCE, self.source.read_text(encoding="utf-8"))
+
+
+FAKE_DOTNET = """#!/usr/bin/env bash
+echo "$*" >>"$CALLS"
+for argument; do
+    [[ "$argument" != -p:CompilerGeneratedFilesOutputPath=* ]] || folder=${argument#*=}
+done
+mkdir -p "$folder"
+cp "$GENERATED" "$folder/LanguageData.g.cs"
+"""
+
+
+class BuildTests(unittest.TestCase):
+    """Runs the script with a fake dotnet command that writes the generated source."""
+
+    def test_the_build_waits_for_another_scripts_build(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        base = Path(directory.name)
+        for name, text in (("bin/dotnet", FAKE_DOTNET), ("LanguageData.g.cs", ONE_KEY), ("calls", ""),
+                           ("project/Sample.csproj", ""), ("project/C.cs", SOURCE),
+                           ("home/.cache/rimworld-utils/build-lock", "/another/mod\n")):
+            path = base / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        (base / "bin/dotnet").chmod(0o755)
+
+        with open(base / "home/.cache/rimworld-utils/build-lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            process = subprocess.Popen(
+                [sys.executable, convert_langdata.__file__, "--version", "1.7", base / "project"],
+                env={**os.environ, "PATH": f"{base}/bin:{os.environ['PATH']}", "HOME": f"{base}/home",
+                     "CALLS": f"{base}/calls", "GENERATED": f"{base}/LanguageData.g.cs"},
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            time.sleep(1)
+            self.assertEqual("", (base / "calls").read_text())
+        _, stderr = process.communicate()
+        self.assertEqual(0, process.returncode, stderr)
+        self.assertIn("Waiting for another build to finish: /another/mod", stderr)
+        self.assertIn("S => LanguageData.A;", (base / "project/C.cs").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

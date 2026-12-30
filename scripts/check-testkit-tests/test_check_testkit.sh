@@ -8,7 +8,7 @@ base=$(mktemp -d -t check-testkit-tests.XXXXXX)
 devtools=$base/Third-Party/DevTools/DevTools
 laboratory=$base/ilyvion.Laboratory/Source/ilyvion.Laboratory
 mkdir -p "$base/rimworld-utils/scripts" "$base/bin" "$base/mod" "$devtools" "$laboratory"
-cp "$src/check_testkit.sh" "$base/rimworld-utils/scripts/"
+cp "$src/check_testkit.sh" "$src/build_lock_lib.sh" "$base/rimworld-utils/scripts/"
 ln -s "$base/rimworld-utils/scripts" "$base/mod/scripts"
 touch "$devtools/DevTools.csproj" "$laboratory/ilyvion.Laboratory.csproj"
 
@@ -18,7 +18,7 @@ echo "$*" >>"$CALLS"
 [[ "$*" != *"${FAIL:-none}"* ]]
 EOF
 chmod +x "$base/bin/dotnet"
-export PATH="$base/bin:$PATH" CALLS="$base/calls"
+export PATH="$base/bin:$PATH" CALLS="$base/calls" HOME="$base/home"
 
 run() {
     : >"$CALLS"
@@ -56,6 +56,18 @@ check "only the named variant is built, also through a mod's scripts symlink"
 FAIL=RimWorldVersion=1.6 run "$script" without-laboratory
 exited 1 && builds 2
 check "a failed build fails the run, and the other version is still built"
+
+mkdir -p "$HOME/.cache/rimworld-utils"
+exec {lock}>>"$HOME/.cache/rimworld-utils/build-lock"
+flock "$lock"
+: >"$CALLS"
+"$script" >"$base/output" 2>&1 {lock}>&- &
+sleep 1
+builds 0 && rg --quiet '^Waiting for another build to finish' "$base/output"
+check "it waits for another script's build"
+exec {lock}>&-
+wait "$!" && builds 4
+check "it builds once the other build is done"
 
 run "$script" unknown
 exited 2 && builds 0

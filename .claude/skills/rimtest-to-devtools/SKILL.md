@@ -63,7 +63,7 @@ Warnings are not acceptable to leave.
 
 ## 5. Verify the release split
 
-Simulate CI, for each DevTools version: temporarily delete built `DevTools.dll` and `<Mod>.Tests.*` from `<version>/Assemblies`, run `dotnet build --configuration Release --property RimWorldVersion=<version> --property BaseIntermediateOutputPath=obj/agent/<version>/ <Mod>.sln` (with a `ProjectDependenciesBasePath` that lacks `Third-Party/DevTools` if you want to prove no checkout is needed; it needs symlinks to `ilyvion.Laboratory` and `rimworld-utils` in that directory), confirm it succeeds and neither DLL reappears (warnings from `ilyvion.Laboratory` in that build come from compiling it through the symlink, outside its own `.editorconfig`, and can be ignored; check that none come from the mod's own sources), then rebuild Debug (`OBJ_DIR=obj/agent scripts/build.sh <version>`) to restore the dev state.
+Simulate CI, for each DevTools version: temporarily delete built `DevTools.dll` and `<Mod>.Tests.*` from `<version>/Assemblies`, run `OBJ_DIR=obj/agent scripts/build.sh --release <version>` (with an environment variable `ProjectDependenciesBasePath` that names a folder that lacks `Third-Party/DevTools` if you want to prove no checkout is needed; it needs symlinks to `ilyvion.Laboratory` and `rimworld-utils` in that directory), confirm it succeeds and neither DLL reappears (warnings from `ilyvion.Laboratory` in that build come from compiling it through the symlink, outside its own `.editorconfig`, and can be ignored; check that none come from the mod's own sources), then rebuild Debug (`OBJ_DIR=obj/agent scripts/build.sh <version>`) to restore the dev state.
 
 ## 6. Run the tests
 

@@ -393,10 +393,10 @@ frontend, generating files) goes into a composite action in the matching hook:
 - Confirm the "Rimworld Mod Project 1.7" and "Rimworld Mod Project Pre-1.7" launch
   configurations exist (via the symlinked `launch.json`) and their `preLaunchTask`s
   (`build 1.7` / `build <version>`, via the symlinked `tasks.json`) resolve.
-- Run `dotnet build --configuration Release --property RimWorldVersion=1.x <ModName>.sln` for
-  each supported version to make sure the stripped `.csproj` files still compile cleanly. The
-  default `RimWorldVersion` is 1.7, so leaving the property out builds for 1.7 even when the mod
-  doesn't support it yet (`/update-rimworld-version`, which only the user can start, adds 1.7 support).
+- Run `OBJ_DIR=obj/agent scripts/build.sh --release <version>` for each supported version to make
+  sure the stripped `.csproj` files still compile cleanly in a Release build. Always name the
+  version: the default is 1.7 unless `.vscode/build_config.sh` sets another, even when the mod
+  doesn't support 1.7 yet (`/update-rimworld-version`, which only the user can start, adds 1.7 support).
 - If this project has a `<ModName>.Tests` project (RimTest Redux- or DevTools-based), confirm that the
   `.sln` still has no `Release|Any CPU.Build.0` line for it, which keeps it out of releases.
 - Do not commit anything. Summarize the changes and let the user review/commit themselves.

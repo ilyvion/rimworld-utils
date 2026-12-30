@@ -20,7 +20,8 @@ $/@ prefix; comments and raw strings are left alone.
 A key built at runtime is reported, not changed: an interpolated string whose text parts match keys
 ($"Prefix.{value}"), or a literal that is the start of keys ("Prefix." + value). Prints a summary,
 every key group the project leaves out because it can't use the group's enum, with the reason, every
-argument-count mismatch and every such dynamic key; nothing else.
+argument-count mismatch and every such dynamic key; nothing else. While another script is compiling a mod,
+it waits, and says so on stderr (scripts/build_lock_lib.sh).
 """
 
 import argparse
@@ -33,7 +34,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
 from csharp_code import (  # noqa: E402
     is_raw, scan_code, skip_string, skip_trivia_or_literal, string_parts, string_start)
 
@@ -58,13 +60,14 @@ def generate(project_dir, version):
         sys.exit(f"{project_dir}: expected one .csproj, found {csprojs}")
     with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run(
-            ["dotnet", "build", os.path.join(project_dir, csprojs[0]), "-nologo", "-v:q",
+            [SCRIPTS / "with_build_lock.sh", "dotnet", "build", os.path.join(project_dir, csprojs[0]), "-nologo", "-v:q",
              f"-p:RimWorldVersion={version}",
              f"-p:BaseIntermediateOutputPath=obj/agent/langdata/{version}/",
              f"-p:OutputPath={tmp}/out/",
              "-p:EmitCompilerGeneratedFiles=true",
              f"-p:CompilerGeneratedFilesOutputPath={tmp}/gen"],
-            capture_output=True, text=True)
+            # stderr isn't captured, so that a message about waiting for the lock is shown at once.
+            stdout=subprocess.PIPE, text=True)
         for root, _, files in os.walk(f"{tmp}/gen"):
             if "LanguageData.g.cs" in files:
                 with open(os.path.join(root, "LanguageData.g.cs"), encoding="utf-8") as f:

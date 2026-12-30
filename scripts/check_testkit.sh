@@ -8,7 +8,7 @@
 # Without an argument, it builds both with and without ilyvion.Laboratory. Needs the DevTools
 # checkout in ../Third-Party/DevTools and, with the Laboratory, the one in ../ilyvion.Laboratory. All
 # output goes to TestKit.Check/bin/ and the projects' obj/testkit-check/, so neither checkout's own
-# build output changes.
+# build output changes. Compiling waits until no other script is compiling a mod (build_lock_lib.sh).
 #
 # Exit codes: 0 every build succeeded, 1 at least one failed, 2 usage error or a missing checkout.
 
@@ -16,6 +16,8 @@
 set -uo pipefail
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
+# shellcheck source=build_lock_lib.sh
+source scripts/build_lock_lib.sh
 
 case "${1:-}" in
     "") variants=(without-laboratory with-laboratory) ;;
@@ -62,15 +64,18 @@ build_variant() {
 
 # A variant's two versions are built one after the other: both builds of ilyvion.Laboratory unpack
 # its last release into the same folder.
-pids=()
-for variant in "${variants[@]}"; do
-    build_variant "$variant" >"$logs/$variant" 2>&1 </dev/null &
-    pids+=("$!")
-done
-failed=0
-for i in "${!variants[@]}"; do
-    wait "${pids[$i]}" || failed=1
-    cat "$logs/${variants[$i]}"
-done
-exit "$failed"
+build_variants() {
+    local variant i pids=() failed=0
+    for variant in "${variants[@]}"; do
+        build_variant "$variant" >"$logs/$variant" 2>&1 </dev/null &
+        pids+=("$!")
+    done
+    for i in "${!variants[@]}"; do
+        wait "${pids[$i]}" || failed=1
+        cat "$logs/${variants[$i]}"
+    done
+    return "$failed"
+}
+with_build_lock build_variants
+exit
 }

@@ -143,6 +143,17 @@ class WarningReplay(unittest.TestCase):
         self.assertEqual(self.build(), first)
         self.assertEqual(self.build(), first)
 
+    def test_saved_warnings_that_are_cut_off_before_the_first_one_fail_one_build(self):
+        first = self.build()
+        (saved,) = self.dir.glob("obj/**/*.sarif")
+        cut_off = saved.read_bytes()[: saved.read_bytes().index(b'"level"')]
+        for content in (b"", cut_off, cut_off + b'"level": "note"\n        }'):
+            with self.subTest(content=content):
+                saved.write_bytes(content)
+                errors = self.build(code=1)
+                self.assertTrue(any(str(saved) in line and "Build again" in line for line in errors), errors)
+                self.assertEqual(self.build(), first)
+
     def test_a_repeated_warning_fails_a_build_with_warnings_as_errors(self):
         first = self.build()
         errors = [line.replace(": warning ", ": error ") for line in first]

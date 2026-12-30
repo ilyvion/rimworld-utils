@@ -4,9 +4,11 @@
 # It builds the mod whose scripts symlink it is called through (<mod>/scripts/build.sh), whatever the
 # current folder. Meant to be used with the tasks.json file from this repository.
 #
-# Usage: build.sh [--if-outdated | --dependencies] [version]
+# Usage: build.sh [--if-outdated | --dependencies | --release] [version]
 # - --if-outdated: Do nothing if the version is installed and was built from the mod's current source.
 # - --dependencies: Install only the user's own mods that this one depends on.
+# - --release: Only compile the Release configuration, whatever CONFIGURATION is, and install nothing. Its
+#   output replaces the Debug build's in the repository until the next build without this option.
 #
 # With the mod, it installs the user's other mods (own_mods.py) that this one depends on, or that the
 # save folder's ModsConfig.xml or the launched test plan lists, for the same version. Those that are
@@ -66,7 +68,7 @@ maybe_copy() {
 
 MODE=build
 case "${1:-}" in
-    --if-outdated | --dependencies) MODE="${1#--}"; shift ;;
+    --if-outdated | --dependencies | --release) MODE="${1#--}"; shift ;;
     -*)
         echo "Unknown option: $1" >&2
         exit 2
@@ -124,6 +126,7 @@ eval "$VARS"
 
 # Ensure required variables are set or given default values
 CONFIGURATION="${CONFIGURATION:-Debug}"
+[[ "$MODE" != release ]] || CONFIGURATION=Release
 : "${MOD_NAME:?MOD_NAME is not set}"
 TARGET="${TARGET:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RimWorld/Mods/$MOD_NAME}"
 RIMWORLD_VERSION="${1:-${RIMWORLD_VERSION:-1.7}}"
@@ -192,7 +195,7 @@ install_own_mods() {
     done <<<"$mods"
 }
 
-if [[ "$MODE" != build ]]; then
+if [[ "$MODE" == if-outdated || "$MODE" == dependencies ]]; then
     # Also when this mod is up to date, one it depends on may not be.
     take_install_lock
     install_own_mods
@@ -239,6 +242,7 @@ build_solution() {
         "$MOD_NAME.sln"
 }
 with_build_lock build_solution
+[[ "$MODE" != release ]] || exit 0
 
 # Installing changes the Mods folder that every game loads from. The other mods come first: each
 # install deletes every mod's test assemblies, and this mod has to keep its own.

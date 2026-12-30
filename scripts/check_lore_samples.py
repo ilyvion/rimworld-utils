@@ -16,8 +16,9 @@ contain are used in the build.
 A sample that needs ilyvion's Laboratory stands in '#if USE_LABORATORY' and is only compiled with
 --with-laboratory, which needs the checkout in ../ilyvion.Laboratory. All output goes to
 LoreSamples.Check/bin/, LoreSamples.Check/obj/samples/ and the projects' obj/lore-samples-check/, in folders
-of its own for each variant, so a run with the option and one without can overlap. The compiler's warnings
-are errors, and errors name the line in lore/. Analyzers don't run.
+of its own for each variant, so a run with the option and one without can overlap. With the option, compiling waits
+until no other script is compiling a mod (build_lock_lib.sh). The compiler's warnings are errors, and errors
+name the line in lore/. Analyzers don't run.
 
 Exit codes: 0 every sample compiled; 1 a sample didn't compile, or isn't used exactly once; 2 usage error
 or a missing checkout.
@@ -136,10 +137,14 @@ def build(root, variant):
     project = root / "LoreSamples.Check"
     with_laboratory = variant == "with-laboratory"
 
+    lock = [root / "scripts" / "with_build_lock.sh"] if with_laboratory else []
+
     def build_version(version):
-        # These properties also apply to the Laboratory.
+        # These properties also apply to the Laboratory. stderr isn't captured, so that a message about
+        # waiting for the lock is shown at once.
         return subprocess.run(
             [
+                *lock,
                 "dotnet",
                 "build",
                 project / "LoreSamples.Check.csproj",
@@ -157,7 +162,6 @@ def build(root, variant):
             ],
             cwd=root,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
             encoding="utf-8",
             check=False,
         )

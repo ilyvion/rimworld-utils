@@ -66,7 +66,7 @@ Do the same for any integration project that gets a test project.
 For each DevTools version:
 
 1. Delete `DevTools.dll` and `<Mod>.Tests.dll` from `<version>/Assemblies`.
-2. Run `dotnet build --configuration Release --property RimWorldVersion=<version> --property BaseIntermediateOutputPath=obj/agent/<version>/ <Mod>.sln`.
+2. Run `OBJ_DIR=obj/agent scripts/build.sh --release <version>`.
 3. Confirm the build succeeds and neither DLL reappears.
 4. Rebuild Debug (`OBJ_DIR=obj/agent scripts/build.sh <version>`) to restore the dev state. Until `DevTools.dll` is back, the IDE reports `CS0246` on `DevTools.Testing` types.
 

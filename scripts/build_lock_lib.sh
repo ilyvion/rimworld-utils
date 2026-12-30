@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# The lock that keeps the scripts from compiling mods at the same time. Sourced by build.sh and
-# run_unit_tests.sh.
+# The lock that keeps the scripts from compiling mods at the same time. Sourced by build.sh,
+# run_unit_tests.sh, check_testkit.sh and with_build_lock.sh, which runs a command for Python scripts.
 #
 # Builds of different mods write the same files: each compiles ilyvion.Laboratory and the analyzers in
 # rimworld-utils. Two at once can damage them.
@@ -8,14 +8,15 @@
 
 # Runs a command that compiles a mod, after waiting for the build that another script is running, if any.
 # Returns the command's exit code. The command must not take the install lock (build.sh), whose holder can
-# be waiting for this one.
+# be waiting for this one. The message about waiting goes to stderr, so that a script that reads the
+# command's output can still show it.
 with_build_lock() (
     # Not in XDG_CACHE_HOME, which is another folder in a Flatpak sandbox.
     file="$HOME/.cache/rimworld-utils/build-lock"
     mkdir -p "$(dirname "$file")"
     exec {lock_fd}>>"$file"
     if ! flock --nonblock "$lock_fd"; then
-        echo "Waiting for another build to finish: $(cat "$file")"
+        echo "Waiting for another build to finish: $(cat "$file")" >&2
         flock "$lock_fd"
     fi
     echo "$PWD" >"$file"

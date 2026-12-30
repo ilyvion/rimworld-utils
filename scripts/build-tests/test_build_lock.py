@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests that build.sh and run_unit_tests.sh compile one at a time, on throwaway mods with a fake dotnet
-command.
+"""Tests that build.sh, run_unit_tests.sh and commands run by with_build_lock.sh compile one at a time, on
+throwaway mods with a fake dotnet command.
 
 Usage: scripts/build-tests/test_build_lock.py
 """
@@ -21,6 +21,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 FAKE_DOTNET = """#!/usr/bin/env bash
 [[ "$1" == build ]] || exit 0
 mod=$(basename "$PWD")
+echo "$*" >>"$FAKE_BASE/arguments"
 echo "$mod starts" >>"$FAKE_BASE/builds"
 sleep 60 </dev/null >/dev/null 2>&1 &
 echo $! >>"$FAKE_BASE/servers"
@@ -30,6 +31,8 @@ echo "$mod ends" >>"$FAKE_BASE/builds"
 """
 
 BUILD = ("scripts/build.sh", "1.7")
+RELEASE = ("scripts/build.sh", "--release", "1.7")
+COMMAND = ("scripts/with_build_lock.sh", "dotnet", "build")
 UNIT_TESTS = ("scripts/run_unit_tests.sh", "--standard-dotnet", "1.7")
 
 
@@ -117,9 +120,27 @@ class BuildLock(unittest.TestCase):
     def test_the_build_of_unit_tests_waits_for_a_build(self):
         self.assert_waits(BUILD, UNIT_TESTS)
 
+    def test_a_release_build_waits_and_installs_nothing(self):
+        self.assert_waits(BUILD, RELEASE)
+        arguments = (self.base / "arguments").read_text().splitlines()
+        self.assertIn("--configuration Debug", arguments[0])
+        self.assertIn("--configuration Release", arguments[1])
+        self.assertTrue((self.base / "Mods/First").exists())
+        self.assertFalse((self.base / "Mods/Second").exists())
+
+    def test_a_command_waits_for_a_build_and_the_other_way_round(self):
+        self.assert_waits(BUILD, COMMAND)
+        (self.base / "builds").unlink()
+        self.assert_waits(COMMAND, BUILD)
+
+    def test_a_command_gets_its_arguments_and_returns_its_exit_code(self):
+        command = ("scripts/with_build_lock.sh", "bash", "-c", 'echo "<$1>"; exit 7', "bash", "two words")
+        self.assertEqual(self.start("First", command).wait(15), 7)
+        self.assertEqual(self.output("First"), "<two words>\n")
+
     def test_a_failed_build_fails_the_script_and_holds_nothing_back(self):
         self.write("First/broken", "")
-        for command in (BUILD, UNIT_TESTS):
+        for command in (BUILD, RELEASE, COMMAND, UNIT_TESTS):
             with self.subTest(command[0]):
                 self.assertEqual(self.start("First", command).wait(15), 1, self.output("First"))
                 self.assertFalse((self.base / "Mods/First").exists())

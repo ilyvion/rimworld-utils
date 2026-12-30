@@ -41,20 +41,20 @@ Let the compiler sort the tests; don't classify them by reading:
 
 ```bash
 python3 ${CLAUDE_SKILL_DIR}/convert_tests.py Source/<Mod>.UnitTests $(rg --files Source/<Mod>.Tests -g '*Tests.cs' -g '!**/obj/**')
-dotnet build -nologo -v q --property RimWorldVersion=1.7 --property BaseIntermediateOutputPath=obj/agent/1.7/ Source/<Mod>.UnitTests/*.csproj 2>&1 |
+OBJ_DIR=obj/agent scripts/run_unit_tests.sh --standard-dotnet 1.7 2>&1 |
   sed 's/ \[.*//;s/.*UnitTests\///' | rg ': error' | sort -u
 ```
 
 (For a mod without 1.7, build its newest version. There the game's types compile, so the sorting happens in the test run instead.)
 
-The converter copies the files, rewritten for xunit, leaves the originals alone, and prints each line that still needs work by hand. In the build, a game type is a compile error, so a file with no errors is a candidate, and:
+The converter copies the files, rewritten for xunit, leaves the originals alone, and prints each line that still needs work by hand. The second command builds the project, prints the errors, and runs the tests only if there are none. In the build, a game type is a compile error, so a file with no errors is a candidate, and:
 
 - **Most tests in a file need the game:** delete the copy.
 - **A few tests need it:** split the file. Delete those tests from the copy, and the others from the original.
 - **The error is in a helper or sample data** (a `Vector2` used as any struct, a helper in another test class): replace it with something of the test project's own.
 - Attribute errors hide the others, so build again after each round until it is clean.
 
-Then run `OBJ_DIR=obj/agent scripts/run_unit_tests.sh --standard-dotnet 1.7`: on the game's runtime, the game's assemblies can be loaded, which hides a use of a game type that fails in CI. `FileNotFoundException` or `TypeLoadException` for `Assembly-CSharp`, `UnityEngine.*`, `UnityStubs` or `Waylith` means the code under test uses a game type; see step 3.
+Then run `OBJ_DIR=obj/agent scripts/run_unit_tests.sh --standard-dotnet 1.7` without the filter, to see the tests' results. `--standard-dotnet` matters here: on the game's runtime, the game's assemblies can be loaded, which hides a use of a game type that fails in CI. `FileNotFoundException` or `TypeLoadException` for `Assembly-CSharp`, `UnityEngine.*`, `UnityStubs` or `Waylith` means the code under test uses a game type; see step 3.
 
 ## 3. Free pure code from the game
 
@@ -95,7 +95,7 @@ If a test fails only on Mono for another reason, find the cause before changing 
 2. `OBJ_DIR=obj/agent scripts/build_all.sh --format`: 0 warnings, 0 errors on every version.
 3. `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`: passes on every version, and for 1.7 on both runtimes.
 4. `scripts/run_tests.sh --filter '…'` for the in-game fixtures you split or whose code you changed.
-5. The release split, in a clone of the mod in the scratchpad next to clones of its sibling repositories, since it needs a Release build: build the solution with `--configuration Release` for each version, check that `<version>/Assemblies` has no `UnitTests` or `xunit` file, then run `scripts/run_unit_tests.sh --configuration Release --no-dependencies`, as CI does.
+5. The release split, in a clone of the mod in the scratchpad next to clones of its sibling repositories, since it needs a Release build: run `scripts/build.sh --release <version>` there for each version, check that `<version>/Assemblies` has no `UnitTests` or `xunit` file, then run `scripts/run_unit_tests.sh --configuration Release --no-dependencies`, as CI does.
 
 Mono 6.12 is close to Unity's fork but not the same, so a pass on 1.3-1.6 doesn't prove that every API used exists in the game. The build against `Krafs.Rimworld.Ref` checks that part.
 

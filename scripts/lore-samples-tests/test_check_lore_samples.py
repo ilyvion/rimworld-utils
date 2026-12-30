@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Tests for check_lore_samples.py, with a fake dotnet command. Run this file directly."""
 
+import fcntl
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -62,25 +64,38 @@ class CheckLoreSamplesTests(unittest.TestCase):
         self.write("bin/dotnet", FAKE_DOTNET)
         (self.base / "bin/dotnet").chmod(0o755)
         (self.repo / "scripts").mkdir()
-        shutil.copy(SCRIPT, self.repo / "scripts")
+        for script in (SCRIPT, *SCRIPT.parent.glob("*build_lock*.sh")):
+            shutil.copy(script, self.repo / "scripts")
 
     def write(self, name, text):
         path = self.base / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def run_check(self, *args, script="rimworld-utils/scripts/check_lore_samples.py", **env):
-        calls = self.base / "calls"
-        calls.write_text("")
-        result = subprocess.run(
+    def start_check(self, *args, script="rimworld-utils/scripts/check_lore_samples.py", **env):
+        self.write("calls", "")
+        return subprocess.Popen(
             [sys.executable, self.base / script, *args],
-            env={**os.environ, "PATH": f"{self.base}/bin:{os.environ['PATH']}", "CALLS": str(calls), **env},
+            env={
+                **os.environ,
+                "PATH": f"{self.base}/bin:{os.environ['PATH']}",
+                "HOME": str(self.base / "home"),
+                "CALLS": str(self.base / "calls"),
+                **env,
+            },
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             encoding="utf-8",
         )
-        self.builds = calls.read_text().splitlines()
-        return result
+
+    def read_builds(self):
+        return (self.base / "calls").read_text().splitlines()
+
+    def run_check(self, *args, **options):
+        process = self.start_check(*args, **options)
+        stdout, stderr = process.communicate()
+        self.builds = self.read_builds()
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
     def generated(self, name, variant="without-laboratory"):
         return (self.repo / "LoreSamples.Check/obj/samples" / variant / name).read_text(encoding="utf-8")
@@ -160,6 +175,22 @@ if (x)
         self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
         self.assertEqual(0, self.run_check("--with-laboratory").returncode)
         self.assertEqual(2, sum("LoreSamplesWithLaboratory=true" in line for line in self.builds))
+
+    def test_only_a_run_with_the_laboratory_waits_for_another_scripts_build(self):
+        self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
+        self.write("home/.cache/rimworld-utils/build-lock", "/another/mod\n")
+        with open(self.base / "home/.cache/rimworld-utils/build-lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(0, self.run_check().returncode)
+            self.assertEqual(2, len(self.builds))
+
+            process = self.start_check("--with-laboratory")
+            time.sleep(1)
+            self.assertEqual([], self.read_builds())
+        _, stderr = process.communicate()
+        self.assertEqual(0, process.returncode)
+        self.assertEqual(2, len(self.read_builds()))
+        self.assertIn("Waiting for another build to finish: /another/mod", stderr)
 
     def test_each_variant_has_a_folder_of_its_own_for_the_samples(self):
         self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
