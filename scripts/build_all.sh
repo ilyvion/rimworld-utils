@@ -37,7 +37,7 @@ CSHARPIER=csharpier@1.3.0
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=lib.sh
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
-require_rg 2
+require_rg
 
 format=false
 rebuild=false
@@ -48,7 +48,7 @@ for arg in "$@"; do
         --rebuild) rebuild=true ;;
         -*)
             echo "Unknown option: $arg" >&2
-            exit 2
+            exit 4
             ;;
         *) versions+=("$arg") ;;
     esac

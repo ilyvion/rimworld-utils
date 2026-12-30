@@ -111,6 +111,11 @@ class BuildLogs(unittest.TestCase):
         summary = output.split("=== Summary ===")[1]
         self.assertRegex(summary, rf"(?m)^Build logs: {re.escape(str(left[0]))}$")
 
+    def test_an_unknown_option_is_a_usage_error(self):
+        output, left = self.build_all("--unknown", code=4)
+        self.assertEqual(output, "Unknown option: --unknown\n")
+        self.assertEqual(left, [])
+
     def test_the_logs_are_deleted_when_only_the_formatter_fails(self):
         output, left = self.build_all("--format", code=1, FORMAT_STATUS="1")
         self.assertEqual(left, [])

@@ -16,7 +16,10 @@
 # original is gone.
 #
 # Exit status: 1 when the build against fresh refs fails (no option), when any ref is stale
-# (--list), or when a stale ref's original is gone (--update); otherwise 0.
+# (--list), or when a stale ref's original is gone (--update); 4 on a usage error or without ripgrep;
+# otherwise 0.
+#
+# Tests: scripts/refs-tests/check_refs.sh
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -28,14 +31,14 @@ case "${1:-}" in
     --update) mode=update ;;
     *)
         echo "Usage: $0 [--list | --update]" >&2
-        exit 2
+        exit 4
         ;;
 esac
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib.sh
 source "$repo_root/scripts/lib.sh"
-require_rg 2
+require_rg
 deps_dir="$repo_root/.deps"
 cd "$deps_dir"
 

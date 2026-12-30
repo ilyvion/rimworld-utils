@@ -11,7 +11,7 @@
 # links use the URL of its origin remote, or a guess if it has none. Nothing is built or committed.
 #
 # Exit codes: 0 done; 1 the folder isn't suitable, has files that would be overwritten, or wasn't
-# confirmed, and nothing was written; 2 usage error.
+# confirmed, and nothing was written; 4 usage error.
 #
 # Tests: scripts/new-mod-tests/test_new_mod.py
 
@@ -31,7 +31,7 @@ if [[ "${1:-}" == --yes ]]; then
 fi
 if [[ $# -ne 1 ||! "$1" =~ ^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$ ]]; then
     echo "Usage: new_mod.sh [--yes] <ModName>, in PascalCase, such as MyNewMod or PUAH.Unloading" >&2
-    exit 2
+    exit 4
 fi
 mod="$1"
 utils="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"

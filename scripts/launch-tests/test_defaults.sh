@@ -95,7 +95,10 @@ check "the scripts that use ripgrep are found"
 for script in "${scripts[@]}"; do
     # They stop before they look at their arguments or the mod.
     run "scripts/$script"
-    [ "$code" != 0 ] && [[ "$output" == *"ripgrep (rg) is not installed"* ]]
+    expected=4
+    # Its description names 1 for anything that it doesn't find.
+    [ "$script" != ./steam_markup.sh ] || expected=1
+    [ "$code" = "$expected" ] && [[ "$output" == *"ripgrep (rg) is not installed"* ]]
     check "$script says that ripgrep is missing"
 done
 

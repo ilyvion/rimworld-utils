@@ -139,7 +139,7 @@ class DoctorTests(unittest.TestCase):
             capture_output=True,
             text=True,
         )
-        self.assertEqual(result.stderr if result.returncode != 2 else "", "")
+        self.assertEqual(result.stderr if result.returncode != 4 else "", "")
         return result
 
     def missing(self, **env):
@@ -312,7 +312,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("Usage: scripts/doctor.sh", result.stdout)
         self.assertNotIn("set -uo", result.stdout)
-        self.assertEqual(self.doctor("--unknown").returncode, 2)
+        self.assertEqual(self.doctor("--unknown").returncode, 4)
 
 
 if __name__ == "__main__":

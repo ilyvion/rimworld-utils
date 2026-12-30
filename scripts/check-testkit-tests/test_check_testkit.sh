@@ -70,7 +70,7 @@ wait "$!" && builds 4
 check "it builds once the other build is done"
 
 run "$script" unknown
-exited 2 && builds 0
+exited 4 && builds 0
 check "an unknown variant is rejected"
 
 rm "$laboratory/ilyvion.Laboratory.csproj"

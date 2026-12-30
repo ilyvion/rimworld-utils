@@ -149,6 +149,14 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(1, self.run_script("1.7", BROKEN="build").returncode)
         self.assertEqual([], self.calls)
 
+    def test_usage_errors(self):
+        for args in (("--unknown",), ("--filter",)):
+            with self.subTest(args):
+                result = self.run_script(*args)
+                self.assertEqual(4, result.returncode, result.stdout)
+                self.assertIn(args[0], result.stdout)
+                self.assertEqual("", (self.base / "calls").read_text())
+
 
 PROJECT = """
 <Project Sdk="Microsoft.NET.Sdk">

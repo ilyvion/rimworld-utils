@@ -18,7 +18,7 @@
 # Steam's).
 #
 # Exit codes: 0 the packs are the same, 1 they differ, or a bake failed, 2 they couldn't be compared, such as
-# when the game isn't installed or its code has changed too much.
+# when the game isn't installed or its code has changed too much, 4 usage error.
 #
 # Tests: scripts/asset-pack-baker-tests/test_check_asset_pack_baker.py, AssetPackBaker.Tests
 
@@ -32,7 +32,7 @@ case "${1:-}" in
         ;;
     -*)
         echo "Unknown argument: $1" >&2
-        exit 2
+        exit 4
         ;;
 esac
 

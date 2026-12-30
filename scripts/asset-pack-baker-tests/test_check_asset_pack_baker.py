@@ -111,7 +111,7 @@ class CheckAssetPackBakerTests(unittest.TestCase):
         self.assertIn(f"build {self.repo}/AssetPackBaker.GameCheck/", self.calls[0])
 
     def test_an_unknown_option_is_rejected(self):
-        self.assertEqual(2, self.run_check("--unknown").returncode)
+        self.assertEqual(4, self.run_check("--unknown").returncode)
         self.assertEqual([], self.calls)
 
     def test_help_prints_the_whole_description(self):

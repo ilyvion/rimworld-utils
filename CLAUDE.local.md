@@ -44,7 +44,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh`, `scripts/launch-tests/test_defaults.sh` and `scripts/test-history-tests/test_test_history.py` |
 | `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
 | `html_to_steam.py`, `json_to_md.py`, `fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
-| `scripts/generate_refs.sh`, `scripts/link_originals.sh` | The test script of the same name in `scripts/refs-tests/` |
+| `scripts/generate_refs.sh`, `scripts/link_originals.sh`, `scripts/check_refs.sh` | The test script of the same name in `scripts/refs-tests/` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/update_headers.py` | `scripts/update-headers-tests/test_update_headers.py`, and for its options also `scripts/bump-version-tests/headers.sh`, `scripts/build-tests/test_build_all.py` and `scripts/build-workflow-tests/test_build_mod.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
@@ -105,6 +105,10 @@ A `SKILL.md` names the scripts and templates in its folder as `${CLAUDE_SKILL_DI
 
 - A script for a mod works on the mod whose link it is called through, whatever the current folder. `enter_mod` in `scripts/lib.sh` changes to that mod's root, and stops the script if it isn't called through a mod. A skill's script takes `--mod <folder>` too, for calls by its path in this repository.
 - A script that works on the current folder, since nothing else says which one is meant, asks first with `confirm_current_folder`, and takes `--yes` to skip the question. One that changes nothing doesn't need to.
+
+## Exit codes of the shell scripts
+
+A shell script in `scripts/` exits with 4 for a usage error and, through `require_rg`, for missing ripgrep. 1 is for what it was asked to do or check having failed, and 2 for a check that couldn't be done, such as without a checkout that it needs. A script with other codes describes them at its top.
 
 ## Effect on the mods
 

@@ -33,7 +33,7 @@
 # - CONTAINER_ENGINE: podman or docker. Defaults to podman if it is installed.
 #
 # Exits with 0 if every test passed or there is no unit test project, with 1 if a build or test
-# failed for any version, and with 2 on a usage error or without ripgrep.
+# failed for any version, and with 4 on a usage error or without ripgrep.
 #
 # Tests: scripts/unit-tests-tests/test_run_unit_tests.py
 
@@ -48,11 +48,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source scripts/build_lock_lib.sh
 # shellcheck source=lib.sh
 source scripts/lib.sh
-require_rg 2
+require_rg
 
 usage_error() {
     echo "$1" >&2
-    exit 2
+    exit 4
 }
 
 list=false

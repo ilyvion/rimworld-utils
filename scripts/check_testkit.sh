@@ -10,7 +10,7 @@
 # output goes to TestKit.Check/bin/ and the projects' obj/testkit-check/, so neither checkout's own
 # build output changes. Compiling waits until no other script is compiling a mod (build_lock_lib.sh).
 #
-# Exit codes: 0 every build succeeded, 1 at least one failed, 2 usage error or a missing checkout.
+# Exit codes: 0 every build succeeded, 1 at least one failed, 2 a checkout is missing, 4 usage error.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -uo pipefail
@@ -28,7 +28,7 @@ case "${1:-}" in
         ;;
     *)
         echo "Unknown argument: $1 (expected with-laboratory or without-laboratory)" >&2
-        exit 2
+        exit 4
         ;;
 esac
 

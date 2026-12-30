@@ -261,7 +261,7 @@ class NewMod(unittest.TestCase):
     def test_usage_errors(self):
         for args in ((), ("lowerCase",), ("With Space",), ("Trailing.",), ("One", "Two")):
             with self.subTest(args=args):
-                self.assertIn("Usage", self.run_script(*args, status=2))
+                self.assertIn("Usage", self.run_script(*args, status=4))
         self.assertEqual(self.files(), set())
 
 

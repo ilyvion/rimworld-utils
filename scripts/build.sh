@@ -71,7 +71,7 @@ case "${1:-}" in
     --if-outdated | --dependencies | --release) MODE="${1#--}"; shift ;;
     -*)
         echo "Unknown option: $1" >&2
-        exit 2
+        exit 4
         ;;
 esac
 
@@ -80,7 +80,7 @@ UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 source "$UTILS_DIR/scripts/build_lock_lib.sh"
 # shellcheck source=lib.sh
 source "$UTILS_DIR/scripts/lib.sh"
-require_rg 2
+require_rg
 enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 # own_mods.py prints paths without links, which this is compared with.
 PROJECT_DIR="$(pwd -P)"

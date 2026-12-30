@@ -22,7 +22,7 @@
 # - Plain English, in development mode: written in the code, or from a def. A def's text can be translated,
 #   but the language has it only if the mod has a Languages/English/DefInjected file with it.
 #
-# Exit codes: 0 done, 1 the save folder can't be changed, 2 usage error.
+# Exit codes: 0 done, 1 the save folder can't be changed, 4 usage error or no ripgrep.
 #
 # Tests: scripts/lang-pseudo-tests/test_lang_pseudo.py
 
@@ -33,20 +33,20 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PROJECT_DIR="$PWD"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
-require_rg 2
+require_rg
 
 case "${1:-}" in
     on) language=Pseudo ;;
     off) language=English ;;
     *)
         echo "Usage: lang_pseudo.sh on|off [version]" >&2
-        exit 2
+        exit 4
         ;;
 esac
 version="${2:-$(default_rimworld_version "$PROJECT_DIR")}"
 if [[ $# -gt 2 ]] || ! [[ "$version" =~ ^1\.[0-9]+$ ]]; then
     echo "Usage: lang_pseudo.sh on|off [version]" >&2
-    exit 2
+    exit 4
 fi
 
 prefs=".savedatafolder/$version/Config/Prefs.xml"

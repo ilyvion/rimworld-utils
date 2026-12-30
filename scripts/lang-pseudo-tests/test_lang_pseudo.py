@@ -223,7 +223,7 @@ class Install(unittest.TestCase):
     def test_wrong_arguments_change_nothing(self):
         for args in ((), ("maybe",), ("on", "next"), ("on", "1.7", "1.6")):
             with self.subTest(args=args):
-                self.run_script("lang_pseudo.sh", *args, code=2)
+                self.run_script("lang_pseudo.sh", *args, code=4)
                 self.assertFalse(self.prefs.exists())
 
 

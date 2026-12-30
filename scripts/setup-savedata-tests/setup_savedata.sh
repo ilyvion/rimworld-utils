@@ -68,7 +68,7 @@ for arguments in "--size" "--size 0x0" "--size big" "--oops" "latest"; do
     status=0
     # shellcheck disable=SC2086 # Separate arguments.
     scripts/setup_savedata.sh $arguments >/dev/null 2>&1 || status=$?
-    [[ "$status" == 2 ]] || fail "'$arguments' exits with $status"
+    [[ "$status" == 4 ]] || fail "'$arguments' exits with $status"
 done
 [[ ! -e .savedatafolder ]] || fail "a usage error left files behind"
 

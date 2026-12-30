@@ -17,7 +17,7 @@
 # Exit codes:
 #   0  nothing that every mod needs is missing; something that only some tasks need may be
 #   1  something that every mod needs is missing
-#   2  usage error
+#   4  usage error
 #
 # Tests: scripts/doctor-tests/test_doctor.py
 
@@ -33,7 +33,7 @@ case "${1:-}" in
         ;;
     *)
         echo "Unknown argument: $1" >&2
-        exit 2
+        exit 4
         ;;
 esac
 

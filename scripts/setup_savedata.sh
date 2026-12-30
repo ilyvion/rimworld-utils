@@ -12,7 +12,7 @@
 # An existing Prefs.xml is left alone. If .savedatafolder has no .gitignore, it gets one that keeps
 # everything but the versions' ModsConfig.xml and Prefs.xml out of git.
 #
-# Exit codes: 0 done, 1 no versions found, 2 usage error.
+# Exit codes: 0 done, 1 no versions found, 4 usage error.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -31,14 +31,14 @@ while [[ $# -gt 0 ]]; do
         1.[0-9] | 1.[0-9][0-9]) versions+=("$1") ;;
         *)
             echo "Unknown argument: $1" >&2
-            exit 2
+            exit 4
             ;;
     esac
     shift || true
 done
 if ! [[ "$size" =~ ^([1-9][0-9]*)x([1-9][0-9]*)$ ]]; then
     echo "--size needs a size such as 1720x1371" >&2
-    exit 2
+    exit 4
 fi
 width="${BASH_REMATCH[1]}"
 height="${BASH_REMATCH[2]}"

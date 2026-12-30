@@ -18,7 +18,7 @@
 # Without arguments, all groups run. The checks run at the same time; a failed one's output is
 # printed. The linters are run by uvx, and csharpier by dotnet, in the versions below.
 #
-# Exit codes: 0 every check passed, 1 at least one failed, 2 usage error or a missing command.
+# Exit codes: 0 every check passed, 1 at least one failed, 2 a command is missing, 4 usage error.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -uo pipefail
@@ -41,7 +41,7 @@ for arg in "$@"; do
             ;;
         *)
             echo "Unknown argument: $arg (expected dotnet, scripts, lint, lore or testkit)" >&2
-            exit 2
+            exit 4
             ;;
     esac
 done

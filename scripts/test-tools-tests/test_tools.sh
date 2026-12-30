@@ -126,7 +126,7 @@ exited 1 && printed "FAIL  scripts/a-tests/not_executable.sh"
 check "a test that isn't executable fails instead of being skipped"
 
 run "$repo/scripts/test_tools.sh" unknown
-exited 2
+exited 4
 check "an unknown group is rejected"
 
 if [ "$failed" = 0 ]; then

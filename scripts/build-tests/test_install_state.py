@@ -111,6 +111,10 @@ class InstallState(unittest.TestCase):
             f"<ModsConfigData><activeMods>{items}</activeMods></ModsConfigData>",
         )
 
+    def test_an_unknown_option_is_a_usage_error(self):
+        self.assertEqual(self.build("--unknown", code=4), [])
+        self.assertEqual(self.output, "Unknown option: --unknown\n")
+
     def test_a_build_keeps_other_versions_that_match_the_source(self):
         self.build("1.6", mod="Library")
         self.build("1.7", mod="Library")
