@@ -28,7 +28,7 @@ Not for:
 - **`laboratory/move_pointer`** (1.6 and 1.7): moves the pointer that the game sees to `x` and `y` without a click, to show hover effects and tooltips.
 - **`laboratory/press_slider`** (1.6 and 1.7): presses a point, given as `x` and `y`, of one of the game's horizontal sliders, which moves its handle there. `laboratory/click_screen_point` doesn't move sliders.
 - **`laboratory/resize_window`** (1.6 and 1.7): sets the `width` and `height` of the topmost open window whose type name, without namespace, is `windowType`.
-- **`laboratory/click_screen_point_later`** (1.6 and 1.7): left clicks a point, given as `x` and `y`, two seconds after the call has returned, for a button that closes the game.
+- **`laboratory/click_screen_point_later`** (1.6 and 1.7): left clicks a point, given as `x` and `y`, two seconds after the call has returned. Use it for a button that closes the game, such as 'Quit to OS': clicked with `laboratory/click_screen_point`, it can leave 1.6 hanging on exit.
 
 The project also has tools for checking Laboratory's own features. `games_tool_names` with `query: "laboratory/"` lists all of them; some are:
 
