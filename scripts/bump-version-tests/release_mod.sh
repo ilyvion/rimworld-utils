@@ -23,7 +23,7 @@ release=$utils/.claude/skills/release-mod/release.sh
 
 # Makes a bare repository, as the origin of the repository $1, and pushes main to it.
 add_remote() {
-    git init -q --bare "$1.remote"
+    git init -q --bare --initial-branch=main "$1.remote"
     git -C "$1" branch -M main
     git -C "$1" remote remove origin 2>/dev/null
     git -C "$1" remote add origin "$1.remote"

@@ -7,6 +7,8 @@ src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 base=$(mktemp -d -t bump-version-tests.XXXXXX)
 # The test commits are not signed, and the release tag is signed with a throwaway key.
 ssh-keygen -q -t ed25519 -N '' -C test -f "$base/key" || exit 1
+# The user's git config can rewrite GitHub's addresses.
+export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_COUNT=5
 export GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false
 export GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=test
