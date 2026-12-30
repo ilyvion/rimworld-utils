@@ -36,7 +36,13 @@ This skill's job ends at "the repo exists on GitHub and `origin` points at it lo
 
 4. **Create the repo:**
    - `gh repo create <owner>/<name> --public|--private --source=. --remote=origin` (no `--push`).
-   - Verify the remote landed correctly with `git remote -v`.
+   - For a public repo, make only pushes use SSH, since the user's SSH key needs a touch for each connection. Leave a private one as it is, because fetching it over HTTPS needs a login:
+
+     ```bash
+     git remote set-url --push origin git@github.com:<owner>/<name>.git
+     git remote set-url origin https://github.com/<owner>/<name>.git
+     ```
+   - Verify the remote landed correctly with `git remote -v`: for a public repo, an HTTPS address for `(fetch)` and an SSH one for `(push)`.
 
 5. **Commit, if there's anything ready to commit and the user's answers in step 3 call for it:**
    - Stage what should be staged (excluding anything the user chose to keep untracked/gitignored), following this project's normal commit conventions (see the `commit-message` skill if one is available).
