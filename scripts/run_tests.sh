@@ -152,12 +152,10 @@ if [[ -n "$FILTER" && "$SUITE" == false ]]; then
     echo "--filter can't be combined with --plan, except for the unit tests with --suite: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/${PLANS[0]}.xml" >&2
     exit 4
 fi
-# DevTools refuses these too, but only once the game has started. The names are compared like the names of
-# the plans' child logs (TestProcess.GetLogSuffix in DevTools), ignoring case.
+# DevTools refuses these too, but only once the game has started.
 declare -A plans_by_log=()
 for plan in "${PLANS[@]}"; do
-    log="${plan//[^[:alnum:]_.-]/_}"
-    log="${log,,}"
+    log="$(test_plan_log_name "$plan")"
     earlier="${plans_by_log[$log]:-}"
     if [[ -n "$earlier" ]]; then
         if [[ "${earlier,,}" == "${plan,,}" ]]; then

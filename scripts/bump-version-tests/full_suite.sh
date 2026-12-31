@@ -214,6 +214,38 @@ run "$full_suite" run 1.7 suite plan:Missing
 exited 4 && logged "Unknown run '1.7 plan:Missing'"
 check "an unknown run among several is refused"
 
+OLD_VERSIONS=1.6 setup_mod similar_plans game
+mkdir TestPlans
+number=0
+for name in 'My Plan' My_Plan Other my.plan my_Plan2 my/plan; do
+    number=$((number + 1))
+    echo "<TestPlan><name>$name</name></TestPlan>" >"TestPlans/$number.xml"
+done
+# The commands that the script listed, without its path.
+commands() { rg -o '(?<=full_suite.sh )run .*' --pcre2 "$log"; }
+run "$full_suite" plan
+exited 0 && diff <(commands) - >>"$log" <<'EXPECTED'
+run 1.6 suite plan:My\ Plan plan:Other plan:my.plan plan:my_Plan2
+run 1.6 plan:My_Plan
+run 1.6 plan:my/plan
+run 1.7 suite plan:My\ Plan plan:Other plan:my.plan plan:my_Plan2
+run 1.7 plan:My_Plan
+run 1.7 plan:my/plan
+EXPECTED
+check "plans whose child logs would have the same name get commands of their own"
+echo '<TestPlan><name>other</name></TestPlan>' >TestPlans/Z.xml
+clash="TestPlans/3.xml and TestPlans/Z.xml"
+run "$full_suite" plan
+exited 4 && logged "$clash" && ! logged "full_suite.sh run"
+check "plans whose names differ only in case have to be renamed"
+run "$full_suite" run 1.7 plan:other
+exited 4 && logged "$clash"
+check "a plan that can't be told from another one isn't run"
+echo '<TestPlan><name>Other</name></TestPlan>' >TestPlans/Z.xml
+run "$full_suite" plan
+exited 4 && logged "$clash"
+check "plans with the same name have to be renamed"
+
 OLD_VERSIONS="1.5 1.6" setup_mod reruns unit game
 mkdir TestPlans Source/Mod
 # Writes a self-contained test fixture named $1 in the in-game test project.

@@ -19,14 +19,14 @@ This skill runs in a subagent, which can't ask the user anything. Where a step n
 
 ## 1. Prepare
 
-1. `full_suite.sh plan` prints the framework, the versions, the commands for the runs still to do, and the results recorded so far. If it says the mod has no test project and supports no version before 1.6, stop: `bump_version.sh` doesn't require the marker then.
+1. `full_suite.sh plan` prints the framework, the versions, the commands for the runs still to do, and the results recorded so far. If it says the mod has no test project and supports no version before 1.6, stop: `bump_version.sh` doesn't require the marker then. If it says that two test plans have the same name, stop too, and report that one of them has to be renamed.
 2. RimTest Redux projects: check that RimTest Redux is enabled in each version's `.savedatafolder/<version>/Config/ModsConfig.xml` (`running-tests.md`, "RimTest Redux").
 
 ## 2. Run the listed commands, one at a time
 
 For each command that `plan` lists, in order:
 
-1. `full_suite.sh run <version> <run>...` does all of the version's in-game runs (`suite`, `plan:<Name>`) in one launch of the game. With one run, use the Bash tool in the foreground, `timeout: 600000`. With several, add `--timeout 3600` and use `run_in_background: true`, then end the turn until the completion notification arrives. The script runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed` for each run. Its exit codes are run_tests.sh's (`running-tests.md`, "Exit codes"); on top of that:
+1. `full_suite.sh run <version> <run>...` does the version's in-game runs (`suite`, `plan:<Name>`) in one launch of the game. Test plans that can't share a launch, because their child logs would have the same name, are listed in separate commands. With one run, use the Bash tool in the foreground, `timeout: 600000`. With several, add `--timeout 3600` and use `run_in_background: true`, then end the turn until the completion notification arrives. The script runs `scripts/run_tests.sh`, prints its output and records `passed` or `failed` for each run. Its exit codes are run_tests.sh's (`running-tests.md`, "Exit codes"); on top of that:
    - **124** (timed out): the launch may still be going. `full_suite.sh wait <version> <run>...`, with the same runs, waits for it again and records them. For a plan expected to take over 10 minutes, pass a larger `--timeout` and use `run_in_background: true`, then end the turn until the completion notification arrives.
    - **5** (DevTools didn't start; the script stops the game): usually a dependency mod isn't installed for that version. The launch installs the user's own mods by itself, so it is one from the Workshop. Fix that only if it is a missing install, not code, then rerun.
    - **6** (a game for this project is already running): do no more runs, and go to section 3 with the question whether to stop that game. Only if the user agrees, stop it with `scripts/run_tests.sh --stop <version>`.

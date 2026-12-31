@@ -11,7 +11,11 @@
 #                                 never does.
 #
 #   plan                          List the commands for the runs still to do, and all recorded results.
-#                                 One command does all of a version's in-game runs.
+#                                 One command does all of a version's in-game runs, except test plans
+#                                 whose child logs would have the same name as another's (`two mods` and
+#                                 `two_mods`): these are in further commands. Every command but `reset`
+#                                 stops with exit code 4 if two plans' names differ only in case or not at
+#                                 all, since DevTools can't tell them apart.
 #   run all unit                  Run the unit tests on every supported version with
 #                                 scripts/run_unit_tests.sh and record their result.
 #   run <version> smoke [--timeout SECONDS]
@@ -85,10 +89,15 @@ FINGERPRINT="$(bump_check_hash <<<"$LISTING")"
 # Each test plan's name (the first <name> in its file, which run_tests.sh --plan matches), and its file.
 PLANS=()
 declare -A PLAN_FILES=()
+# The files of two plans whose names are the same, ignoring case.
+SAME_NAME=""
+declare -A files_by_name=()
 if [[ "$FRAMEWORK" == DevTools && -d TestPlans ]]; then
     while IFS= read -r file; do
         name="$(rg -oP '(?<=<name>)[^<]+' "$file" | head -n 1 || true)"
         [[ -n "$name" ]] || continue
+        [[ ! -v "files_by_name[${name,,}]" ]] || SAME_NAME="${files_by_name[${name,,}]} and $file"
+        files_by_name[${name,,}]="$file"
         PLANS+=("$name")
         PLAN_FILES[$name]="$file"
     done < <(find TestPlans -name '*.xml' | sort)
@@ -367,6 +376,10 @@ require_tests() {
         echo "About/About.xml supports none of ${BUMP_CHECK_TEST_VERSIONS[*]}, so there is no version to run the suite on." >&2
         exit 4
     fi
+    if [[ -n "$SAME_NAME" ]]; then
+        echo "The test plans in $SAME_NAME have the same name, ignoring case, so DevTools would only ever run one of them. Rename one." >&2
+        exit 4
+    fi
     # Before a run starts, so that a change during the run makes its result outdated.
     fingerprint_runs
 }
@@ -390,11 +403,26 @@ case "$command" in
             is_done "$version" "$run" && continue
             if [[ "$run" == unit || "$run" == smoke ]]; then
                 commands+=("run $version $run")
-            elif [[ "$in_game" == "$version" ]]; then
-                commands[-1]+=" $(printf %q "$run")"
+                continue
+            fi
+            if [[ "$in_game" != "$version" ]]; then
+                in_game="$version"
+                first=${#commands[@]}
+                # How many of the version's plans have each child log name.
+                unset same_log
+                declare -A same_log=()
+            fi
+            # The first command of the version without a plan that this one can't share a launch with.
+            index=$first
+            if [[ "$run" == plan:* ]]; then
+                plan_log="$(test_plan_log_name "${run#plan:}")"
+                index=$((first + ${same_log[$plan_log]:-0}))
+                same_log[$plan_log]=$((${same_log[$plan_log]:-0} + 1))
+            fi
+            if ((index < ${#commands[@]})); then
+                commands[index]+=" $(printf %q "$run")"
             else
                 commands+=("run $version $(printf %q "$run")")
-                in_game="$version"
             fi
         done < <(runs)
         [[ ${#commands[@]} -eq 0 ]] || printf "  $SELF %s\n" "${commands[@]}"

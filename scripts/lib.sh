@@ -92,6 +92,14 @@ detect_test_framework() {
     done
 }
 
+# Prints the part of the child logs' names that comes from the name of the test plan $1
+# (TestProcess.GetLogSuffix in DevTools), in lower case. DevTools refuses a launch with two plans for which
+# this is the same.
+test_plan_log_name() {
+    local log="${1//[^[:alnum:]_.-]/_}"
+    echo "${log,,}"
+}
+
 # Prints the result of each run in the Test.log $1 of a DevTools launch with several test runs, as
 # "<what it ran>\t<result>", such as "unit tests\tPassed" or "test plan Some\tFailed". The result is
 # Incomplete if no test matched the run's selection or the game exited during the run. Leaves out runs
