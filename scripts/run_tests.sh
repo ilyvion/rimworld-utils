@@ -3,8 +3,9 @@
 # background (without GABS) and waits with wait_for_test_runner.sh. It finds the project from its own
 # path, so it must be called through the project's scripts symlink (scripts/run_tests.sh).
 #
-# Usage: scripts/run_tests.sh [--filter EXPR] [[--suite] --plan NAME...] [--seed N] [--timeout SECONDS]
-#                             [--hang-timeout SECONDS] [--wait SECONDS] [--keep-running] [VERSION]
+# Usage: scripts/run_tests.sh [--filter EXPR] [[--suite] --plan NAME...] [--seed N] [--fail-fast]
+#                             [--timeout SECONDS] [--hang-timeout SECONDS] [--wait SECONDS]
+#                             [--keep-running] [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #        scripts/run_tests.sh --slowest [VERSION]
 #        scripts/run_tests.sh --flaky [VERSION]
@@ -19,6 +20,9 @@
 #                   the other. Doesn't use --filter: each job's tests are chosen by the --where in its
 #                   commandLineArgs.
 #   --suite         With --plan, run the unit tests too, in the same game before the plans.
+#   --fail-fast     DevTools only: end the launch at the first failed test. The rest of its run and the runs
+#                   after it are left out, and so are the rest of a test plan's job and the jobs after it. A
+#                   crash or hang during a run counts as a failure too; a run without tests doesn't.
 #   --timeout       How long to wait for the result, all launches included. Default 590, less the time
 #                   spent waiting for another mod's game (at least 300), to stay under 10 minutes.
 #   --hang-timeout SECONDS
@@ -41,8 +45,8 @@
 #   7  another mod's game was still running after --wait; nothing started
 #
 # If the game crashes, hangs or is killed in one of several runs, the runs that hadn't started are done in another
-# launch. If it does so before the first run has started, all of them are, but only once, not counting launches
-# that were killed together with their launcher. The logs of the launch before it are copied to
+# launch, except with --fail-fast. If it does so before the first run has started, all of them are, but only once,
+# not counting launches that were killed together with their launcher. The logs of the launch before it are copied to
 # .savedatafolder/<version>/earlier-launches/<number>/, each launch's failures are printed when it ends and
 # each run's result at the end, and the exit code is 2.
 # Until the runs have ended, .savedatafolder/<version>/unfinished-run holds what --continue needs to go on. It
@@ -66,6 +70,7 @@ FILTER=""
 PLANS=()
 SUITE=false
 SEED=""
+FAIL_FAST=false
 TIMEOUT=""
 HANG_TIMEOUT=""
 WAIT="$GAME_LOCK_WAIT"
@@ -79,6 +84,7 @@ while [[ $# -gt 0 ]]; do
         --filter) FILTER="${2:?--filter needs a value}"; shift 2 ;;
         --plan) PLANS+=("${2:?--plan needs a value}"); shift 2 ;;
         --suite) SUITE=true; shift ;;
+        --fail-fast) FAIL_FAST=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
         --hang-timeout) HANG_TIMEOUT="${2:?--hang-timeout needs a value}"; shift 2 ;;
         --wait) WAIT="${2:?--wait needs a value}"; shift 2 ;;
@@ -152,7 +158,7 @@ GIVEN_HANG_TIMEOUT="$HANG_TIMEOUT"
 save_unfinished() {
     [[ "$FRAMEWORK" == DevTools ]] || return 0
     # Moved into place, so that it is never there in part.
-    declare -p SUITE PLANS FILTER SEED HANG_TIMEOUT RETRIED >"$UNFINISHED.new"
+    declare -p SUITE PLANS FILTER SEED FAIL_FAST HANG_TIMEOUT RETRIED >"$UNFINISHED.new"
     mv -- "$UNFINISHED.new" "$UNFINISHED"
 }
 
@@ -171,8 +177,8 @@ if [[ "$CONTINUE" == true ]] && ! load_unfinished; then
 fi
 HANG_TIMEOUT="${HANG_TIMEOUT:-$DEFAULT_HANG_TIMEOUT}"
 [[ ${#PLANS[@]} -gt 0 ]] || SUITE=true
-if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || ${#PLANS[@]} -gt 0 || -n "$SEED" ) ]]; then
-    echo "--filter, --plan and --seed need a DevTools test project" >&2
+if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || ${#PLANS[@]} -gt 0 || -n "$SEED" || "$FAIL_FAST" == true ) ]]; then
+    echo "--filter, --plan, --seed and --fail-fast need a DevTools test project" >&2
     exit 4
 fi
 if [[ -n "$SEED" && ! "$SEED" =~ ^[0-9]+$ ]]; then
@@ -265,6 +271,7 @@ launch() {
     local plan args=(--rimworld-version "$VERSION")
     if [[ "$FRAMEWORK" == DevTools ]]; then
         args+=(--exit)
+        [[ "$FAIL_FAST" == false ]] || args+=(--fail-fast)
         # A --where belongs to the run before it.
         [[ "$SUITE" == false ]] || args+=(--test)
         [[ "$SUITE" == false || -z "$FILTER" ]] || args+=(--where "$FILTER")
@@ -399,6 +406,8 @@ while true; do
     fi
 
     [[ "$STATUS" == 2 && "$FRAMEWORK" == DevTools && ! -e "$STOPPED" ]] || break
+    # The launch ended by itself, so runs that hadn't started were left out on purpose.
+    ! rg -q '^All test runs finished\. Result:' "$SAVE_DIR/Test.log" 2>/dev/null || break
     count_started_runs
     if ((STARTED == 0)); then
         never_started || break
@@ -421,6 +430,10 @@ while true; do
         # It is for the unit tests only.
         FILTER=""
         PLANS=("${PLANS[@]:STARTED}")
+        if [[ "$FAIL_FAST" == true ]]; then
+            echo "Left out because of --fail-fast: $(run_list)"
+            break
+        fi
     fi
     if [[ "$HAS_LOCK" == false ]]; then
         exec {GAME_LOCK_FD}>&-

@@ -38,7 +38,7 @@ for index, arg in enumerate(args):
     elif arg == "--test-plan":
         runs.append(f"test plan {args[index + 1]}")
 with open(base / "launches", "a") as launches:
-    launches.write(json.dumps([*runs, *(["--where"] if "--where" in args else [])]) + "\\n")
+    launches.write(json.dumps([*runs, *(arg for arg in ("--fail-fast", "--where") if arg in args)]) + "\\n")
 time.sleep(0.05)
 mods_config = save / "Config/ModsConfig.xml"
 if mods_config.exists():
@@ -80,6 +80,10 @@ with open(save / "Test.log", "w", buffering=1) as log:
             log.write(f"[{does}]    Job (9 ms)\\n--\\t[{does}]    WaitForProcess (9 ms)\\n\\n")
             log.write(f"Test plan finished. Result: {does}\\n")
         results.append(does)
+        if does == "Failed" and "--fail-fast" in args:
+            if index < len(runs) - 1:
+                log.write(f"Left out after a failure: {', '.join(runs[index + 1:])}\\n")
+            break
     total = "Failed" if "Failed" in results else "Passed"
     if len(runs) > 1:
         log.write(f"All test runs finished. Result: {total}\\n")
@@ -233,6 +237,30 @@ class Relaunch(unittest.TestCase):
             with self.subTest(behavior=behavior):
                 self.run_tests(behavior, *ALL, code=code)
                 self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
+
+    def test_runs_left_out_by_fail_fast_are_not_launched(self):
+        output = self.run_tests({SUITE: "Failed"}, *ALL, "--fail-fast", code=1)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--fail-fast"]])
+        self.assertIn(f"  {SUITE}: Failed\nLeft out after a failure: {ONE}, {TWO}\n", output)
+        self.run_tests({}, *ALL, "--fail-fast", code=0)
+
+    def test_runs_left_out_by_fail_fast_are_not_launched_after_a_crash_while_loading(self):
+        output = self.run_tests({"crash while loading": [1], SUITE: "Failed"}, *ALL, "--fail-fast", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--fail-fast"]] * 2)
+        self.assertIn(f"  {SUITE}: Failed\nLeft out after a failure: {ONE}, {TWO}\n", output)
+
+    def test_a_crash_or_hang_with_fail_fast_is_the_last_launch(self):
+        for behavior, left_out in (({ONE: "crash"}, TWO), ({SUITE: "hang"}, f"{ONE}, {TWO}")):
+            with self.subTest(behavior=behavior):
+                output = self.run_tests(behavior, *ALL, "--fail-fast", "--hang-timeout", "1", code=2)
+                self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--fail-fast"]])
+                self.assertIn(f"Left out because of --fail-fast: {left_out}\n", output)
+
+    def test_waiting_again_after_a_timeout_keeps_to_fail_fast(self):
+        self.run_tests({SUITE: "hang"}, *ALL, "--fail-fast", "--hang-timeout", "4", "--timeout", "2", code=124)
+        output = self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--fail-fast"]])
+        self.assertIn(f"Left out because of --fail-fast: {ONE}, {TWO}\n", output)
 
     def test_a_game_that_never_reached_the_tests_is_launched_once_more(self):
         output = self.run_tests({"crash while loading": [1]}, *ALL, "--filter", "class == Foo", code=2)

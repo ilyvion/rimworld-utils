@@ -136,6 +136,19 @@ expect "several runs haven't ended when the first of them has" 124 \
 echo 0 >"$save_dir/game-exited"
 
 run <<'LOG'
+Test run 1 of 3: unit tests
+[Failed]    FooTests (1 ms)
+--~[Failed]    A (1 ms)  Expected 1
+Tests finished in 20 ms with 1 Failed, 0 Passed
+Test runner finished. Result: Failed
+Left out after a failure: test plan One, test plan Two
+All test runs finished. Result: Failed
+LOG
+expect "the runs that --fail-fast left out are named" 1 "Left out after a failure: test plan One, test plan Two"
+[ "$(rg -c '^Left out' <<<"$output")" = 1 ] || code="$code, named twice"
+expect "the last failure ends before the lines at the end of the run" 1 "  unit tests: Failed"
+
+run <<'LOG'
 Exception thrown while running tests, the run was aborted.
 System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
  ---> System.InvalidOperationException: Broken constructor

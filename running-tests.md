@@ -5,7 +5,7 @@ Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has 
 ## In-game tests (`run_tests.sh`)
 
 ```
-scripts/run_tests.sh [--filter '<expr>'] [[--suite] --plan <name>...] [--seed <n>] [--timeout SECONDS] [--hang-timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
+scripts/run_tests.sh [--filter '<expr>'] [[--suite] --plan <name>...] [--seed <n>] [--fail-fast] [--timeout SECONDS] [--hang-timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
 scripts/run_tests.sh --stop [<version>]
 scripts/run_tests.sh --slowest [<version>]
 scripts/run_tests.sh --flaky [<version>]
@@ -15,13 +15,14 @@ scripts/run_tests.sh --flaky [<version>]
 - `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other; naming the same plan twice, or two plans whose names differ only in case or in characters that a log's file name replaces with `_` (`two mods` and `two_mods`), is a usage error (exit code 4), and nothing is built or started. A plan doesn't use `--filter`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
 - `--suite`: with `--plan`, runs the unit tests too, before the plans and in the same launch. `--filter` applies to them.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
+- `--fail-fast`: ends the launch at the first failed test, in the unit tests or in a test plan's job. The rest of its fixture, the fixtures and jobs after it and the runs after it are left out; the output names the runs. The exit code is 1. A run whose filter matches no test isn't a failure.
 - `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.
 - `--flaky`: lists the recorded tests that both passed and failed with the same code, with the newest seeds they failed with, without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 
 It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The timeout covers the whole call, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
 
-If the game crashes or hangs in one of several runs, `run_tests.sh` launches it again for the runs that hadn't started, and doesn't repeat the one that was going, whose result is `Incomplete`. The exit code is then 2, whatever the other runs' results are, and each launch's failures are printed when it ends. `.savedatafolder/<version>/earlier-launches/<number>/` has the logs of each launch before the last one. A game that crashes or hangs before its first run has started, also in a launch with a single run, is launched again for all of them, but only once; the exit code is 2 then too, so look at the runs' results. A launch with nothing to run, such as with a filter that doesn't parse, isn't repeated.
+If the game crashes or hangs in one of several runs, `run_tests.sh` launches it again for the runs that hadn't started, and doesn't repeat the one that was going, whose result is `Incomplete`. With `--fail-fast`, the crash or hang counts as the first failure: the runs that hadn't started are left out and named. The exit code is then 2, whatever the other runs' results are, and each launch's failures are printed when it ends. `.savedatafolder/<version>/earlier-launches/<number>/` has the logs of each launch before the last one. A game that crashes or hangs before its first run has started, also in a launch with a single run, is launched again for all of them, but only once; the exit code is 2 then too, so look at the runs' results. A launch with nothing to run, such as with a filter that doesn't parse, isn't repeated.
 
 A DevTools game counts as hung, and is stopped, when neither `Test.log` nor any `Player*.log` has grown for `--hang-timeout` seconds (default 300; 0 turns this off), also while it loads and in a launch with a single run. The exit code is then 2. During a test plan, the time limit of the plan's longest job is added to that (its `<timeOut>`, or 600 without one), since DevTools itself ends a job that takes longer. DevTools writes the results of a fixture's tests to `Test.log` once all of them have ended, so pass a longer `--hang-timeout` for a fixture that takes about as long as the limit and logs nothing meanwhile.
 
@@ -57,7 +58,7 @@ Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`:
 ### RimTest Redux
 
 - RimTest Redux has to be enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run.
-- `--filter`, `--plan`, `--suite`, `--seed` and the test history are DevTools only.
+- `--filter`, `--plan`, `--suite`, `--seed`, `--fail-fast` and the test history are DevTools only.
 - The game is stopped after the run unless `--keep-running` is passed. Pass it when the reply asks the user to check something in that game.
 
 ## When another mod's game is running

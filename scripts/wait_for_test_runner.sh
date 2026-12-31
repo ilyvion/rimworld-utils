@@ -216,9 +216,10 @@ print_failures() {
     # A fixture can fail without a failed test, such as in [OneTimeSetUp].
     if (($(count Failed) > 0)) || rg -q '^\[Failed\]' "$LOG"; then
         echo "Failures in $LOG (stack frames omitted):"
-        # Each [Failed] line and its message, up to the next test or fixture line.
+        # Each [Failed] line and its message, up to the next test or fixture line or the end of the run.
         awk '
             /^(--\t)?\[(Passed|Failed|NotRun|Canceled|Skipped|Pending)\]/ { show = ($0 ~ /\[Failed\]/) }
+            /^Tests finished in / { show = 0 }
             show && !/^[[:space:]]+at / { print }
         ' "$LOG"
         # Scenes that use TestScene.UseOwnRand() draw the same numbers again with the same run seed.
@@ -242,6 +243,8 @@ print_failures() {
 print_run_results() {
     if [[ "$SEVERAL_RUNS" == true || -d "$DIR/earlier-launches" ]]; then
         { earlier_test_run_results "$DIR"; latest_test_run_results "$DIR"; } | sed 's/^/  /; s/\t/: /'
+        # With --fail-fast, DevTools names the runs that it didn't start.
+        rg '^Left out after a failure: ' "$LOG" 2>/dev/null | tr -d '\r' || true
     fi
 }
 
