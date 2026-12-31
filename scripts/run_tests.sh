@@ -20,7 +20,7 @@
 #                   the other. Doesn't use --filter: each job's tests are chosen by the --where in its
 #                   commandLineArgs.
 #   --suite         With --plan, run the unit tests too, in the same game before the plans.
-#   --fail-fast     DevTools only: end the launch at the first failed test. The rest of its run and the runs
+#   --fail-fast     DevTools only: end the launch at the first failed test or fixture. The rest of its run and the runs
 #                   after it are left out, and so are the rest of a test plan's job and the jobs after it. A
 #                   crash or hang during a run counts as a failure too; a run without tests doesn't.
 #   --timeout       How long to wait for the result, all launches included. Default 590, less the time

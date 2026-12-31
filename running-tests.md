@@ -15,7 +15,7 @@ scripts/run_tests.sh --flaky [<version>]
 - `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other; naming the same plan twice, or two plans whose names differ only in case or in characters that a log's file name replaces with `_` (`two mods` and `two_mods`), is a usage error (exit code 4), and nothing is built or started. A plan doesn't use `--filter`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
 - `--suite`: with `--plan`, runs the unit tests too, before the plans and in the same launch. `--filter` applies to them.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
-- `--fail-fast`: ends the launch at the first failed test, in the unit tests or in a test plan's job. The rest of its fixture, the fixtures and jobs after it and the runs after it are left out; the output names the runs. The exit code is 1. A run whose filter matches no test isn't a failure.
+- `--fail-fast`: ends the launch at the first failed test or fixture, in the unit tests or in a test plan's job. The rest of its fixture, the fixtures and jobs after it and the runs after it are left out; the output names the runs. The exit code is 1. A run whose filter matches no test isn't a failure.
 - `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.
 - `--flaky`: lists the recorded tests that both passed and failed with the same code, with the newest seeds they failed with, without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.

@@ -12,7 +12,7 @@
 | `--test-file <file>` | Run only the fixtures and tests whose `FullName` is listed in `<file>`, one per line |
 | `--where <expr>` / `-w <expr>` / `--filter <expr>` | Filter (below). Combined with `--test-file`, a test must pass both. With `--test-plan` it filters the plan's jobs, each one fixture of DevTools' `TestProcess`, and is not passed on to the child games, so it can't select tests inside a job; a job's tests are chosen by the `--where` in its `commandLineArgs` |
 | `--exit` / `-e` | Quit after the last run with exit code 0 (all runs passed) or 1 (one failed), or 2 if none failed but one had nothing to run |
-| `--fail-fast` | End the launch at the first failed test, with whatever runs it has ("Several runs in one launch" below). Its place on the command line makes no difference |
+| `--fail-fast` | End the launch at the first failed test or fixture, with whatever runs it has ("Several runs in one launch" below). Its place on the command line makes no difference |
 | `--no-audio` | Pauses audio output at startup, through Waylith's `AudioBackend` on 1.7 and `AudioListener.pause` on 1.6. Every `--pid` run also sets `AudioListener.volume` to 0 once DevTools has initialized (`MuteAudio`), without changing the saved volume preferences |
 | `-NoWindow` | 1.7 engine flag. DevTools also treats it as `--exit` |
 | `--port <port>` / `--session <id>` | Stream results over TCP (see `results.md`, "TCP result stream"); 1.7 only, 1.6 logs a warning |
@@ -24,7 +24,7 @@ Note: `Application.Quit` is only called by `--exit` (or `-NoWindow`); `--test` a
 
 - `--where`, `--filter` and `--test-file` belong to the run before them; those before the first run belong to that one.
 - An argument error in any run (an unknown plan, a plan given more than once, two plans whose names differ only in case or in characters that a child log's name replaces with `_`, such as `two mods` and `two_mods`, a filter that doesn't parse, an unreadable `--test-file`, no tests of the requested kind) means that nothing runs. A run whose filter matches no test doesn't stop the others.
-- A failed or aborted run doesn't stop the runs after it, unless `--fail-fast` is given. With it, the first failed test ends its run, as `<stopOnFailure>` in `UnitTestConfig.xml` does (`results.md`), and the runs after a failed or aborted run are left out. A run whose filter matches no test isn't a failure. A test plan stops after its first failed job, and passes `--fail-fast` on to its jobs' games.
+- A failed or aborted run doesn't stop the runs after it, unless `--fail-fast` is given. With it, the first failed test or fixture ends its run, as `<stopOnFailure>` in `UnitTestConfig.xml` does (`results.md`), and the runs after a failed or aborted run are left out. A run whose filter matches no test isn't a failure. A test plan stops after its first failed job, and passes `--fail-fast` on to its jobs' games.
 - `results.md`, "Several runs in one launch", describes the log.
 - Without `--exit`, only the last run that started opens its Test Explorer.
 
