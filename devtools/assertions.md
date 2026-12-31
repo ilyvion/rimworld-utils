@@ -32,7 +32,7 @@ All public unless noted.
 | Type | Signature / use |
 |---|---|
 | `Test` (static) | `Test.Current`, `Fail(string, string=null)`, `Fail(Exception)`, `Skip(string=null)`, `Cancel(string=null)`, `IEnumerator Suspend(float secondsTimeOut, string message=null)`, `GetGroups(ITestManager)`, `ResetAll(ITestManager)` |
-| `TestRunner` | `new TestRunner(ITestManager)`, `Run()`, `AddFilter(TestFilter | TestFilter.FilterFunc)`, `AddStopCondition(StopOnTest)`, `AddPreTestAction/AddPostTestAction(TestAction)`, `AddTestActions(ITestActions)`, `SignalToStop()`, `static Active`, `static Current`, `static event Action<bool> OnTestRunnerStateChange` |
+| `TestRunner` | `new TestRunner(ITestManager)`, `Run()`, `AddFilter(TestFilter | TestFilter.FilterFunc)`, `AddStopCondition(StopOnTest)`, `AddPreTestAction/AddPostTestAction(TestAction)`, `AddTestActions(ITestActions)`, `AddTcpConnection(int port, string sessionId)` (streams the results of `Run()`, see `results.md`, "TCP result stream"), `SignalToStop()`, `static Active`, `static Current`, `static event Action<bool> OnTestRunnerStateChange` |
 | `TestFixtureManager` | `Config`, `RunAll()`, `OpenMenu()`; extensions in `Ext_TestManagers`: `OpenLogFile()`, `GetRunnerWith(Expression, Comparison, string)`, `GetRunnerWith<T>(Comparison, string)`, `LoadConfig<T>(mod)`, `SaveMetaData()`; static `Ext_TestManagers.FindTestPlan(name, mod)` |
 | `WaitTicks(int ticks)` | `CustomYieldInstruction` over `TicksGame` |
 | `WaitUntilTimeout(Func<bool> predicate, int maxTicksToWait)` | fails the test with "Timed out" |
