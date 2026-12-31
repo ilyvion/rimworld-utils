@@ -12,7 +12,7 @@ scripts/run_tests.sh --flaky [<version>]
 ```
 
 - `--filter`: a DevTools filter expression; full grammar in `devtools/launching.md`, "Filter expressions".
-- `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other; naming the same plan twice runs nothing (exit code 2). A plan doesn't use `--filter`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
+- `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other; naming the same plan twice, or two plans whose names differ only in characters that a log's file name replaces with `_` (`two mods` and `two_mods`), runs nothing (exit code 2). A plan doesn't use `--filter`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
 - `--suite`: with `--plan`, runs the unit tests too, before the plans and in the same launch. `--filter` applies to them.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
 - `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.

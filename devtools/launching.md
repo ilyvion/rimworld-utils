@@ -8,7 +8,7 @@
 | `--pid <packageId>` | **Required.** Must equal the target mod's `PackageIdPlayerFacing` (case-insensitive); with no match nothing runs and an error is logged. Checked per running mod; the first match wins. A match runs unit tests even without `--test` |
 | `--test` / `-t` | Start a run of the unit tests (all fixtures of that mod) |
 | `--smoke-test` / `-s` | Start a run of the smoke tests |
-| `--test-plan <name>` / `-p <name>` | Start a run of a test plan (`<mod>/TestPlans/*.xml`, spawns child game processes). An unknown or missing name, or a plan given more than once, logs an error and runs nothing |
+| `--test-plan <name>` / `-p <name>` | Start a run of a test plan (`<mod>/TestPlans/*.xml`, spawns child game processes). An unknown or missing name, a plan given more than once, or two plans whose child logs would have the same name, logs an error and runs nothing |
 | `--test-file <file>` | Run only the fixtures and tests whose `FullName` is listed in `<file>`, one per line |
 | `--where <expr>` / `-w <expr>` / `--filter <expr>` | Filter (below). Combined with `--test-file`, a test must pass both. With `--test-plan` it filters the plan's jobs, each one fixture of DevTools' `TestProcess`, and is not passed on to the child games, so it can't select tests inside a job; a job's tests are chosen by the `--where` in its `commandLineArgs` |
 | `--exit` / `-e` | Quit after the last run with exit code 0 (all runs passed) or 1 (one failed), or 2 if none failed but one had nothing to run |
@@ -22,7 +22,7 @@ Note: `Application.Quit` is only called by `--exit` (or `-NoWindow`); `--test` a
 **Several runs in one launch** (`Testing/TestRunSequence.cs`): `--test`, `--smoke-test` and `--test-plan` can be combined and repeated, each plan at most once, and the runs go in the order they are given, for example `--exit --test --where "class == FooTests" --test-plan One --test-plan Two`.
 
 - `--where`, `--filter` and `--test-file` belong to the run before them; those before the first run belong to that one.
-- An argument error in any run (an unknown plan, a plan given more than once, a filter that doesn't parse, an unreadable `--test-file`, no tests of the requested kind) means that nothing runs. A run whose filter matches no test doesn't stop the others.
+- An argument error in any run (an unknown plan, a plan given more than once, two plans whose names differ only in case or in characters that a child log's name replaces with `_`, such as `two mods` and `two_mods`, a filter that doesn't parse, an unreadable `--test-file`, no tests of the requested kind) means that nothing runs. A run whose filter matches no test doesn't stop the others.
 - A failed or aborted run doesn't stop the runs after it.
 - `results.md`, "Several runs in one launch", describes the log.
 - Without `--exit`, only the last run opens its Test Explorer.
