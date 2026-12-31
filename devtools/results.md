@@ -66,7 +66,7 @@ Failed line shape (fixture line and each failing test line):
 - Failure info propagates upward: the fixture's line shows the last failure recorded in its children; a failing test therefore appears twice (fixture line, test line). If the fixture failed before its tests, by what its scene change or `[OneTimeSetUp]` logged, its line shows that failure instead. A fixture that failed outside its tests is a `[Failed]` line without a failed test below it.
 - Skips/cancels via `Test.Skip`/`Test.Cancel` are logged only at verbose level (`[Skipped]`, `[Canceled]`); they are not failures.
 - With `--exit` (see `launching.md`) the last line written is `Test runner finished. Result: Passed` or `Test runner finished. Result: Failed` (`TestRunSequence`; `Failed` = any fixture status `Failed`, or the run was aborted). A test plan writes a distinct `Test plan finished. Result: Passed|Failed` line instead, for the plan's own overall result — see `test-plans.md`, "Test plans in agent sessions", for why a plan needs its own marker.
-- An exception that escapes the runner (a throwing fixture constructor) aborts the run: `Exception thrown while running tests, the run was aborted.` and the exception are written to `Test.log` and `Player.log`, and the run's result is `Failed`.
+- An exception that escapes the runner aborts the run: `Exception thrown while running tests, the run was aborted.` and the exception are written to `Test.log` and `Player.log`, and the run's result is `Failed`. A run that can't leave a loaded game for the main menu at its start is aborted in the same way, with `Unable to leave the loaded game for the main menu.`, before any fixture runs; what `GenScene.GoToMainMenu` threw is only in `Player.log`, below `Exception thrown loading main menu.`
 
 ### Several runs in one launch
 
@@ -92,13 +92,13 @@ All test runs finished. Result: Failed
 - The end lines, also this one, are only written with `--exit`.
 - `maxFileSize` applies to the whole file.
 
-The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> Passed[, <S> Skipped.]` line before the end line, counting the tests that ran (not those of a fixture whose scene change, pre-test actions or `[OneTimeSetUp]` failed). Other counts must be derived by grepping lines, or by a markdown report (below).
+The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> Passed[, <S> Skipped.]` line before the end line, counting the tests that ran (not those of a fixture whose constructor, game settings, scene change, pre-test actions or `[OneTimeSetUp]` failed). Other counts must be derived by grepping lines, or by a markdown report (below).
 
 ## Machine-friendly mechanisms that exist
 
 | Mechanism | Detail |
 |---|---|
-| **Process exit code** | With `--exit` (or `-NoWindow`), the game quits once, after the last run: `Application.Quit(1)` if any fixture failed or a run was aborted, else `Application.Quit(0)` (`TestRunSequence.cs`), and `Application.Quit(2)` when there is nothing to run, or nothing in one of several runs (`CommandRunner.NothingToRun`): no loaded mod has the `--pid`, the mod has no tests of the requested kind, the plan name is missing or unknown, the filter doesn't parse, the test file can't be read, or no test matches. Exit code 2 writes no `Test runner finished` line; the reason is a `Log.Error` in `Player.log`. A crash writes no end line. |
+| **Process exit code** | With `--exit` (or `-NoWindow`), the game quits once, after the last run: `Application.Quit(1)` if any fixture failed or a run was aborted, else `Application.Quit(0)` (`TestRunSequence.cs`), and `Application.Quit(2)` when there is nothing to run, or nothing in one of several runs (`CommandRunner.NothingToRun`): no loaded mod has the `--pid`, the mod has no tests of the requested kind, the plan name is missing or unknown, a plan is given more than once, the filter doesn't parse, the test file can't be read, or no test matches. Exit code 2 writes no `Test runner finished` line; the reason is a `Log.Error` in `Player.log`. A crash writes no end line. |
 | **Auto-run + auto-quit CLI** | `--pid <packageId> --test [--where "<expr>"] --exit` (details in `launching.md`). |
 | **Custom log output** | `ILogWriter` (`PostInit`, `Flush`, `WriteLine(string)`, `Dispose`; public ctor taking `Logger`) chosen via `<log><writer>`; see custom output below. |
 | **Custom report** | `ITestReport.Tabulate(string directoryPath, List<ITestGroup> modules)` via `<log><report>`; built-in `DevTools.Testing.MarkdownReport` writes `<folder>/test-report.md` (UTF-8 with BOM, overwritten each run, only for the unit-test manager, at run end before exit). |

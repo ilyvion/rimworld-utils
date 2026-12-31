@@ -1,6 +1,6 @@
 # DevTools: launching tests, command line and filter expressions
 
-- **In-game UI**: enable dev mode, open the debug-windows row; the "DevTools" icon (`TexButton.OpenStatsReport`) opens a mod/tool menu, then "Test Explorer". The window (`onlyDrawInDevMode`) has Run All, and a dropdown: Run Failed / Not Run / Passed Tests, Run Until Failure, Clear All Test Results; right-click selection -> Run Selected. Selecting something shows its summary, with "Open Log", which opens `Test.log`. Runs work from the main menu or in-game (the runner replaces the current game with generated ones and returns to the main menu at the end).
+- **In-game UI**: enable dev mode, open the debug-windows row; the "DevTools" icon (`TexButton.OpenStatsReport`) opens a mod/tool menu, then "Test Explorer". The window (`onlyDrawInDevMode`) has Run All, and a dropdown: Run Failed / Not Run / Passed Tests, Run Until Failure, Clear All Test Results; right-click selection -> Run Selected. Selecting something shows its summary, with "Open Log", which opens `Test.log`. Runs work from the main menu or in-game (the runner leaves the current game for the main menu without saving it, before the first fixture, and returns to the main menu at the end).
 - **Command line** (`Testing/CommandRunner.cs`, parsed from `Environment.GetCommandLineArgs()` at startup):
 
 | Arg | Meaning |
@@ -8,7 +8,7 @@
 | `--pid <packageId>` | **Required.** Must equal the target mod's `PackageIdPlayerFacing` (case-insensitive); with no match nothing runs and an error is logged. Checked per running mod; the first match wins. A match runs unit tests even without `--test` |
 | `--test` / `-t` | Start a run of the unit tests (all fixtures of that mod) |
 | `--smoke-test` / `-s` | Start a run of the smoke tests |
-| `--test-plan <name>` / `-p <name>` | Start a run of a test plan (`<mod>/TestPlans/*.xml`, spawns child game processes). An unknown or missing name logs an error and runs nothing |
+| `--test-plan <name>` / `-p <name>` | Start a run of a test plan (`<mod>/TestPlans/*.xml`, spawns child game processes). An unknown or missing name, or a plan given more than once, logs an error and runs nothing |
 | `--test-file <file>` | Run only the fixtures and tests whose `FullName` is listed in `<file>`, one per line |
 | `--where <expr>` / `-w <expr>` / `--filter <expr>` | Filter (below). Combined with `--test-file`, a test must pass both. With `--test-plan` it filters the plan's jobs, each one fixture of DevTools' `TestProcess`, and is not passed on to the child games, so it can't select tests inside a job; a job's tests are chosen by the `--where` in its `commandLineArgs` |
 | `--exit` / `-e` | Quit after the last run with exit code 0 (all runs passed) or 1 (one failed), or 2 if none failed but one had nothing to run |
@@ -19,10 +19,10 @@
 
 Note: `Application.Quit` is only called by `--exit` (or `-NoWindow`); `--test` alone runs everything and leaves the Test Explorer open.
 
-**Several runs in one launch** (`Testing/TestRunSequence.cs`): `--test`, `--smoke-test` and `--test-plan` can be combined and repeated, and the runs go in the order they are given, for example `--exit --test --where "class == FooTests" --test-plan One --test-plan Two`.
+**Several runs in one launch** (`Testing/TestRunSequence.cs`): `--test`, `--smoke-test` and `--test-plan` can be combined and repeated, each plan at most once, and the runs go in the order they are given, for example `--exit --test --where "class == FooTests" --test-plan One --test-plan Two`.
 
 - `--where`, `--filter` and `--test-file` belong to the run before them; those before the first run belong to that one.
-- An argument error in any run (an unknown plan, a filter that doesn't parse, an unreadable `--test-file`, no tests of the requested kind) means that nothing runs. A run whose filter matches no test doesn't stop the others.
+- An argument error in any run (an unknown plan, a plan given more than once, a filter that doesn't parse, an unreadable `--test-file`, no tests of the requested kind) means that nothing runs. A run whose filter matches no test doesn't stop the others.
 - A failed or aborted run doesn't stop the runs after it.
 - `results.md`, "Several runs in one launch", describes the log.
 - Without `--exit`, only the last run opens its Test Explorer.
