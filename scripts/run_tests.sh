@@ -277,6 +277,8 @@ launch() {
     # turns the leftover launch-pending into launch-failed.
     rm -f "$SAVE_DIR/launch-failed" "$SAVE_DIR/game-exited"
     touch "$SAVE_DIR/launch-pending"
+    # gabs-launch.sh would do it too, but its message only goes to run_tests.log.
+    restore_killed_launch_config_if_unused "$SAVE_DIR"
     save_unfinished
     (
         exec {RUN_LOCK_FD}>&-
@@ -451,6 +453,9 @@ fi
 if [[ "$STATUS" != 124 && ! ( "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == true ) ]]; then
     if ! wait_for_exit; then
         echo "The game hasn't exited 60 s after the run; stop it with $STOP_COMMAND before the next run."
+    else
+        # Only its launcher may have been killed, and not the game.
+        restore_killed_launch_config_if_unused "$SAVE_DIR"
     fi
 fi
 [[ "$STATUS" == 124 ]] || rm -f "$UNFINISHED"

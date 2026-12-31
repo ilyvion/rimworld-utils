@@ -166,15 +166,9 @@ hangs() {
     ((silent >= limit))
 }
 
-# Whether neither the game nor its launcher is running. If the host can't be asked about the game, this
-# fails, as if the game were running.
-nothing_runs() {
-    [[ -e "$PENDING" || -e "$BUILD_LOG" ]] || return 1
-    ! launcher_running || return 1
-    # The bracket keeps the pattern from matching this command line itself.
-    # shellcheck disable=SC2016 # the inner Bash expands it
-    [[ "$(flatpak-spawn --host bash -c 'pgrep -f -- "$1" >/dev/null || echo "exit code $?"' \
-        bash "[-]savedatafolder=$DIR" 2>/dev/null)" == "exit code 1" ]]
+# Whether the launch was started, and neither the game nor its launcher is running.
+launch_is_over() {
+    [[ -e "$PENDING" || -e "$BUILD_LOG" ]] && nothing_runs "$DIR"
 }
 
 # Marks the launch as ended in place of its launcher.
@@ -183,6 +177,7 @@ end_killed_launch() {
     [[ ! -e "$PENDING" ]] || rm -f "$DIR/Test.log"
     echo "$LAUNCHER_KILLED" >"$EXITED"
     rm -f "$PENDING"
+    restore_killed_launch_config "$DIR"
 }
 
 # Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
@@ -243,7 +238,7 @@ deadline=$((SECONDS + TIMEOUT))
 # How many times in a row nothing was running. A launcher that has just been started may not show yet.
 nothing_ran=0
 until finished; do
-    if nothing_runs; then
+    if launch_is_over; then
         nothing_ran=$((nothing_ran + 1))
         if ((nothing_ran == 3)); then
             end_killed_launch

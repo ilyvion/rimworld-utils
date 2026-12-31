@@ -82,7 +82,8 @@
 # .savedatafolder/<version>/Test.log (next to Player.log). It also keeps timestamped backups of
 # .savedatafolder/<version>/Config/ModsConfig.xml (ModsConfig.xml.bak-*, newest 5) before test
 # runs, and restores the latest one once the game exits, however it exits. If the script itself is
-# killed, .savedatafolder/<version>/restore-config stays, and the next launch restores the config.
+# killed, .savedatafolder/<version>/restore-config stays, and the next launch with that folder, by any script,
+# or wait_for_test_runner.sh restores the config.
 #
 # Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being
@@ -174,31 +175,11 @@ if [[ -z "${GAME_LOCK_FD:-}" ]]; then
     }
 fi
 
-# Names what a launch has to put back in the instance's config, one per line: "ModsConfig.xml=<backup>" with
-# the name of a backup next to that file, and "runInBackground" if the launch switched it on in Prefs.xml.
 RESTORE_CONFIG="$SAVE_DIR/restore-config"
 MODS_CONFIG="$SAVE_DIR/Config/ModsConfig.xml"
 PREFS="$SAVE_DIR/Config/Prefs.xml"
-restore_instance_config() {
-    [[ -f "$RESTORE_CONFIG" ]] || return 0
-    local backup
-    backup="$(sed -n 's/^ModsConfig\.xml=//p' "$RESTORE_CONFIG")"
-    if [[ -n "$backup" && -f "$SAVE_DIR/Config/$backup" ]]; then
-        cp "$SAVE_DIR/Config/$backup" "$MODS_CONFIG"
-    fi
-    if [[ -f "$PREFS" ]] && rg -qx runInBackground "$RESTORE_CONFIG"; then
-        sed -i 's#<runInBackground>True</runInBackground>#<runInBackground>False</runInBackground>#' "$PREFS"
-    fi
-    rm -f "$RESTORE_CONFIG"
-}
-
-# An earlier launch was killed before it could do it. The game lock shows that its game has exited. The mod
-# list may have been edited since then, so a copy of it stays.
-if [[ -f "$RESTORE_CONFIG" ]]; then
-    echo "Restoring the config that a killed launch left changed; the mod list it had is in $MODS_CONFIG.replaced" >&2
-    [[ ! -f "$MODS_CONFIG" ]] || cp "$MODS_CONFIG" "$MODS_CONFIG.replaced"
-    restore_instance_config
-fi
+# The game lock shows that the game of an earlier launch has exited.
+restore_killed_launch_config "$SAVE_DIR"
 
 # The test runs that the arguments ask DevTools for, in order: the name of each one's test plan, or an
 # empty string for unit or smoke tests.
@@ -328,7 +309,7 @@ fi
 stop_game() {
     flatpak-spawn --host pkill -f -- "-savedatafolder=$SAVE_DIR" || true
     wait "$GAME_PID" 2>/dev/null
-    restore_instance_config
+    restore_instance_config "$SAVE_DIR"
     exit 0
 }
 trap stop_game TERM INT
@@ -428,6 +409,6 @@ set +e
 wait "$GAME_PID"
 GAME_EXIT=$?
 set -e
-restore_instance_config
+restore_instance_config "$SAVE_DIR"
 exit "$GAME_EXIT"
 }

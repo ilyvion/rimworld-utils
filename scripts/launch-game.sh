@@ -36,6 +36,7 @@ LAUNCH_ENV=()
 find_game "$RIMWORLD_VERSION"
 find_steam
 mkdir -p "$SAVE_DIR"
+[[ "$SHARED_SAVES" == true ]] || restore_killed_launch_config_if_unused "$SAVE_DIR"
 set_game_command "$@"
 
 if [[ "$HAS_LOGFILE" == true ]]; then

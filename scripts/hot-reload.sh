@@ -105,6 +105,7 @@ launch() {
     fi
 
     find_steam
+    restore_killed_launch_config_if_unused "$SAVE_DIR"
 
     : "${DOTNET_STARTUP_HOOKS:?DOTNET_STARTUP_HOOKS is not set; run this script without --launch}"
     : "${DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME:?DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME is not set}"

@@ -19,11 +19,14 @@ sys.path.insert(0, str(SCRIPTS / "vscode-tests"))
 from test_vscode_configs import LAUNCH  # noqa: E402
 
 FAKES = {
-    # Records its arguments, and ends like a game that quits right away.
-    "flatpak": '#!/usr/bin/env bash\nprintf "%s\\n" "$@" >"$FLATPAK_ARGS"\necho -e "\\e[31mgame output\\e[0m"\nexit 7\n',
+    # Records its arguments and the mod list, and ends like a game that quits right away.
+    "flatpak": '#!/usr/bin/env bash\nprintf "%s\\n" "$@" >"$FLATPAK_ARGS"\n'
+    '[[ -z "${MODS_CONFIG:-}" ]] || cp "$MODS_CONFIG" "$FLATPAK_ARGS.mods"\necho -e "\\e[31mgame output\\e[0m"\nexit 7\n',
     "flatpak-spawn": '#!/usr/bin/env bash\nshift\nexec "$@"\n',
     "dotnet": "#!/usr/bin/env bash\n",
-    "pgrep": '#!/usr/bin/env bash\n[[ "$*" == *"-x steam" ]] || exit 1\n[[ -z "${NO_STEAM:-}" ]] && echo 4321\n',
+    "pgrep": '#!/usr/bin/env bash\n[[ "$*" != *savedatafolder* || -z "${GAME_RUNS:-}" ]] || exit 0\n'
+    '[[ "$*" != *gabs-launch* || -z "${LAUNCHER_PID:-}" ]] || { echo "$LAUNCHER_PID"; exit 0; }\n'
+    '[[ "$*" == *"-x steam" ]] || exit 1\n[[ -z "${NO_STEAM:-}" ]] && echo 4321\n',
 }
 HOT_RELOAD_ENV = {
     "DOTNET_STARTUP_HOOKS": __file__,
@@ -268,6 +271,51 @@ class LaunchCommands(unittest.TestCase):
         _, args = self.vscode("Rimworld Mod Project Pre-1.7", "1.6")
         self.assertIn(f"-savedatafolder={self.mod}/.savedatafolder/1.6", args)
         self.assertIn("-popupwindow", args)
+
+    def launch_after_a_killed_one(self, launch, version, **env):
+        """Launches with the config that a killed launch left. Returns the result and the mod list the game had."""
+        config = self.mod / f".savedatafolder/{version}/Config"
+        self.write(config / "ModsConfig.xml", "the plan's mods")
+        self.write(config / "ModsConfig.xml.bak-1", "own mods")
+        self.write(config / "Prefs.xml", "<runInBackground>True</runInBackground>")
+        self.write(config.parent / "restore-config", "ModsConfig.xml=ModsConfig.xml.bak-1\nrunInBackground\n")
+        result, args = launch(version, MODS_CONFIG=str(config / "ModsConfig.xml"), **env)
+        self.assertTrue(args, result.stderr)
+        return result, Path(f"{self.args_file}.mods").read_text()
+
+    def test_the_users_own_launches_restore_the_config_that_a_killed_launch_left(self):
+        pre_17 = partial(self.vscode, "Rimworld Mod Project Pre-1.7")
+        for name, launch, version in (
+            ("debug", self.debug, "1.7"),
+            ("hot reload", self.hot_reload, "1.7"),
+            ("VS Code", self.vscode_17, "1.7"),
+            ("VS Code", pre_17, "1.6"),
+        ):
+            with self.subTest(launch=name, version=version):
+                result, mods = self.launch_after_a_killed_one(launch, version)
+                self.assertEqual(mods, "own mods")
+                save_dir = self.mod / f".savedatafolder/{version}"
+                self.assertIn(f"{save_dir}/Config/ModsConfig.xml.replaced", result.stderr)
+                replaced = save_dir / "Config/ModsConfig.xml.replaced"
+                self.assertEqual(replaced.read_text(), "the plan's mods")
+                prefs = save_dir / "Config/Prefs.xml"
+                self.assertEqual(prefs.read_text(), "<runInBackground>False</runInBackground>")
+                self.assertFalse((save_dir / "restore-config").exists())
+
+    def test_the_config_of_a_launch_that_is_still_going_is_left_alone(self):
+        launcher = subprocess.Popen(["sleep", "60"], cwd=self.mod)
+        self.addCleanup(launcher.wait)
+        self.addCleanup(launcher.kill)
+        for env in ({"GAME_RUNS": "1"}, {"LAUNCHER_PID": str(launcher.pid)}):
+            for launch in (self.debug, self.hot_reload, self.vscode_17):
+                with self.subTest(launch=launch.__name__, env=env):
+                    _, mods = self.launch_after_a_killed_one(launch, "1.7", **env)
+                    self.assertEqual(mods, "the plan's mods")
+                    self.assertTrue((self.mod / ".savedatafolder/1.7/restore-config").exists())
+
+    def test_a_game_with_its_own_saves_leaves_the_mods_config_alone(self):
+        self.launch_after_a_killed_one(partial(self.vscode, "Rimworld"), "1.6")
+        self.assertTrue((self.mod / ".savedatafolder/1.6/restore-config").exists())
 
     def test_a_configured_executable_is_used_as_it_is(self):
         executable = self.base / "Elsewhere/RimWorld"

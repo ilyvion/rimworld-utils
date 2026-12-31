@@ -57,6 +57,7 @@ fi
 find_steam
 
 mkdir -p "$SAVE_DIR"
+restore_killed_launch_config_if_unused "$SAVE_DIR"
 dotnet build "$UTILS_DIR/WaitForDebugger/WaitForDebugger.csproj" \
     --configuration Release --nologo --verbosity quiet --output "$HOOK_DIR"
 

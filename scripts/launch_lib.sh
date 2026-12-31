@@ -194,3 +194,45 @@ launcher_running() {
     done
     return 1
 }
+
+# Whether neither a game with the save data folder $1 nor a gabs-launch.sh of PROJECT_DIR is running. If the
+# host can't be asked about the game, this fails, as if the game were running.
+nothing_runs() {
+    ! launcher_running || return 1
+    # The bracket keeps the pattern from matching this command line itself.
+    # shellcheck disable=SC2016 # the inner Bash expands it
+    [[ "$(flatpak-spawn --host bash -c 'pgrep -f -- "$1" >/dev/null || echo "exit code $?"' \
+        bash "[-]savedatafolder=$1" 2>/dev/null)" == "exit code 1" ]]
+}
+
+# Puts back what gabs-launch.sh changed in the config in the save data folder $1. The file restore-config there
+# names it, one per line: "ModsConfig.xml=<backup>" with the name of a backup next to that file, and
+# "runInBackground" if the launch switched it on in Prefs.xml.
+restore_instance_config() {
+    local file="$1/restore-config" config="$1/Config" backup
+    [[ -f "$file" ]] || return 0
+    backup="$(sed -n 's/^ModsConfig\.xml=//p' "$file")"
+    if [[ -n "$backup" && -f "$config/$backup" ]]; then
+        cp "$config/$backup" "$config/ModsConfig.xml"
+    fi
+    if [[ -f "$config/Prefs.xml" && -n "$(sed -n '/^runInBackground$/p' "$file")" ]]; then
+        sed -i 's#<runInBackground>True</runInBackground>#<runInBackground>False</runInBackground>#' "$config/Prefs.xml"
+    fi
+    rm -f "$file"
+}
+
+# The same for a launch that was killed before it could do it. The mod list may have been edited since then,
+# so a copy of it stays. Only for a caller that knows that no launch or game uses the folder.
+restore_killed_launch_config() {
+    local mods_config="$1/Config/ModsConfig.xml"
+    [[ -f "$1/restore-config" ]] || return 0
+    echo "Restoring the config that a killed launch left changed; the mod list it had is in $mods_config.replaced" >&2
+    [[ ! -f "$mods_config" ]] || cp "$mods_config" "$mods_config.replaced"
+    restore_instance_config "$1"
+}
+
+# The same, unless a launch or game may still be using the folder.
+restore_killed_launch_config_if_unused() {
+    [[ -f "$1/restore-config" ]] || return 0
+    ! nothing_runs "$1" || restore_killed_launch_config "$1"
+}

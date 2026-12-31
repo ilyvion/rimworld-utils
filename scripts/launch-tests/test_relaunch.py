@@ -156,6 +156,12 @@ class Relaunch(unittest.TestCase):
         self.assertFalse((self.save_dir / "game-exited").exists())
         self.assertFalse((self.save_dir / "launch-failed").exists())
 
+    def kill_launcher_only(self):
+        """Kills the launcher that run_tests.sh started, but not the game."""
+        pids = subprocess.run(["pgrep", "-f", f"{self.mod}/scripts/gabs-launch.sh"], capture_output=True, text=True)
+        for pid in pids.stdout.split():
+            os.kill(int(pid), signal.SIGKILL)
+
     def wait_for_file(self, path):
         deadline = time.monotonic() + 20
         while not path.exists():
@@ -458,27 +464,33 @@ class Relaunch(unittest.TestCase):
         self.wait_again("--timeout", "20", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
 
-    def kill_a_plan_that_changed_the_config(self):
-        """Leaves the instance's config as a test plan and its launcher had it when all were killed."""
+    def start_a_plan_that_changes_the_config(self, script, *args, does="hang"):
         self.write(self.mods_config, "own mods")
         self.write(self.prefs, "<runInBackground>False</runInBackground>")
-        self.write(self.base / "behavior", json.dumps({ONE: "hang", "mods of plans": "the plan's mods"}))
-        process = self.start("run_tests.sh", "--plan", "One", "--plan", "Two", "1.7")
+        self.write(self.base / "behavior", json.dumps({ONE: does, "mods of plans": "the plan's mods"}))
+        process = self.start(script, *args)
         self.wait_for_text(self.save_dir / "Test.log", "Starting tests")
         self.wait_for_text(self.mods_config, "the plan's mods")
-        self.kill(process)
+        return process
+
+    def kill_a_plan_that_changed_the_config(self, *plans):
+        """Leaves the instance's config as a test plan and its launcher had it when all were killed."""
+        args = [arg for plan in plans or ("One", "Two") for arg in ("--plan", plan)]
+        self.kill(self.start_a_plan_that_changes_the_config("run_tests.sh", *args, "1.7"))
         self.kill_launch()
         self.assertEqual(self.mods_config.read_text(), "the plan's mods")
         self.assertIn("True", self.prefs.read_text())
 
     def assert_config_was_restored(self):
         self.assertEqual((self.base / "mods at start").read_text(), "own mods")
+        self.assertFalse((self.save_dir / "restore-config").exists())
         self.assertEqual(self.mods_config.read_text(), "own mods")
         self.assertEqual(self.prefs.read_text(), "<runInBackground>False</runInBackground>")
 
     def test_the_next_test_run_restores_the_config_that_a_killed_launch_left(self):
         self.kill_a_plan_that_changed_the_config()
-        self.run_tests({}, code=0)
+        output = self.run_tests({}, code=0)
+        self.assertIn(f"{self.mods_config}.replaced", output)
         self.assert_config_was_restored()
         self.assertEqual((self.save_dir / "Config/ModsConfig.xml.replaced").read_text(), "the plan's mods")
 
@@ -486,6 +498,26 @@ class Relaunch(unittest.TestCase):
         self.kill_a_plan_that_changed_the_config()
         self.wait_again("--timeout", "20", code=2)
         self.assertEqual(self.launches(), [[ONE, TWO], [TWO]])
+        self.assert_config_was_restored()
+
+    def test_a_wait_that_launches_nothing_restores_the_config_that_a_killed_launch_left(self):
+        self.kill_a_plan_that_changed_the_config("One")
+        self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[ONE]])
+        self.assert_config_was_restored()
+
+    def test_a_wait_restores_the_config_that_a_killed_launch_through_gabs_left(self):
+        args = ("--rimworld-version", "1.7", "--test-plan", "One")
+        self.kill(self.start_a_plan_that_changes_the_config("gabs-launch.sh", *args))
+        self.wait_again("--plan", "--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[ONE]])
+        self.assert_config_was_restored()
+
+    def test_a_wait_restores_the_config_after_a_game_that_outlived_its_launcher(self):
+        process = self.start_a_plan_that_changes_the_config("run_tests.sh", "--plan", "One", "1.7", does="slow")
+        self.kill(process)
+        self.kill_launcher_only()
+        self.wait_again("--timeout", "30", code=0)
         self.assert_config_was_restored()
 
     def test_a_live_session_restores_the_config_that_a_killed_launch_left(self):
@@ -528,9 +560,7 @@ class Relaunch(unittest.TestCase):
         process = self.start("run_tests.sh", *ALL, "1.7")
         self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
         self.kill(process)
-        pids = subprocess.run(["pgrep", "-f", f"{self.mod}/scripts/gabs-launch.sh"], capture_output=True, text=True)
-        for pid in pids.stdout.split():
-            os.kill(int(pid), signal.SIGKILL)
+        self.kill_launcher_only()
         output = self.wait_again("--timeout", "30", code=0)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)

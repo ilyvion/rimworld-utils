@@ -77,6 +77,8 @@ The scripts allow one game at a time on the whole computer, across sessions: a t
 
 `.savedatafolder/<version>/` in the project root holds a launched game's config, saves and logs. It is a throwaway directory: only `Config/ModsConfig.xml` and `Config/Prefs.xml` in it are kept, so don't store anything else there that is needed later.
 
+A test launch puts `ModsConfig.xml` and `Prefs.xml` back once its game exits. If it was killed before that, `restore-config` in the folder says so, and `scripts/wait_for_test_runner.sh <version>` or the next launch puts them back. Do that before editing `ModsConfig.xml`: a mod list edited while `restore-config` is there is replaced, and only kept as `Config/ModsConfig.xml.replaced`.
+
 `scripts/setup_savedata.sh [<version>...]` creates a default `Prefs.xml` for each supported version without one; without that file, 1.3 and 1.4 start in full screen.
 
 `scripts/lang_pseudo.sh on|off [<version>]` switches the game's language in that `Prefs.xml` to a pseudo-language for a live session, which shows texts that can't be translated and layouts that are too tight. Test runs stay in English. Its header says what the texts in the game then mean.
