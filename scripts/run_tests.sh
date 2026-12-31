@@ -4,7 +4,7 @@
 # path, so it must be called through the project's scripts symlink (scripts/run_tests.sh).
 #
 # Usage: scripts/run_tests.sh [--filter EXPR] [[--suite] --plan NAME...] [--seed N] [--timeout SECONDS]
-#                             [--wait SECONDS] [--keep-running] [VERSION]
+#                             [--hang-timeout SECONDS] [--wait SECONDS] [--keep-running] [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #        scripts/run_tests.sh --slowest [VERSION]
 #        scripts/run_tests.sh --flaky [VERSION]
@@ -18,8 +18,11 @@
 #                   several times: the same game then runs the plans one after the other. Doesn't use
 #                   --filter: each job's tests are chosen by the --where in its commandLineArgs.
 #   --suite         With --plan, run the unit tests too, in the same game before the plans.
-#   --timeout       Passed to wait_for_test_runner.sh. Default 590, less the time spent waiting for
-#                   another mod's game (at least 300), so that the call stays under 10 minutes.
+#   --timeout       How long to wait for the result, all launches included. Default 590, less the time
+#                   spent waiting for another mod's game (at least 300), to stay under 10 minutes.
+#   --hang-timeout SECONDS
+#                   With several runs: how long the game's logs may stay the same before the game counts as
+#                   hung (default 300; 0: forever). wait_for_test_runner.sh says how that is measured.
 #   --wait SECONDS  How long to wait while another mod's game is running (default 240; 0: not at all).
 #                   Doesn't count towards --timeout.
 #   --keep-running  RimTest Redux only: leave the game running at the main menu after the run.
@@ -31,6 +34,10 @@
 # Exit codes are wait_for_test_runner.sh's, plus:
 #   6  a game or launch for this project is already running (GABS-launched or not); nothing started
 #   7  another mod's game was still running after --wait; nothing started
+#
+# If the game crashes or hangs in one of several runs, the runs that hadn't started are done in another
+# launch. The logs of the launch before it are copied to .savedatafolder/<version>/earlier-launches/<number>/,
+# each run's result is printed at the end, and the exit code is 2. A hung game is stopped.
 #
 # A DevTools game quits by itself at the end of the run, and this script returns once it has. On exit
 # code 5 this script stops the game; on 124 it leaves it running. RimTest Redux games are stopped after the run unless --keep-running.
@@ -50,6 +57,7 @@ PLANS=()
 SUITE=false
 SEED=""
 TIMEOUT=""
+HANG_TIMEOUT=300
 WAIT="$GAME_LOCK_WAIT"
 KEEP_RUNNING=false
 STOP=false
@@ -61,6 +69,7 @@ while [[ $# -gt 0 ]]; do
         --plan) PLANS+=("${2:?--plan needs a value}"); shift 2 ;;
         --suite) SUITE=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
+        --hang-timeout) HANG_TIMEOUT="${2:?--hang-timeout needs a value}"; shift 2 ;;
         --wait) WAIT="${2:?--wait needs a value}"; shift 2 ;;
         --keep-running) KEEP_RUNNING=true; shift ;;
         --stop) STOP=true; shift ;;
@@ -78,6 +87,8 @@ fi
 
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
 STOP_COMMAND="scripts/run_tests.sh --stop $VERSION"
+# Tells a run_tests.sh that waits for the game that it was stopped on purpose and didn't crash.
+STOPPED="$SAVE_DIR/stopped-on-purpose"
 
 if [[ -n "$REPORT" ]]; then
     exec "$PROJECT_DIR/scripts/test_history.py" "$REPORT" "$SAVE_DIR"
@@ -90,9 +101,10 @@ game_running() {
     flatpak-spawn --host pgrep -f -- "$GAME_PATTERN" >/dev/null 2>&1
 }
 
-# Ends the game; gabs-launch.sh then restores ModsConfig.xml and writes game-exited.
+# Ends the game; gabs-launch.sh then restores ModsConfig.xml and writes game-exited. $1 is the signal it is
+# sent (default TERM).
 stop_game() {
-    flatpak-spawn --host pkill -f -- "$GAME_PATTERN" || true
+    flatpak-spawn --host pkill "-${1:-TERM}" -f -- "$GAME_PATTERN" || true
     local deadline=$((SECONDS + 30))
     while game_running && ((SECONDS < deadline)); do
         sleep 1
@@ -108,6 +120,7 @@ if [[ "$STOP" == true ]]; then
         echo "No game for RimWorld $VERSION is running in $PROJECT_DIR."
         exit 0
     fi
+    touch "$STOPPED"
     stop_game
     echo "Stopped the game for RimWorld $VERSION."
     exit 0
@@ -127,10 +140,12 @@ if [[ -n "$SEED" && ! "$SEED" =~ ^[0-9]+$ ]]; then
     echo "--seed needs a non-negative whole number" >&2
     exit 4
 fi
-if ! [[ "$WAIT" =~ ^(0|[1-9][0-9]*)$ ]]; then
-    echo "--wait needs a number of seconds" >&2
-    exit 4
-fi
+for option in "--wait $WAIT" "--timeout ${TIMEOUT:-0}" "--hang-timeout $HANG_TIMEOUT"; do
+    if ! [[ "${option#* }" =~ ^(0|[1-9][0-9]*)$ ]]; then
+        echo "${option%% *} needs a number of seconds" >&2
+        exit 4
+    fi
+done
 # DevTools applies a plan run's --where to the plan's jobs, never to the tests the jobs' child games run.
 if [[ -n "$FILTER" && "$SUITE" == false ]]; then
     echo "--filter can't be combined with --plan, except for the unit tests with --suite: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/${PLANS[0]}.xml" >&2
@@ -147,57 +162,132 @@ eval "$VARS"
 wait_start=$SECONDS
 take_game_lock "$WAIT" "RimWorld $VERSION, a test run" || exit
 waited=$((SECONDS - wait_start))
-if [[ -z "$TIMEOUT" ]] && ((waited > 0)); then
+if [[ -z "$TIMEOUT" ]]; then
     TIMEOUT=$((waited < 290 ? 590 - waited : 300))
 fi
 
-LAUNCH_ARGS=(--rimworld-version "$VERSION")
-if [[ "$FRAMEWORK" == DevTools ]]; then
-    LAUNCH_ARGS+=(--exit)
-    # A --where belongs to the run before it.
-    [[ "$SUITE" == false ]] || LAUNCH_ARGS+=(--test)
-    [[ -z "$FILTER" ]] || LAUNCH_ARGS+=(--where "$FILTER")
-    for plan in "${PLANS[@]}"; do
-        LAUNCH_ARGS+=(--test-plan "$plan")
+# Starts the game in the background for the unit tests, if SUITE is true, and the test plans in PLANS.
+launch() {
+    local plan args=(--rimworld-version "$VERSION")
+    if [[ "$FRAMEWORK" == DevTools ]]; then
+        args+=(--exit)
+        # A --where belongs to the run before it.
+        [[ "$SUITE" == false ]] || args+=(--test)
+        [[ "$SUITE" == false || -z "$FILTER" ]] || args+=(--where "$FILTER")
+        for plan in "${PLANS[@]}"; do
+            args+=(--test-plan "$plan")
+        done
+    fi
+    # Mark the launch as pending before the launcher starts, so the wait can't read the previous run's
+    # game-exited/launch-failed. If the launcher dies before its own exit trap is set up, the wrapper
+    # turns the leftover launch-pending into launch-failed.
+    rm -f "$SAVE_DIR/launch-failed" "$SAVE_DIR/game-exited"
+    touch "$SAVE_DIR/launch-pending"
+    (
+        cd "$PROJECT_DIR"
+        [[ -n "$SEED" ]] && export TEST_RAND_SEED="$SEED"
+        export GAME_LOCK_FD KEEP_EARLIER_LAUNCHES
+        exec setsid bash -c '
+            save_dir=$1
+            shift
+            "$@"
+            status=$?
+            if [[ -e "$save_dir/launch-pending" ]]; then
+                echo "$status" > "$save_dir/launch-failed"
+                rm -f "$save_dir/launch-pending"
+            fi
+        ' bash "$SAVE_DIR" "$PROJECT_DIR/scripts/gabs-launch.sh" "${args[@]}"
+    ) </dev/null >"$SAVE_DIR/run_tests.log" 2>&1 &
+}
+
+# Waits until SECONDS is $1 for the result of the launch, and sets STATUS to the exit code of
+# wait_for_test_runner.sh, which gets the other arguments too.
+wait_for_result() {
+    local remaining=$(($1 - SECONDS))
+    local args=(--timeout "$((remaining > 0 ? remaining : 0))" "${@:2}")
+    [[ "$SUITE" == true ]] || args+=(--plan)
+    STATUS=0
+    RUN_TESTS_STOP="$STOP_COMMAND" without_game_lock \
+        "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${args[@]}" "$VERSION" || STATUS=$?
+}
+
+# Waits up to 60 s for the game and its launcher, which restores the instance's config, to exit, so that
+# the next run can start right away. Returns 1 if they haven't.
+wait_for_exit() {
+    local deadline=$((SECONDS + 60))
+    while { launcher_running || game_running; } && ((SECONDS < deadline)); do
+        sleep 1
     done
-fi
+    ! launcher_running && ! game_running
+}
 
-WAIT_ARGS=()
-[[ "$SUITE" == true ]] || WAIT_ARGS+=(--plan)
-[[ -n "$TIMEOUT" ]] && WAIT_ARGS+=(--timeout "$TIMEOUT")
-WAIT_ARGS+=("$VERSION")
+# Sets STARTED to the number of runs that the launch started, if it was one of several.
+count_started_runs() {
+    STARTED="$(rg -c '^Test run [0-9]+ of [0-9]+: ' "$SAVE_DIR/Test.log" 2>/dev/null || echo 0)"
+}
 
-# Mark the launch as pending before the launcher starts, so the wait can't read the previous run's
-# game-exited/launch-failed. If the launcher dies before its own exit trap is set up, the wrapper
-# turns the leftover launch-pending into launch-failed.
+# Copies the logs of the launch that ended to a new folder in earlier-launches and sets EARLIER to it.
+keep_logs() {
+    local file number=1
+    while [[ -e "$SAVE_DIR/earlier-launches/$number" ]]; do
+        number=$((number + 1))
+    done
+    EARLIER="$SAVE_DIR/earlier-launches/$number"
+    mkdir -p "$EARLIER"
+    for file in "$SAVE_DIR"/*.log; do
+        # An older one, such as of a test plan's job, is from a launch before it.
+        [[ "$SAVE_DIR/launch-build.log" -nt "$file" ]] || cp -p -- "$file" "$EARLIER/"
+    done
+}
+
 mkdir -p "$SAVE_DIR"
-rm -f "$SAVE_DIR/launch-failed" "$SAVE_DIR/game-exited"
-touch "$SAVE_DIR/launch-pending"
-(
-    cd "$PROJECT_DIR"
-    [[ -n "$SEED" ]] && export TEST_RAND_SEED="$SEED"
-    export GAME_LOCK_FD
-    exec setsid bash -c '
-        save_dir=$1
-        shift
-        "$@"
-        status=$?
-        if [[ -e "$save_dir/launch-pending" ]]; then
-            echo "$status" > "$save_dir/launch-failed"
-            rm -f "$save_dir/launch-pending"
+rm -f "$STOPPED"
+RUNS=${#PLANS[@]}
+[[ "$SUITE" == false ]] || RUNS=$((RUNS + 1))
+HANG_ARGS=()
+[[ "$RUNS" -eq 1 ]] || HANG_ARGS=(--hang-timeout "$HANG_TIMEOUT")
+KEEP_EARLIER_LAUNCHES=false
+# The game lock stays open here, so that no other mod's game starts between two launches.
+END=$((SECONDS + TIMEOUT))
+while true; do
+    launch
+    wait_for_result "$END" "${HANG_ARGS[@]}"
+
+    # An outdated mod can be why tests failed.
+    rg --no-line-number '^Warning: Could not install' "$SAVE_DIR/launch-build.log" 2>/dev/null || true
+
+    if [[ "$STATUS" == 8 ]]; then
+        # What the game leaves behind then is that of a crash. With TERM, a game that stops hanging could
+        # start the next run before it exits.
+        if stop_game KILL && wait_for_exit; then
+            echo "Stopped the game."
+            wait_for_result "$((SECONDS + 10))"
+        else
+            STATUS=124
         fi
-    ' bash "$SAVE_DIR" "$PROJECT_DIR/scripts/gabs-launch.sh" "${LAUNCH_ARGS[@]}"
-) </dev/null >"$SAVE_DIR/run_tests.log" 2>&1 &
-# The launcher has its own copy.
-exec {GAME_LOCK_FD}>&-
+    fi
 
-set +e
-RUN_TESTS_STOP="$STOP_COMMAND" "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${WAIT_ARGS[@]}"
-STATUS=$?
-set -e
+    [[ "$STATUS" == 2 && "$FRAMEWORK" == DevTools && ! -e "$STOPPED" ]] || break
+    count_started_runs
+    ((STARTED > 0 && STARTED < RUNS)) || break
+    # A test plan's job is a game of its own, which can outlive the one that crashed.
+    if game_running; then
+        stop_game KILL || break
+    fi
+    wait_for_exit || break
 
-# An outdated mod can be why tests failed.
-rg --no-line-number '^Warning: Could not install' "$SAVE_DIR/launch-build.log" 2>/dev/null || true
+    keep_logs
+    # The unit tests are always the first run.
+    [[ "$SUITE" == false ]] || STARTED=$((STARTED - 1))
+    SUITE=false
+    PLANS=("${PLANS[@]:STARTED}")
+    RUNS=${#PLANS[@]}
+    [[ "$RUNS" -gt 1 ]] || echo "test plan ${PLANS[0]}" >"$SAVE_DIR/earlier-launches/last-run"
+    KEEP_EARLIER_LAUNCHES=true
+    echo
+    echo "Launching the game again for the runs that hadn't started: $(printf 'test plan %s, ' "${PLANS[@]}" | sed 's/, $//')"
+    echo "The logs of the launch that ended are in $EARLIER"
+done
 
 if [[ "$STATUS" == 5 ]] || [[ "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == false && "$STATUS" != 124 ]]; then
     if game_running; then
@@ -205,14 +295,9 @@ if [[ "$STATUS" == 5 ]] || [[ "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == fals
     fi
 fi
 
-# The result is in the log before the game has quit; wait for the launcher to exit, which restores
-# the instance's config, so the next run can start right away.
+# The result is in the log before the game has quit.
 if [[ "$STATUS" != 124 && ! ( "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == true ) ]]; then
-    deadline=$((SECONDS + 60))
-    while { launcher_running || game_running; } && ((SECONDS < deadline)); do
-        sleep 1
-    done
-    if launcher_running || game_running; then
+    if ! wait_for_exit; then
         echo "The game hasn't exited 60 s after the run; stop it with $STOP_COMMAND before the next run."
     fi
 fi

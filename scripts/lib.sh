@@ -94,23 +94,47 @@ detect_test_framework() {
 
 # Prints the result of each run in the Test.log $1 of a DevTools launch with several test runs, as
 # "<what it ran>\t<result>", such as "unit tests\tPassed" or "test plan Some\tFailed". The result is
-# Incomplete if no test matched the run's selection or the game exited during the run. Prints nothing if
-# the launch had a single run, and leaves out runs that hadn't started when the game exited.
+# Incomplete if no test matched the run's selection or the game exited during the run. Leaves out runs
+# that hadn't started when the game exited. The log of a launch with a single run doesn't say what it
+# ran, so for that it prints nothing, unless $2 says it. Prints nothing if there is no such log.
 test_run_results() {
-    awk '
-        function finish() { if (run != "") print run "\t" result }
-        /^Test run [0-9]+ of [0-9]+: / {
-            finish()
-            run = $0
-            sub(/^[^:]*: /, "", run)
-            sub(/\r$/, "", run)
+    [[ -f "$1" ]] || return 0
+    awk -v single="${2:-}" '
+        function start(name) {
+            run = name
             result = "Incomplete"
             # The jobs of a plan write end lines of their own for their unit tests.
             end = run ~ /^test plan / ? "Test plan finished. Result: " : "Test runner finished. Result: "
         }
+        function finish() { if (run != "") print run "\t" result }
+        BEGIN { if (single != "") start(single) }
+        /^Test run [0-9]+ of [0-9]+: / {
+            finish()
+            sub(/^[^:]*: /, "")
+            sub(/\r$/, "")
+            start($0)
+        }
         run != "" && index($0, end) == 1 { result = substr($0, length(end) + 1); sub(/\r$/, "", result) }
         END { finish() }
     ' "$1"
+}
+
+# When the game crashes or hangs in one of several test runs, run_tests.sh launches it again for the runs
+# that hadn't started. It first copies the logs of the launch that ended to earlier-launches/<number>/ in
+# the save data folder, and if a single run is left, writes what that runs, such as "test plan Some", to
+# earlier-launches/last-run. gabs-launch.sh deletes the folder at the next launch that isn't such a repeat.
+
+# Prints test_run_results for these earlier launches of the save data folder $1, oldest first.
+earlier_test_run_results() {
+    local log
+    for log in "$1"/earlier-launches/*/Test.log; do
+        test_run_results "$log"
+    done
+}
+
+# Prints test_run_results for the latest launch of the save data folder $1.
+latest_test_run_results() {
+    test_run_results "$1/Test.log" "$(cat "$1/earlier-launches/last-run" 2>/dev/null || true)"
 }
 
 # The marker file of each release gate → the skill that writes it. bump_check_lib.sh describes them.

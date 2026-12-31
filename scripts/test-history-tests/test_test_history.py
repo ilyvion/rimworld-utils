@@ -456,8 +456,13 @@ class TestHistory(unittest.TestCase):
 
     def test_after_a_crash_only_the_runs_that_started_are_recorded(self):
         log = self.several_runs(("unit tests", "Passed"), ("test plan One", "Passed"))
-        output = self.run_tests(log, "--suite", "--plan", "One", "--plan", "Two", code=2)
-        self.assertIn("Test runs that had started:\n  unit tests: Passed\n  test plan One: Passed\n", output)
+        self.write(self.base / "Test.log", log)
+        # Not run_tests.sh, which launches the game again for the run that is left.
+        arguments = ("--rimworld-version", "1.7", "--exit", "--test", "--test-plan", "One", "--test-plan", "Two")
+        self.run_script("gabs-launch.sh", *arguments)
+        result = self.run_script("wait_for_test_runner.sh", "1.7")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("Test runs that had started:\n  unit tests: Passed\n  test plan One: Passed\n", result.stdout)
         self.assertEqual([r.get("plan") for r in self.records()], [None, "One"])
 
     def add(self, test, *durations, **values):

@@ -5,7 +5,7 @@ Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has 
 ## In-game tests (`run_tests.sh`)
 
 ```
-scripts/run_tests.sh [--filter '<expr>'] [[--suite] --plan <name>...] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
+scripts/run_tests.sh [--filter '<expr>'] [[--suite] --plan <name>...] [--seed <n>] [--timeout SECONDS] [--hang-timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
 scripts/run_tests.sh --stop [<version>]
 scripts/run_tests.sh --slowest [<version>]
 scripts/run_tests.sh --flaky [<version>]
@@ -19,7 +19,9 @@ scripts/run_tests.sh --flaky [<version>]
 - `--flaky`: lists the recorded tests that both passed and failed with the same code, with the newest seeds they failed with, without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 
-It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The default timeout covers the whole launch, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
+It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The timeout covers the whole call, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
+
+If the game crashes or hangs in one of several runs, `run_tests.sh` launches it again for the runs that hadn't started, and doesn't repeat the one that was going, whose result is `Incomplete`. The exit code is then 2, whatever the other runs' results are, and the failures printed are only those of the last launch: read the others in `.savedatafolder/<version>/earlier-launches/<number>/`, which has the logs of each launch before it. The game counts as hung, and is stopped, when neither `Test.log` nor any `Player*.log` has grown for `--hang-timeout` seconds (default 300; 0 turns this off). During a test plan, the longest `<timeOut>` in the mod's plans (at least 600) is added to that, since DevTools itself ends a job that takes longer. With a single run, a game that hangs is left running until the timeout (exit code 124).
 
 ### Exit codes
 
@@ -27,7 +29,7 @@ It prints the passed and failed counts (and skipped, canceled or not run ones, i
 |---|---|
 | 0 | The tests ran and passed |
 | 1 | At least one test failed |
-| 2 | The game exited without finishing the run (crash, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
+| 2 | The game exited without finishing the run, or one of several (crash, hang, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
 | 3 | The build failed, or the game never started (e.g. Steam isn't running); it prints the errors |
 | 4 | Usage error, or the mod has no `<ModName>.Tests` project |
 | 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |

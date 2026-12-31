@@ -107,6 +107,13 @@ echo "$RUN_NAME" >"$dir/launch-build.log"
 touch -d '1 second ago' "$dir/launch-build.log"
 echo "$RUN_NAME" | tee "$dir/run_tests.log" "$dir/Player.log" >"$dir/Test.log"
 [[ -z "${TEST_LOG:-}" ]] || printf '%s\n' "$TEST_LOG" >>"$dir/Test.log"
+rm -rf "$dir/earlier-launches"
+# The log of a launch that crashed, after which the game was launched again for the plan $LAST_RUN.
+if [[ -n "${EARLIER_LOG:-}" ]]; then
+    mkdir -p "$dir/earlier-launches/1"
+    printf '%s\n' "$EARLIER_LOG" >"$dir/earlier-launches/1/Test.log"
+    echo "test plan $LAST_RUN" >"$dir/earlier-launches/last-run"
+fi
 echo "arguments: $*"
 [[ "$*" != *--plan* ]] || echo "$RUN_NAME" >"$dir/Player-child0.log"
 exit "${TEST_RESULT:-0}"
@@ -179,8 +186,23 @@ Test runner finished. Result: Passed' run "$full_suite" run 1.7 suite 'plan:My P
 exited 2 && result suite 'failed \(tests failed\)' && result 'plan:My Plan' passed \
     && result plan:Other "failed \\(run didn't finish\\)"
 check "the runs that ended before the game exited keep their results"
+export LAST_RUN=Other EARLIER_LOG='Test run 1 of 3: unit tests
+Test runner finished. Result: Passed
+Test run 2 of 3: test plan My Plan
+Test runner finished. Result: Passed'
+RUN_NAME=relaunched TEST_RESULT=2 TEST_LOG='Test runner finished. Result: Failed
+Test plan finished. Result: Passed' run "$full_suite" run 1.7 suite 'plan:My Plan' plan:Other
+exited 2 && result suite passed && result 'plan:My Plan' "failed \\(run didn't finish\\)" && result plan:Other passed
+check "only the run in which the game crashed fails if the others were launched again"
+[ "$(rg -l 'Test run 2 of 3' "$logs/1.7-several/"*/earlier-launches/1/Test.log | wc -l)" = 1 ]
+check "the logs of a launch that crashed are saved with those of the next one"
+"$full_suite" reset >/dev/null
+TEST_RESULT=124 run "$full_suite" run 1.7 suite 'plan:My Plan' plan:Other
+exited 124 && result suite passed && result plan:Other "not run"
+check "a relaunch that is still going leaves the results of the runs before it"
+unset LAST_RUN EARLIER_LOG
 RUN_NAME=waited run "$full_suite" wait 1.7 suite 'plan:My Plan' plan:Other
-exited 0 && result suite passed && result plan:Other passed
+exited 0&& result suite passed && result plan:Other passed
 check "waiting for several runs records them all"
 TEST_RESULT=124 run "$full_suite" run 1.7 suite plan:Other
 exited 124 && logged "Not recorded: suite" && result suite passed

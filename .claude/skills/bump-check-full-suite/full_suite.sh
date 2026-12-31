@@ -265,6 +265,9 @@ save_logs() {
             cp -p -- "$file" "$target/"
         fi
     done
+    if [[ "$run" != smoke && -d "$source/earlier-launches" ]]; then
+        cp -Rp -- "$source/earlier-launches" "$target/"
+    fi
     echo "Logs of this run: $target"
     # The folder names sort by time.
     local copies=("$parent"/*/)
@@ -277,21 +280,24 @@ save_logs() {
 # Records the results of a launch with several runs, whose script ended with the exit code $2, then exits
 # with that code.
 record_several() {
-    local version="$1" status="$2" run result results=""
+    local version="$1" status="$2" run result results="" save_dir=".savedatafolder/$1"
     shift 2
-    # Otherwise the launch has no log of its own, or its runs may still be going.
-    [[ ! "$status" =~ ^[012]$ ]] || results="$(test_run_results ".savedatafolder/$version/Test.log" 2>/dev/null || true)"
+    # With the other codes, nothing was started, so any earlier launches are those of another command.
+    [[ ! "$status" =~ ^([01235]|124)$ ]] || results="$(earlier_test_run_results "$save_dir")"
+    # Otherwise the latest launch has no log of its own, or its runs may still be going.
+    [[ ! "$status" =~ ^[012]$ ]] || results+=$'\n'"$(latest_test_run_results "$save_dir")"
     for run in "$@"; do
-        case "$status" in
-            0) result=Passed ;;
-            1 | 2)
-                result="$(awk -F'\t' -v run="$run" '
-                    $1 == "unit tests" && run == "suite" || "plan:" substr($1, 11) == run && $1 ~ /^test plan / { print $2 }
-                ' <<<"$results")"
-                ;;
-            3) record "$version" "$run" failed "launch or build failed"; continue ;;
-            *) echo "Not recorded: $run has no result yet (exit code $status)."; continue ;;
-        esac
+        result="$(awk -F'\t' -v run="$run" '
+            $1 == "unit tests" && run == "suite" || "plan:" substr($1, 11) == run && $1 ~ /^test plan / { print $2 }
+        ' <<<"$results")"
+        if [[ -z "$result" ]]; then
+            case "$status" in
+                0) result=Passed ;;
+                1 | 2) ;;
+                3) record "$version" "$run" failed "launch or build failed"; continue ;;
+                *) echo "Not recorded: $run has no result yet (exit code $status)."; continue ;;
+            esac
+        fi
         case "$result" in
             Passed) record "$version" "$run" passed ;;
             Failed) record "$version" "$run" failed "tests failed" ;;

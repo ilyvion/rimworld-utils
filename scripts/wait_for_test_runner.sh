@@ -3,16 +3,22 @@
 # its result. Run it from anywhere once games_start has returned; it finds the project from its own
 # path, so it must be called through the project's scripts symlink (scripts/wait_for_test_runner.sh).
 #
-# Usage: scripts/wait_for_test_runner.sh [--plan] [--timeout SECONDS] [VERSION]
+# Usage: scripts/wait_for_test_runner.sh [--plan] [--timeout SECONDS] [--hang-timeout SECONDS] [VERSION]
 #
 #   VERSION    The RimWorld version launched; default RIMWORLD_VERSION from .vscode/build_config.sh,
 #              else 1.7 (the same default gabs-launch.sh uses).
 #   --plan     Wait for a DevTools test plan (the `testPlan` launch input) instead of a test run. Not
 #              needed for a launch with several runs, which it waits for in any case until all have ended.
 #   --timeout  Give up after SECONDS (default 590, under the Bash tool's 600-second foreground limit).
+#   --hang-timeout
+#              DevTools only: once the tests have started, take the game to hang when none of its logs has
+#              grown for SECONDS, and exit with 8 (default 0: never). In a test plan, whose hung jobs
+#              DevTools ends itself, the longest timeOut of the mod's plans is added to it.
 #
 # The framework (DevTools or RimTest Redux) is detected from the test project's references. The results
-# of a DevTools run are added to .savedatafolder/test-history.jsonl (test_history.py).
+# of a DevTools run are added to .savedatafolder/test-history.jsonl (test_history.py). If run_tests.sh
+# launched the game again after a crash or hang, the results of the runs in the earlier launches are
+# printed too, and the exit code is 2 instead of 0 or 1.
 #
 # Exit codes (for a launch with several runs, 1 if tests of any failed, else 2 if one matched no test):
 #   0    the tests ran and passed
@@ -25,6 +31,7 @@
 #   4    usage error
 #   5    DevTools failed to start (its types didn't load), so no run will happen; the game is still
 #        running, so stop it with games_stop
+#   8    only with --hang-timeout: the game hangs, and is still running
 #   124  timed out; the run may still be going
 #
 # run_tests.sh sets RUN_TESTS_STOP to its stop command, which the messages for 5 and 124 then name
@@ -40,12 +47,14 @@ require_rg
 
 PLAN=false
 TIMEOUT=590
+HANG_TIMEOUT=0
 VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --hang-timeout) HANG_TIMEOUT="${2:?--hang-timeout needs a value}"; shift 2 ;;
+        -h|--help) sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -116,15 +125,45 @@ finished() {
     rg -q "$END_PATTERN" "$LOG" 2>/dev/null
 }
 
-# Prints the result of each run, if there are several.
+# Whether the game hangs, going by how long its logs haven't grown.
+hangs() {
+    local limit=$HANG_TIMEOUT newest is_plan=$PLAN
+    ((limit > 0)) && [[ ! -e "$PENDING" ]] && log_is_current || return 1
+    if [[ "$SEVERAL_RUNS" == true ]]; then
+        is_plan=false
+        [[ "$(rg '^Test run [0-9]+ of [0-9]+: ' "$LOG" | tail -n 1)" != *': test plan '* ]] || is_plan=true
+    fi
+    if [[ "$is_plan" == true ]]; then
+        # 600 is DevTools' default for a job without a timeOut.
+        limit=$((limit + $({ echo 600; rg -oIN --replace '$1' '<timeOut>\s*([0-9]+)' "$PROJECT_DIR/TestPlans" 2>/dev/null || true; } \
+            | sort -n | tail -n 1)))
+    fi
+    newest="$(stat -c %Y "$LOG" "$DIR"/Player*.log 2>/dev/null | sort -n | tail -n 1)"
+    (($(date +%s) - newest >= limit))
+}
+
+# Prints the result of each run, if there are several, those of earlier launches first.
 print_run_results() {
-    [[ "$SEVERAL_RUNS" == true ]] || return 0
-    test_run_results "$LOG" | sed 's/^/  /; s/\t/: /'
+    if [[ "$SEVERAL_RUNS" == true || -d "$DIR/earlier-launches" ]]; then
+        { earlier_test_run_results "$DIR"; latest_test_run_results "$DIR"; } | sed 's/^/  /; s/\t/: /'
+    fi
+}
+
+# Exits with the code $1 for the result of the latest launch, or with 2 if there were earlier ones, which
+# all ended in the middle of a run.
+exit_with_result() {
+    [[ -d "$DIR/earlier-launches" ]] || exit "$1"
+    echo "The game exited early or hung in an earlier launch, whose run is Incomplete above. Logs of the earlier launches: $DIR/earlier-launches"
+    exit 2
 }
 
 echo "Waiting for the $FRAMEWORK $([[ "$PLAN" == true ]] && echo "test plan" || echo "test run") on RimWorld $VERSION ($DIR)"
 deadline=$((SECONDS + TIMEOUT))
 until finished; do
+    if hangs; then
+        echo "The game hangs: none of its logs has grown for at least $HANG_TIMEOUT s."
+        exit 8
+    fi
     if ((SECONDS >= deadline)); then
         if [[ -n "${RUN_TESTS_STOP:-}" ]]; then
             echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with scripts/wait_for_test_runner.sh, or stop it with $RUN_TESTS_STOP."
@@ -190,7 +229,7 @@ fi
 if ! log_is_current || ! rg -q "$END_PATTERN" "$LOG" 2>/dev/null; then
     echo "The game exited (exit code $(cat "$EXITED" 2>/dev/null || echo unknown)) without finishing the run. Last lines of $DIR/Player.log:"
     tail -n 40 "$DIR/Player.log" 2>/dev/null || true
-    if [[ "$SEVERAL_RUNS" == true ]]; then
+    if [[ "$SEVERAL_RUNS" == true || -d "$DIR/earlier-launches" ]]; then
         echo "Test runs that had started:"
         print_run_results
     fi
@@ -210,7 +249,8 @@ fi
 if [[ "$SEVERAL_RUNS" == false ]] && rg -q 'No tests matched the selection' "$LOG" \
     && ! rg -q 'Test (runner|plan) finished\. Result:' "$LOG"; then
     echo "No tests matched the selection. Check the filter's spelling, and whether the fixture is gated on a mod or DLC that isn't in ModsConfig.xml."
-    exit 2
+    print_run_results
+    exit_with_result 2
 fi
 
 # Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
@@ -259,8 +299,9 @@ echo "$summary"
 result="$(rg "$END_PATTERN" "$LOG" | tail -n 1)"
 echo "$result"
 case "$result" in
-    *'Result: Passed'*) exit 0 ;;
-    *'Result: Incomplete'*) exit 2 ;;
+    *'Result: Passed'*) exit_with_result 0 ;;
+    *'Result: Incomplete'*) exit_with_result 2 ;;
 esac
-exit 1
+exit_with_result 1
+exit
 }
