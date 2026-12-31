@@ -33,7 +33,7 @@ An entry holds one rule. Split it if two parts apply in different situations.
 
 ## Samples
 
-Agents copy samples, so a sample follows the rules for mod code in `CLAUDE.md`:
+Agents copy samples, so a sample follows the rules for mod code in `CLAUDE.shared.md`:
 
 - Reach non-public members through `Publicize`, with the item in the sample or the text, and name patched methods with `nameof`.
 - Handle null instead of using `!`, and get the mod's own methods from delegates, not `AccessTools`.
@@ -50,7 +50,7 @@ Agents copy samples, so a sample follows the rules for mod code in `CLAUDE.md`:
 
 Add one when something about the game, Harmony or the build cost time to find out and can come up again in another mod. Before that, search `lore/` for it, and extend the entry that covers it. What only concerns one mod goes in its `CLAUDE.local.md` or a code comment.
 
-Choose the file by what an agent is working on when it needs the entry, as described in the table in `CLAUDE.md`. For a new file, add a row there.
+Choose the file by what an agent is working on when it needs the entry, as described in the table in `CLAUDE.shared.md`. For a new file, add a row there.
 
 Check each claim with the decompiler MCP or the vanilla defs, on 1.6 and 1.7, and add the `checked` comment. Put what is left in `**Unverified:**`.
 

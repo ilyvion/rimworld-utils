@@ -6,7 +6,7 @@ description: "Convert a RimWorld mod project's unit tests from RimTest Redux to 
 
 # Converting a mod's tests from RimTest Redux to DevTools
 
-Converts existing tests only; do not add or change test logic. Everything you need about DevTools itself is in `devtools/` (next to this repo's `CLAUDE.md`; resolve the shared directory as described at the top of `CLAUDE.md`). **Read these in full first:** `devtools/rimtest-translation.md`, `devtools/writing-tests.md` (including "Whitelisting expected log output"), `devtools/project-setup.md`, and "What a test launch does" in `devtools/results.md`. Don't inspect DevTools source unless `devtools/` is silent.
+Converts existing tests only; do not add or change test logic. Everything you need about DevTools itself is in `devtools/` (in the shared directory that the top of `CLAUDE.md` names). **Read these in full first:** `devtools/rimtest-translation.md`, `devtools/writing-tests.md` (including "Whitelisting expected log output"), `devtools/project-setup.md`, and "What a test launch does" in `devtools/results.md`. Don't inspect DevTools source unless `devtools/` is silent.
 
 **Reference conversion:** commit `664429db0cac28af63f208a8c0ae997128a2bb6d` in the RealisticOrbitalTrade repo (`git -C ../RealisticOrbitalTrade show 664429d`) is the finished result of this procedure: two test projects, ~52 files. Look at its csproj, `LoadFolders.xml` and a couple of test-file diffs to compare against yours. Its `Configs/UnitTestConfig.xml` whitelist is superseded: that repo's commit `5835d74` moved it to per-test `[ErrorsAllowed]`/`[WarningsAllowed]` attributes, which is what step 4 uses.
 

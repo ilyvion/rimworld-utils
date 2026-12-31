@@ -6,7 +6,7 @@ description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mo
 
 # Adding a DevTools test project to an existing mod
 
-Sets up an empty, buildable `<Mod>.Tests` project run in-game by DevTools. Writes no test fixtures and changes no mod behavior. Read `devtools/overview.md` and `devtools/project-setup.md` first. They sit in the shared directory next to `CLAUDE.md`; find that directory as described at the top of `CLAUDE.md`.
+Sets up an empty, buildable `<Mod>.Tests` project run in-game by DevTools. Writes no test fixtures and changes no mod behavior. Read `devtools/overview.md` and `devtools/project-setup.md` first. They sit in the shared directory that the top of `CLAUDE.md` names.
 
 **Reference project:** `../RealisticOrbitalTrade` (`Source/RealisticOrbitalTrade.Tests/RealisticOrbitalTrade.Tests.csproj` and `RealisticOrbitalTrade.sln`).
 

@@ -276,6 +276,28 @@ class DoctorTests(unittest.TestCase):
             HARMONY_MOD_DIR=str(self.base),
         )
 
+    def test_mods_with_the_instructions_for_rimworld_utils(self):
+        self.write(self.utils / "CLAUDE.md", "")
+        self.write(self.utils / "CLAUDE.shared.md", "")
+        for name in ("Linked", "Broken"):
+            (self.projects / name).mkdir()
+        self.write(self.projects / "Imports/CLAUDE.md", "# Mod\n\n@../rimworld-utils/CLAUDE.shared.md\n")
+        self.write(self.projects / "Own/CLAUDE.md", "Text.\n")
+        link = self.projects / "Linked/CLAUDE.md"
+        link.symlink_to("../rimworld-utils/CLAUDE.shared.md")
+        self.assert_missing()
+
+        link.unlink()
+        link.symlink_to("../rimworld-utils/CLAUDE.md")
+        (self.projects / "Broken/CLAUDE.md").symlink_to("../rimworld-utils/gone.md")
+        self.write(self.projects / "Imports/CLAUDE.md", "# Mod\n\n@../rimworld-utils/CLAUDE.md\n")
+        self.assert_missing(
+            sometimes=[f"the shared instructions in {name}/CLAUDE.md" for name in ("Broken", "Imports", "Linked")]
+        )
+        self.assertIn(
+            f"ln -sfn ../rimworld-utils/CLAUDE.shared.md {self.projects}/Linked/CLAUDE.md", self.doctor().stdout
+        )
+
     def test_report_scripts(self):
         shutil.rmtree(self.base / ".claude")
         self.assert_missing(sometimes=["the report scripts in ~/.claude"])

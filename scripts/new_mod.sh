@@ -95,9 +95,10 @@ mkdir -p About Common/Defs Common/Languages/English/Keyed Common/Patches "Source
 
 # --- Links to the shared files ---
 
-for file in .editorconfig .mcp.json CLAUDE.md scripts; do
+for file in .editorconfig .mcp.json scripts; do
     ln -s "../rimworld-utils/$file" "$file"
 done
+ln -s ../rimworld-utils/CLAUDE.shared.md CLAUDE.md
 ln -s ../rimworld-utils/mod.code-workspace "$mod.code-workspace"
 ln -s ../../rimworld-utils/launch.json .vscode/launch.json
 ln -s ../../rimworld-utils/tasks.json .vscode/tasks.json

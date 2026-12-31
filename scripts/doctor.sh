@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Lists the programs, game copies and checkouts that the scripts and skills need and this computer doesn't
-# have, with what needs each and how to get it. It checks the computer, not a mod, so it can be called from
-# anywhere, and it changes nothing.
+# have, with what needs each and how to get it, and the mods next to rimworld-utils whose CLAUDE.md doesn't
+# lead to CLAUDE.shared.md. It checks the computer, not a mod, so it can be called from anywhere, and it
+# changes nothing.
 #
 # Usage: scripts/doctor.sh
 #
@@ -138,6 +139,16 @@ gh_logged_in() {
     gh auth status "${options[@]}"
 }
 
+# Whether a mod's CLAUDE.md neither links to or imports the instructions for rimworld-utils itself, nor is a
+# broken link.
+has_mod_instructions() {
+    if [[ -L "$1" ]]; then
+        [[ -e "$1" && ! "$1" -ef "$utils/CLAUDE.md" ]]
+    else
+        [[ "$(<"$1")" != *"@../rimworld-utils/CLAUDE.md"* ]]
+    fi
+}
+
 package="with the system's package manager"
 csharpier="$(sed -n 's/^CSHARPIER=csharpier@//p' "$utils/scripts/build_all.sh")"
 
@@ -225,6 +236,19 @@ if has jq >/dev/null; then
     done < <(jq -r '.mcpServers | to_entries[] | select(.value.command) | [.key, .value.command] | @tsv' \
         "$utils/.mcp.json")
 fi
+
+for instructions in "$checkouts"/*/CLAUDE.md; do
+    if [[ "$instructions" == "$utils/CLAUDE.md" || ! ( -e "$instructions" || -L "$instructions" ) ]]; then
+        continue
+    fi
+    if [[ -L "$instructions" ]]; then
+        correction="ln -sfn ../rimworld-utils/CLAUDE.shared.md $instructions"
+    else
+        correction="import @../rimworld-utils/CLAUDE.shared.md in it instead of @../rimworld-utils/CLAUDE.md"
+    fi
+    check sometimes "the shared instructions in ${instructions#"$checkouts/"}" \
+        "work on that mod by agents" "$correction" has_mod_instructions "$instructions"
+done
 
 if [[ ${#missing_always[@]} -gt 0 ]]; then
     echo "Missing, and needed for every mod:"

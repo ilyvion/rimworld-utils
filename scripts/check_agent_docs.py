@@ -11,7 +11,8 @@ Reports each:
   path in code (`...` or a shell code block) to a file or folder that doesn't exist
   --option after a script's name, in the same command, that the script doesn't contain
   section, named as `file.md`, "Name" or "Name" in `file.md` or the `name` skill's "Name" or "Name" below,
-    that isn't a heading, bold text, a table cell or the start of a list item in that file
+    that isn't a heading, bold text, a table cell or the start of a list item in that file; `CLAUDE.md`
+    means a mod's, which is CLAUDE.shared.md, and `rimworld-utils/CLAUDE.md` the one here
   skill, named as `name` skill or `/name`, that doesn't exist
   path in ${CLAUDE_SKILL_DIR} outside a SKILL.md, where Claude Code doesn't replace it
   lore hint that ~/.claude/hooks/suggest-lore.py can't use
@@ -34,6 +35,7 @@ from urllib.parse import unquote
 # Files without a folder that the docs name but that are in a mod or written during a task.
 OTHER_FILES = {
     "CHANGELOG.md",
+    "CLAUDE.local.md",
     "HANDOVER.md",
     "OPPORTUNITIES.md",
     "README.md",
@@ -48,6 +50,8 @@ PERSONAL_SKILLS = {
     "decompiler-mcp",
     "find-rimworld-mod",
 }
+# What a mod's CLAUDE.md, which the docs name without a folder, links to.
+SHARED_INSTRUCTIONS = "CLAUDE.shared.md"
 # Folders that a mod has its own version of.
 MOD_FOLDERS = {".deps"}
 # Claude Code replaces this in a SKILL.md with the folder that the file is in.
@@ -194,8 +198,9 @@ class Checker:
                     files = [file] if file.is_file() else []
                 else:
                     name = reference.groups()[0 if pattern is SECTIONS_AFTER_DOC_RE else -1]
+                    target = SHARED_INSTRUCTIONS if name == "CLAUDE.md" else name
                     # A missing file is reported where the docs name it in code or a link.
-                    files = [] if name in OTHER_FILES else self.resolve(doc, name, lambda message: None)
+                    files = [] if name in OTHER_FILES else self.resolve(doc, target, lambda message: None)
                 if not files:
                     continue
                 for section in SECTION_RE.findall(reference["sections"]):

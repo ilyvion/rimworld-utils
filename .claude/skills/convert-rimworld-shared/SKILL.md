@@ -20,7 +20,7 @@ Project" launch configuration in VS Code must be able to launch the game against
   to this repo's root — these are known fixed sibling locations per this project family's
   CLAUDE.md, not something to go searching for). If `../rimworld-utils` is missing, stop and
   ask the user — it is the source of truth this whole migration depends on.
-- Read `../rimworld-utils/CLAUDE.md` for the shared conventions, and `../rimworld-utils/README.md`
+- Read `../rimworld-utils/CLAUDE.shared.md` for the shared conventions, and `../rimworld-utils/README.md`
   for the files a converted mod consists of. Prefer what they say over this skill where they
   conflict, and offer to fix the skill.
 - Look at 1-2 sibling mods already on the shared tooling for a living reference of the current

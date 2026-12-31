@@ -177,6 +177,18 @@ class CheckAgentDocsTests(unittest.TestCase):
             '# Doc\n\nSee "Doc" above.',
         )
 
+    def test_looks_up_sections_of_a_mods_instructions_in_the_shared_file(self):
+        self.write("repo/CLAUDE.md", "## Checks\n")
+        self.write("repo/CLAUDE.shared.md", "## Code conventions\n")
+        self.assert_accepted(
+            'CLAUDE.md, "Code conventions"',
+            '`CLAUDE.shared.md`, "Code conventions"',
+            '`rimworld-utils/CLAUDE.md`, "Checks"',
+            "the mod's `CLAUDE.local.md`",
+        )
+        self.assert_problem('`CLAUDE.md`, "Checks"', 'CLAUDE.md has no section "Checks"')
+        self.assert_problem('`CLAUDE.shared.md`, "Checks"', 'CLAUDE.shared.md has no section "Checks"')
+
     def test_checks_sections_named_after_a_skill(self):
         self.write("repo/.claude/skills/run/SKILL.md", "# Run\n\n## Launching\n\n## 2. Stopping the game\n")
         self.assert_accepted(

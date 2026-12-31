@@ -77,7 +77,7 @@ class NewMod(unittest.TestCase):
                 ".mcp.json": UTILS / ".mcp.json",
                 ".vscode/launch.json": UTILS / "launch.json",
                 ".vscode/tasks.json": UTILS / "tasks.json",
-                "CLAUDE.md": UTILS / "CLAUDE.md",
+                "CLAUDE.md": UTILS / "CLAUDE.shared.md",
                 f"{NAME}.code-workspace": UTILS / "mod.code-workspace",
                 "scripts": UTILS / "scripts",
             },

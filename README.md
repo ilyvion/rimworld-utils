@@ -38,7 +38,7 @@ Links to the shared files, which are committed as relative symlinks:
 | --- | --- |
 | `.editorconfig` | `../rimworld-utils/.editorconfig` |
 | `.mcp.json` | `../rimworld-utils/.mcp.json` |
-| `CLAUDE.md` | `../rimworld-utils/CLAUDE.md` |
+| `CLAUDE.md` | `../rimworld-utils/CLAUDE.shared.md` |
 | `scripts` | `../rimworld-utils/scripts` |
 | `<ModName>.code-workspace` | `../rimworld-utils/mod.code-workspace` |
 | `.claude/skills` | `../../rimworld-utils/.claude/skills` |
@@ -90,7 +90,8 @@ Agents drive a running game through GABS, which needs an entry for each mod. The
 
 ## More
 
-- [CLAUDE.md](CLAUDE.md): how to work on a mod: conventions, building and testing
+- [CLAUDE.shared.md](CLAUDE.shared.md): how to work on a mod: conventions, building and testing
+- [CLAUDE.md](CLAUDE.md): how to work on this repository, and which checks a change needs
 - [running-tests.md](running-tests.md) and [tests.md](tests.md): running and writing tests
 - [lore/](lore): pitfalls of RimWorld modding
 - `steam_comment_extractor.py` and `json_to_md.py`: save a Workshop item's comments, and convert them to Markdown

@@ -34,7 +34,7 @@ First find out what the new version is, from its files in the game root and its 
 
 ## Documentation
 
-- `CLAUDE.md`: "RimWorld game installation" (versions, paths, decompiler aliases), "Running the test suite" (which version in-game tests run on), and "Live game checks" (versions).
+- `CLAUDE.shared.md`: "RimWorld game installation" (versions, paths, decompiler aliases), "Running the test suite" (which version in-game tests run on), and "Live game checks" (versions).
 - `running-tests.md`: the default version, and which versions run where.
 - The decompiler MCP: register `Assembly-CSharp.dll` as `rw<X><Y>`, and point `<previous>`'s alias at its new path.
 - The DevTools versions named in this skill and in the `add-devtools-tests` and `rimtest-to-devtools` skills, once DevTools supports the version.
@@ -44,4 +44,4 @@ First find out what the new version is, from its files in the game root and its 
 
 `rg -n '1\.7|v1_7' . -g '!OPPORTUNITIES*'` (with the previous version's number) finds places this list lacks: check whether each means that one version or that version and later. Add missing places to the list.
 
-Run the checks that the "Checking a change here" table in `CLAUDE.local.md` names for the changed files. Then build ilyvion.Laboratory for every version it supports and for `<new>`, since most mods depend on it: it is the first to port.
+Run the checks that the "Checking a change here" table in `rimworld-utils/CLAUDE.md` names for the changed files. Then build ilyvion.Laboratory for every version it supports and for `<new>`, since most mods depend on it: it is the first to port.
