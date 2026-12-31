@@ -123,7 +123,7 @@ In `Configs/UnitTestConfig.xml`, `<writer>` names the class that writes the outp
 Run the tests with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"), which launches the game, waits for the run and prints the result. Read the logs only for what it leaves out:
 
 - **Stack traces**: the lines following each failing line in `Test.log`.
-- **A fixture missing from the results**: discovery errors are `Log.Error` in `Player.log`. Run `rg 'Unable to register|must have 1 public constructor|Unable to fetch parameters' .savedatafolder/<version>/Player.log`.
+- **A fixture missing from the results**: discovery errors are `Log.Error` in `Player.log`. Run `rg 'Unable to register|must have 1 public constructor' .savedatafolder/<version>/Player.log`.
 
 When the lines at the end of a run are missing from `Test.log`:
 
