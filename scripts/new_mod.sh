@@ -175,7 +175,7 @@ cat >"Source/$mod.Tests/$mod.Tests.csproj" <<EOF
         </ProjectReference>
         <ProjectReference
             Include="\$(ProjectDependenciesBasePath)\\Third-Party\\DevTools\\DevTools\\DevTools.csproj"
-            AdditionalProperties="RimWorldVersion=\$(RimWorldVersion);OutDir=\$(MSBuildThisFileDirectory)..\\..\\\$(RimWorldVersion)\\Assemblies\\"
+            AdditionalProperties="RimWorldVersion=\$(RimWorldVersion);OutDir=\$([MSBuild]::NormalizeDirectory('\$(MSBuildThisFileDirectory)..\\..\\\$(RimWorldVersion)\\Assemblies'))"
         >
             <CopyLocal>False</CopyLocal>
             <Private>false</Private>

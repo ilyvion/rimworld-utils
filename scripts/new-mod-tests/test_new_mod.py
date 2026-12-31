@@ -4,6 +4,7 @@
 Usage: scripts/new-mod-tests/test_new_mod.py
 """
 
+import json
 import re
 import subprocess
 import sys
@@ -147,11 +148,32 @@ class NewMod(unittest.TestCase):
             devtools.get("Include"),
             r"$(ProjectDependenciesBasePath)\Third-Party\DevTools\DevTools\DevTools.csproj",
         )
-        self.assertEqual(
-            devtools.get("AdditionalProperties"),
-            r"RimWorldVersion=$(RimWorldVersion);"
-            r"OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies" + "\\",
+
+    def devtools_properties(self, project):
+        """The properties that a test project builds DevTools with, as MSBuild evaluates them."""
+        result = subprocess.run(
+            ["dotnet", "msbuild", "-getItem:ProjectReference", "-p:RimWorldVersion=1.7", project],
+            cwd=self.mod,
+            capture_output=True,
+            text=True,
         )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        references = json.loads(result.stdout)["Items"]["ProjectReference"]
+        [devtools] = [item for item in references if item["Filename"] == "DevTools"]
+        return devtools["AdditionalProperties"]
+
+    def test_all_test_projects_build_devtools_with_the_same_properties(self):
+        # MSBuild builds DevTools once for each distinct text of its properties, in parallel and into the
+        # same obj folder, which can fail with CS2012.
+        self.run_script(NAME)
+        first = f"Source/{NAME}.Tests/{NAME}.Tests.csproj"
+        second = f"Source/{NAME}.Other.Tests/{NAME}.Other.Tests.csproj"
+        (self.mod / second).parent.mkdir()
+        (self.mod / second).write_text(self.read(first), "utf-8")
+        expected = f"RimWorldVersion=1.7;OutDir={self.mod.resolve()}/1.7/Assemblies/"
+        for project in (first, second):
+            with self.subTest(project=project):
+                self.assertEqual(self.devtools_properties(project), expected)
 
     def test_the_source_files_have_filename_and_copyright_headers(self):
         self.run_script(NAME)

@@ -39,7 +39,7 @@ Read `versions/<version>.md`, next to this file, for each version after the sour
 - **GitHub workflows** (`.github/workflows/*.yml`): the shared `build_mod.yml` reads its versions from `<supportedVersions>`, so no change is needed. If they still pass a `rw_versions` list, delete it; the input is ignored.
 - **Csproj conditions**: check every condition on `RimWorldVersion` (`rg -n RimWorldVersion Source -g '*.csproj'` and `Directory.Build.*`) for whether the target belongs in it.
 - **DevTools test projects** (including integration test projects; see `devtools/project-setup.md`). They build tests for the DevTools versions the mod supports, and stay an empty assembly for every other version. If the target is a DevTools version:
-    - Add it to the condition of the `ItemGroup` with the DevTools `ProjectReference`, e.g. `'$(RimWorldVersion)' == '1.6' Or '$(RimWorldVersion)' == '1.7'`. The reference needs `AdditionalProperties="RimWorldVersion=$(RimWorldVersion);OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies\"`.
+    - Add it to the condition of the `ItemGroup` with the DevTools `ProjectReference`, e.g. `'$(RimWorldVersion)' == '1.6' Or '$(RimWorldVersion)' == '1.7'`. The reference needs `AdditionalProperties="RimWorldVersion=$(RimWorldVersion);OutDir=$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies'))"`.
     - Exclude it from the condition of the `<Compile Remove="**/*.cs" />` group, e.g. `'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'`.
     - Update the csproj comments to match (no history narration).
 - **`<Mod>.UnitTests`** (xunit): compare it with `.claude/skills/add-unit-tests/UnitTests.csproj.template`, whose package groups depend on the version.
