@@ -74,8 +74,9 @@
 #
 # and start the game via the MCP `games_start` tool with `launchInputs: {"runTests": true}`. When `--test` is
 # among the forwarded arguments, this script adds `--pid <packageId from About/About.xml>` and
-# writes Configs/$CONFIG_NAME.xml into the installed mod folder (the project's own
-# Configs/$CONFIG_NAME.xml, if any, plus a <log> element) so DevTools writes its Test.log to
+# writes Configs/UnitTestConfig.xml into the installed mod folder (the project's own
+# Configs/UnitTestConfig.xml, if any, plus a <log> element), and likewise TestPlanConfig.xml for
+# `--test-plan` and SmokeTestConfig.xml for `--smoke-test`, so DevTools writes its Test.log to
 # .savedatafolder/<version>/Test.log (next to Player.log). It also keeps timestamped backups of
 # .savedatafolder/<version>/Config/ModsConfig.xml (ModsConfig.xml.bak-*, newest 5) before test
 # runs, and restores the latest one once the game exits, however it exits.
@@ -83,7 +84,7 @@
 # Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being
 # launched, and so are the user's other mods in the mod list or test plan. That build uses OBJ_DIR=obj/agent unless OBJ_DIR is already set (see build.sh).
-# From that build's install step until the game has loaded (for a test plan, until the plan has
+# From that build's install step until the game has loaded (with a test plan, until every test run has
 # finished), the script holds the lock Mods/.install-lock, which other mods' builds wait for before
 # installing: they delete every mod's test assemblies.
 # Under GABS on 1.6, it also replaces a broken library of the installed RimBridgeServer (fix_rimbridge.py).
@@ -166,21 +167,24 @@ if [[ -z "${GAME_LOCK_FD:-}" ]]; then
     }
 fi
 
-TEST_PLAN=""
+# The test runs that the arguments ask DevTools for, in order: the name of each one's test plan, or an
+# empty string for unit or smoke tests.
+TEST_RUNS=()
 # Tests expect English texts, so only live sessions, which GABS starts, get the pseudo-language.
 SKIP_PSEUDO_LANGUAGE=true
 [[ -z "${GABP_SERVER_PORT:-}" ]] || SKIP_PSEUDO_LANGUAGE=false
 for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
     case "${FORWARDED_ARGS[i]}" in
-        --test-plan|-p) TEST_PLAN="${FORWARDED_ARGS[i + 1]:-}"; SKIP_PSEUDO_LANGUAGE=true ;;
-        --test|-t|--smoke-test|-s) SKIP_PSEUDO_LANGUAGE=true ;;
+        --test-plan|-p) TEST_RUNS+=("${FORWARDED_ARGS[i + 1]:-}"); SKIP_PSEUDO_LANGUAGE=true ;;
+        --test|-t|--smoke-test|-s) TEST_RUNS+=(""); SKIP_PSEUDO_LANGUAGE=true ;;
     esac
 done
+TEST_PLAN="$(printf '%s\n' "${TEST_RUNS[@]}" | rg . || true)"
 
 # Before the build, so that the test history names the code that was built. Git may leave a process
 # running (fsmonitor).
 if [[ -z "${SMOKE_SAVE_DIR:-}" ]]; then
-    without_game_lock "$PROJECT_DIR/scripts/test_history.py" launch "$SAVE_DIR" "$GAME_DIR" "$STEAM_COMMON" "$TEST_PLAN" \
+    without_game_lock "$PROJECT_DIR/scripts/test_history.py" launch "$SAVE_DIR" "$GAME_DIR" "$STEAM_COMMON" "${TEST_RUNS[@]}" \
         || echo "Warning: this run's results won't be added to the test history" >&2
 fi
 
@@ -202,7 +206,8 @@ if [[ "$RIMWORLD_VERSION" == 1.6 && -n "${GABP_SERVER_PORT:-}" ]]; then
 fi
 
 RUNNING_TESTS=false
-CONFIG_NAME=UnitTestConfig
+# A test plan's child process runs unit tests, so UnitTestConfig is always written.
+CONFIG_NAMES=(UnitTestConfig)
 HAS_PID=false
 HIDDEN_STATUS=""
 LAUNCH_ENV=()
@@ -212,9 +217,9 @@ LAUNCH_ENV=()
 [[ "$HAS_LOGFILE" == true ]] || LAUNCH_ENV+=(WAYLITH_BACKEND=x11)
 for arg in "${FORWARDED_ARGS[@]}"; do
     case "$arg" in
-        --test|-t) RUNNING_TESTS=true; CONFIG_NAME=UnitTestConfig ;;
-        --test-plan|-p) RUNNING_TESTS=true; CONFIG_NAME=TestPlanConfig ;;
-        --smoke-test|-s) RUNNING_TESTS=true; CONFIG_NAME=SmokeTestConfig ;;
+        --test|-t) RUNNING_TESTS=true ;;
+        --test-plan|-p) RUNNING_TESTS=true; CONFIG_NAMES+=(TestPlanConfig) ;;
+        --smoke-test|-s) RUNNING_TESTS=true; CONFIG_NAMES+=(SmokeTestConfig) ;;
     esac
     [[ "$arg" == "--pid" ]] && HAS_PID=true
 done
@@ -228,10 +233,9 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     # build.sh deletes Configs from the mod folder, so the config is written after it. Test.log is truncated
     # by DevTools at the start of each run; remove it too so a stale one can't be read.
     mkdir -p "$TARGET/Configs"
-    # The project's own Configs/$CONFIG_NAME.xml (optional; DevTools settings such as
+    # The project's own Configs/<name>.xml (optional; DevTools settings such as
     # warningsAllowed/errorsAllowed, without a <log> element) is merged with the log folder.
-    # A test plan's child process runs unit tests, so UnitTestConfig is written alongside.
-    for name in "$CONFIG_NAME" UnitTestConfig; do
+    for name in "${CONFIG_NAMES[@]}"; do
         if [[ -f "$PROJECT_DIR/Configs/$name.xml" ]]; then
             cp "$PROJECT_DIR/Configs/$name.xml" "$TARGET/Configs/$name.xml"
         else
@@ -329,9 +333,11 @@ set_game_command "${GABS_LAUNCH_ARGS[@]}" "${FORWARDED_ARGS[@]}"
 
 # Whether the game still needs its mod's installed files to stay as they are.
 game_is_starting() {
-    if [[ "$RUNNING_TESTS" == true && "$CONFIG_NAME" == TestPlanConfig ]]; then
-        # Each of the plan's jobs starts another game.
-        ! rg -q 'Test plan finished\. Result:' "$SAVE_DIR/Test.log" 2>/dev/null
+    if [[ -n "$TEST_PLAN" ]]; then
+        # Each of a plan's jobs starts another game.
+        local end='Test plan finished'
+        [[ ${#TEST_RUNS[@]} -eq 1 ]] || end='All test runs finished'
+        ! rg -q "$end\. Result:" "$SAVE_DIR/Test.log" 2>/dev/null
     elif [[ "$RUNNING_TESTS" == true ]]; then
         # DevTools creates it once everything has loaded.
         [[ ! -e "$SAVE_DIR/Test.log" ]]
@@ -352,11 +358,11 @@ game_is_starting() {
 }
 
 # Runs in the background with the only open copy of INSTALL_LOCK_FD, so the lock ends when this
-# returns: once the game has started or exited, or, except for a test plan, after 5 minutes.
+# returns: once the game has started or exited, or, except with a test plan, after 5 minutes.
 release_install_lock() {
     local deadline=$((SECONDS + 300))
     while kill -0 "$GAME_PID" 2>/dev/null && game_is_starting; do
-        [[ "$CONFIG_NAME" == TestPlanConfig ]] || ((SECONDS < deadline)) || break
+        [[ -n "$TEST_PLAN" ]] || ((SECONDS < deadline)) || break
         sleep 1
     done
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Finds the user's own mods that another mod needs or is launched with, so build.sh can install them.
 
-Usage: own_mods.py <mod> <version> [--mod-list <ModsConfig.xml>] [--plan <name>]
+Usage: own_mods.py <mod> <version> [--mod-list <ModsConfig.xml>] [--plan <name>]...
 
 Own mods are the git repositories next to <mod> that are built with these scripts. Prints one line
 for each that supports RimWorld <version>, as `<kind><tab><folder>`:
 
   needed   one of <mod>'s own dependencies in its About.xml (not the dependencies' dependencies)
-  listed   any other that is named in the --mod-list file or in the DevTools test plan <name>
+  listed   any other that is named in the --mod-list file or in a DevTools test plan <name>
 
 Exit codes: 0 done, 2 usage error.
 """
@@ -63,7 +63,7 @@ def main():
     parser.add_argument("mod", type=lambda text: Path(text).resolve())
     parser.add_argument("version")
     parser.add_argument("--mod-list", type=Path)
-    parser.add_argument("--plan")
+    parser.add_argument("--plan", action="append", default=[])
     args = parser.parse_args()
 
     about = read_about(args.mod)
@@ -71,8 +71,9 @@ def main():
         return 0
     wanted = dict.fromkeys(dependencies(about, args.version), "needed")
     listed = names_in(args.mod_list) if args.mod_list else []
-    if args.plan and (file := plan_file(args.mod, args.plan)):
-        listed += names_in(file)
+    for plan in args.plan:
+        if file := plan_file(args.mod, plan):
+            listed += names_in(file)
     for name in listed:
         wanted.setdefault(name, "listed")
     wanted.pop(package_id(about), None)

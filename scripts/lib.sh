@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# What several of the scripts need to know about a mod: its config files, default RimWorld version and
-# test framework, and the names of the release markers. Also has the check for ripgrep that every script
+# What several of the scripts need to know about a mod: its config files, default RimWorld version, test
+# framework and test results, and the names of the release markers. Also has the check for ripgrep that every script
 # which uses it makes, and how a script gets to the folder it works on.
 #
 # The functions take the mod's folder or file as an argument, and depend neither on the current folder
@@ -90,6 +90,27 @@ detect_test_framework() {
             return
         fi
     done
+}
+
+# Prints the result of each run in the Test.log $1 of a DevTools launch with several test runs, as
+# "<what it ran>\t<result>", such as "unit tests\tPassed" or "test plan Some\tFailed". The result is
+# Incomplete if no test matched the run's selection or the game exited during the run. Prints nothing if
+# the launch had a single run, and leaves out runs that hadn't started when the game exited.
+test_run_results() {
+    awk '
+        function finish() { if (run != "") print run "\t" result }
+        /^Test run [0-9]+ of [0-9]+: / {
+            finish()
+            run = $0
+            sub(/^[^:]*: /, "", run)
+            sub(/\r$/, "", run)
+            result = "Incomplete"
+            # The jobs of a plan write end lines of their own for their unit tests.
+            end = run ~ /^test plan / ? "Test plan finished. Result: " : "Test runner finished. Result: "
+        }
+        run != "" && index($0, end) == 1 { result = substr($0, length(end) + 1); sub(/\r$/, "", result) }
+        END { finish() }
+    ' "$1"
 }
 
 # The marker file of each release gate → the skill that writes it. bump_check_lib.sh describes them.

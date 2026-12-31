@@ -7,13 +7,14 @@
 #
 #   VERSION    The RimWorld version launched; default RIMWORLD_VERSION from .vscode/build_config.sh,
 #              else 1.7 (the same default gabs-launch.sh uses).
-#   --plan     Wait for a DevTools test plan (the `testPlan` launch input) instead of a test run.
+#   --plan     Wait for a DevTools test plan (the `testPlan` launch input) instead of a test run. Not
+#              needed for a launch with several runs, which it waits for in any case until all have ended.
 #   --timeout  Give up after SECONDS (default 590, under the Bash tool's 600-second foreground limit).
 #
 # The framework (DevTools or RimTest Redux) is detected from the test project's references. The results
 # of a DevTools run are added to .savedatafolder/test-history.jsonl (test_history.py).
 #
-# Exit codes:
+# Exit codes (for a launch with several runs, 1 if tests of any failed, else 2 if one matched no test):
 #   0    the tests ran and passed
 #   1    the tests ran and at least one failed; the failures, the run seed and how often the failed
 #        tests failed in earlier runs are printed
@@ -44,7 +45,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -96,11 +97,29 @@ devtools_failed() {
         && rg -q "$DEVTOOLS_FAILED_PATTERN" "$DIR/Player.log" 2>/dev/null
 }
 
+# Whether the launch has several test runs. DevTools starts the log of such a launch with this line.
+SEVERAL_RUNS=false
+detect_several_runs() {
+    if [[ "$FRAMEWORK" == DevTools && "$SEVERAL_RUNS" == false ]] \
+        && rg -q '^Test run [0-9]+ of [0-9]+: ' "$LOG" 2>/dev/null; then
+        SEVERAL_RUNS=true
+        END_PATTERN='^All test runs finished\. Result:'
+    fi
+}
+
 finished() {
     [[ -e "$FAILED" ]] && return 0
     [[ -e "$EXITED" ]] && return 0
     devtools_failed && return 0
-    [[ ! -e "$PENDING" ]] && log_is_current && rg -q "$END_PATTERN" "$LOG" 2>/dev/null
+    [[ ! -e "$PENDING" ]] && log_is_current || return 1
+    detect_several_runs
+    rg -q "$END_PATTERN" "$LOG" 2>/dev/null
+}
+
+# Prints the result of each run, if there are several.
+print_run_results() {
+    [[ "$SEVERAL_RUNS" == true ]] || return 0
+    test_run_results "$LOG" | sed 's/^/  /; s/\t/: /'
 }
 
 echo "Waiting for the $FRAMEWORK $([[ "$PLAN" == true ]] && echo "test plan" || echo "test run") on RimWorld $VERSION ($DIR)"
@@ -162,6 +181,8 @@ fi
 
 # Also when the game crashed: Test.log then has the fixtures that finished.
 if [[ "$FRAMEWORK" == DevTools ]] && log_is_current; then
+    # The game can have exited before this was looked for.
+    detect_several_runs
     "$PROJECT_DIR/scripts/test_history.py" record "$DIR" \
         || echo "Warning: this run's results weren't added to the test history"
 fi
@@ -169,6 +190,10 @@ fi
 if ! log_is_current || ! rg -q "$END_PATTERN" "$LOG" 2>/dev/null; then
     echo "The game exited (exit code $(cat "$EXITED" 2>/dev/null || echo unknown)) without finishing the run. Last lines of $DIR/Player.log:"
     tail -n 40 "$DIR/Player.log" 2>/dev/null || true
+    if [[ "$SEVERAL_RUNS" == true ]]; then
+        echo "Test runs that had started:"
+        print_run_results
+    fi
     exit 2
 fi
 
@@ -181,13 +206,15 @@ if [[ "$FRAMEWORK" == RimTest ]]; then
     exit 0
 fi
 
-if rg -q 'No tests matched the selection' "$LOG" && ! rg -q 'Test (runner|plan) finished\. Result:' "$LOG"; then
+# With several runs, their results say so.
+if [[ "$SEVERAL_RUNS" == false ]] && rg -q 'No tests matched the selection' "$LOG" \
+    && ! rg -q 'Test (runner|plan) finished\. Result:' "$LOG"; then
     echo "No tests matched the selection. Check the filter's spelling, and whether the fixture is gated on a mod or DLC that isn't in ModsConfig.xml."
     exit 2
 fi
 
 # Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
-# game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
+# test run, and per game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
 # all but failed tests when verboseLogging is off. So the higher count is the right one.
 count() {
     awk -v status="$1" '
@@ -215,6 +242,14 @@ if ((failed > 0)) || rg -q '^\[Failed\]' "$LOG"; then
     "$PROJECT_DIR/scripts/test_history.py" failures "$DIR" \
         || echo "Warning: the failed tests couldn't be looked up in the test history"
 fi
+# DevTools aborts a run whose code throws outside of a test, and says so only here.
+# Its cause can be an inner exception, on the lines before the stack frames.
+awk '
+    /^Exception thrown while running tests/ { show = 1 }
+    /^ *(at |\[Ref )/ { show = 0 }
+    show
+' "$LOG"
+print_run_results
 summary="Passed: $passed, Failed: $failed"
 for status in Skipped Canceled NotRun Pending; do
     number="$(count "$status")"
@@ -223,8 +258,9 @@ done
 echo "$summary"
 result="$(rg "$END_PATTERN" "$LOG" | tail -n 1)"
 echo "$result"
-if [[ "$result" == *'Result: Passed'* ]]; then
-    exit 0
-fi
+case "$result" in
+    *'Result: Passed'*) exit 0 ;;
+    *'Result: Incomplete'*) exit 2 ;;
+esac
 exit 1
 }

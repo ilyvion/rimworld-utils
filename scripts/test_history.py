@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Keeps a history of the results of a mod's DevTools test runs, and lists slow and flaky tests.
 
-Usage: test_history.py launch SAVE_DIR GAME_DIR STEAM_COMMON [PLAN]
+Usage: test_history.py launch SAVE_DIR GAME_DIR STEAM_COMMON [PLAN]...
        test_history.py record SAVE_DIR
        test_history.py failures SAVE_DIR
        test_history.py slowest SAVE_DIR [COUNT]
        test_history.py flaky SAVE_DIR
 
   launch    gabs-launch.sh runs this before it builds the mod. Notes the time, the mod's commit, whether
-            its working tree has changes, a fingerprint of the code, the game and the active mods, and the
-            test plan in SAVE_DIR/test-launch.json. GAME_DIR is the folder of the game that is launched,
-            STEAM_COMMON the steamapps/common folder next to the Workshop's.
+            its working tree has changes, and for each test run of the launch a fingerprint of the code, the
+            game and the active mods, and the test plan in SAVE_DIR/test-launch.json. GAME_DIR is the folder
+            of the game that is launched, STEAM_COMMON the steamapps/common folder next to the Workshop's.
+            There is one PLAN for each run, in order: the name of its test plan, or an empty text for a run
+            without one. Without any, there is one run without a plan.
   record    wait_for_test_runner.sh runs this once a run has ended. Adds the results in SAVE_DIR/Test.log
             to the history and deletes test-launch.json, so that a run is added only once. Without that
             file, it does nothing.
@@ -26,7 +28,7 @@ Usage: test_history.py launch SAVE_DIR GAME_DIR STEAM_COMMON [PLAN]
 SAVE_DIR is the mod's .savedatafolder/<version>. The history is .savedatafolder/test-history.jsonl, with
 one JSON object per test and run:
 
-  started   when the run was launched (UTC); the same for all tests of a run
+  started   when the game was launched (UTC); the same for all tests of a launch
   version   RimWorld version
   commit    the mod's commit, or null outside a Git repository
   dirty     whether the working tree had changes, untracked files included and documentation excluded
@@ -58,6 +60,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -72,6 +75,9 @@ MAX_FAILURES = 20
 MAX_SEEDS = 5
 # Mostly what bump_check_fingerprint in bump_check_lib.sh leaves out, and the copies report.py keeps.
 NOT_CODE = (".savedatafolder", "*.md", "*.md.orig", "*SteamDescription.txt")
+# DevTools writes this line before each run, if the launch has more than one.
+RUN_START = re.compile(r"^Test run \d+ of \d+: .*\n", re.MULTILINE)
+RUN_PLAN = re.compile(r"Test run \d+ of \d+: test plan ")
 SEED = re.compile(r"Starting tests with seed: (\d+)")
 RESULT = re.compile(
     r"(--\t)?\[(Passed|Failed|Skipped|Canceled|NotRun|Pending)\] +(.+?) \((\d+) ms\)(?:  .*)?"
@@ -104,16 +110,10 @@ def run_fingerprint(project, save_dir, game, steam_common, plan):
     others = sorted(line.split("\t", 1)[1] for line in own_mods.stdout.splitlines())
     fingerprints = []
     for folder in [str(project), *others]:
-        result = subprocess.run(
-            ["bash", "-c", 'source "$1" && bump_check_fingerprint', "bash", str(SCRIPTS / "bump_check_lib.sh")],
-            cwd=folder,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
+        fingerprint = code_fingerprint(folder)
+        if fingerprint is None:
             return None
-        fingerprints.append(result.stdout.strip())
+        fingerprints.append(fingerprint)
     abouts = [read_about(Path(folder)) for folder in [project, *others]]
     own_ids = {package_id(about) for about in abouts if about is not None}
     try:
@@ -124,6 +124,21 @@ def run_fingerprint(project, save_dir, game, steam_common, plan):
     return hashlib.sha1("\n".join(fingerprints).encode()).hexdigest()[:16]
 
 
+# The runs of a launch mostly have the same mods.
+@lru_cache(maxsize=None)
+def code_fingerprint(folder):
+    """Identifies the code of the mod in a folder, or returns None."""
+    result = subprocess.run(
+        ["bash", "-c", 'source "$1" && bump_check_fingerprint', "bash", str(SCRIPTS / "bump_check_lib.sh")],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+@lru_cache(maxsize=None)
 def files_hash(folder):
     """Identifies the names and contents of a folder's files, leaving out .git."""
     digest = hashlib.sha1()
@@ -175,7 +190,7 @@ def environment(project, save_dir, game, steam_common, plan, own_ids):
     return lines
 
 
-def launch(save_dir, game, steam_common, plan=""):
+def launch(save_dir, game, steam_common, *plans):
     project = save_dir.parent.parent
     status = git(project, "status", "--porcelain", "--", ".", *(f":(exclude){path}" for path in NOT_CODE))
     info = {
@@ -183,15 +198,24 @@ def launch(save_dir, game, steam_common, plan=""):
         "version": save_dir.name,
         "commit": git(project, "rev-parse", "--verify", "HEAD"),
         "dirty": bool(status),
-        "fingerprint": run_fingerprint(project, save_dir, Path(game), Path(steam_common), plan),
+        "runs": [
+            {
+                "fingerprint": run_fingerprint(project, save_dir, Path(game), Path(steam_common), plan),
+                **({"plan": plan} if plan else {}),
+            }
+            for plan in plans or [""]
+        ],
     }
-    if plan:
-        info["plan"] = plan
     (save_dir / "test-launch.json").write_text(json.dumps(info), encoding="utf-8")
 
 
+def split_runs(log):
+    """The part of a Test.log's text that belongs to each run, in order."""
+    return RUN_START.split(log)[1:] or [log]
+
+
 def parse(log, is_plan):
-    """Returns a dictionary for each test, and each fixture that failed by itself, in the text of a Test.log."""
+    """Returns a dictionary for each test, and each fixture that failed by itself, in the text of a run."""
     tests = []
     seed = fixture = None
     without_job = 0
@@ -230,8 +254,12 @@ def record(save_dir):
     except FileNotFoundError:
         return
     log = (save_dir / "Test.log").read_text(encoding="utf-8-sig", errors="replace")
+    runs = info.pop("runs")
+    # After a crash, the log lacks the runs that hadn't started.
     lines = [
-        json.dumps({**info, **test}, ensure_ascii=False) + "\n" for test in parse(log, "plan" in info)
+        json.dumps({**info, **run, **test}, ensure_ascii=False) + "\n"
+        for run, part in zip(runs, split_runs(log))
+        for test in parse(part, "plan" in run)
     ]
     file = history_file(save_dir)
     with open(file, "a", encoding="utf-8") as history:
@@ -343,7 +371,10 @@ def failures(save_dir):
         return 0
     latest = [test for test in tests if test["started"] == tests[-1]["started"]]
     log = (save_dir / "Test.log").read_text(encoding="utf-8-sig", errors="replace")
-    logged = parse(log, "plan" in latest[0])
+    parts = split_runs(log)
+    # A log with one run doesn't say whether it is of a plan.
+    plans = [RUN_PLAN.match(start) for start in RUN_START.findall(log)] or ["plan" in latest[0]]
+    logged = [test for part, plan in zip(parts, plans) for test in parse(part, bool(plan))]
     info = ("started", "version", "commit", "dirty", "fingerprint", "plan")
     if logged != [{key: value for key, value in test.items() if key not in info} for test in latest]:
         return 0
@@ -425,7 +456,7 @@ def main():
     if args and args[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
-    least, most = {"launch": (4, 5), "slowest": (2, 3)}.get(args[0] if args else "", (2, 2))
+    least, most = {"launch": (4, len(args)), "slowest": (2, 3)}.get(args[0] if args else "", (2, 2))
     if not least <= len(args) <= most or args[0] not in commands:
         print(__doc__.strip(), file=sys.stderr)
         return 4

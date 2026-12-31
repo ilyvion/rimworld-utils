@@ -10,18 +10,20 @@
 #                                 .claude/skills link, which otherwise decides it. The current folder
 #                                 never does.
 #
-#   plan                          List the command for each run still to do, and all recorded results.
+#   plan                          List the commands for the runs still to do, and all recorded results.
+#                                 One command does all of a version's in-game runs.
 #   run all unit                  Run the unit tests on every supported version with
 #                                 scripts/run_unit_tests.sh and record their result.
 #   run <version> smoke [--timeout SECONDS]
 #                                 Do a smoke run with scripts/smoke.sh and record its result.
-#   run <version> <run> [--timeout SECONDS]
-#                                 Run it with scripts/run_tests.sh and record its result. <run> is
-#                                 `suite` or `plan:<Name>`. Other options of the two scripts, such as
-#                                 --wait, are passed on too.
-#   wait <version> <run> [--timeout SECONDS]
-#                                 Wait again for a run that timed out, with
-#                                 scripts/wait_for_test_runner.sh, and record its result.
+#   run <version> <run>... [--timeout SECONDS]
+#                                 Run them with scripts/run_tests.sh, all in one launch of the game, and
+#                                 record the result of each. <run> is `suite` or `plan:<Name>`. Other
+#                                 options of the two scripts, such as --wait, are passed on too.
+#   wait <version> <run>... [--timeout SECONDS]
+#                                 Wait again for a launch that timed out, with
+#                                 scripts/wait_for_test_runner.sh, and record its results. Takes the same
+#                                 runs as the `run` command that started it.
 #   skip <version> <run> <reason> Record a run as skipped (only with the user's agreement).
 #   status                        Show recorded results; exits 0 only when every run passed or
 #                                 was skipped on the current code.
@@ -40,7 +42,8 @@
 #
 # Every launch replaces the logs in .savedatafolder/<version>/ (.savedatafolder/smoke/<version>/ for a
 # smoke run), so when a run that starts the game ends, its logs are copied to .savedatafolder/bump-check-full-suite-logs/<version>-<run>/<date and time>/ (with
-# `plan_` for `plan:`). The newest 5 copies of each run are kept.
+# `plan_` for `plan:`). For a launch with several runs, <run> is `several`. The newest 5 copies of each are
+# kept.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -271,6 +274,33 @@ save_logs() {
     done
 }
 
+# Records the results of a launch with several runs, whose script ended with the exit code $2, then exits
+# with that code.
+record_several() {
+    local version="$1" status="$2" run result results=""
+    shift 2
+    # Otherwise the launch has no log of its own, or its runs may still be going.
+    [[ ! "$status" =~ ^[012]$ ]] || results="$(test_run_results ".savedatafolder/$version/Test.log" 2>/dev/null || true)"
+    for run in "$@"; do
+        case "$status" in
+            0) result=Passed ;;
+            1 | 2)
+                result="$(awk -F'\t' -v run="$run" '
+                    $1 == "unit tests" && run == "suite" || "plan:" substr($1, 11) == run && $1 ~ /^test plan / { print $2 }
+                ' <<<"$results")"
+                ;;
+            3) record "$version" "$run" failed "launch or build failed"; continue ;;
+            *) echo "Not recorded: $run has no result yet (exit code $status)."; continue ;;
+        esac
+        case "$result" in
+            Passed) record "$version" "$run" passed ;;
+            Failed) record "$version" "$run" failed "tests failed" ;;
+            *) record "$version" "$run" failed "run didn't finish" ;;
+        esac
+    done
+    exit "$status"
+}
+
 # Records the exit code of the script that ran the tests as the run's result, then exits with it.
 record_status() {
     local version="$1" run="$2" status="$3"
@@ -347,24 +377,42 @@ case "$command" in
         [[ ${#SMOKE_VERSIONS[@]} -eq 0 ]] || echo "Smoke run versions: ${SMOKE_VERSIONS[*]}"
         echo "Code fingerprint: $FINGERPRINT"
         echo
-        echo "Runs still to do, one at a time:"
-        remaining=0
+        echo "Commands for the runs still to do, one at a time:"
+        commands=()
+        in_game=""
         while read -r version run; do
             is_done "$version" "$run" && continue
-            echo "  $SELF run $version $run"
-            remaining=$((remaining + 1))
+            if [[ "$run" == unit || "$run" == smoke ]]; then
+                commands+=("run $version $run")
+            elif [[ "$in_game" == "$version" ]]; then
+                commands[-1]+=" $(printf %q "$run")"
+            else
+                commands+=("run $version $(printf %q "$run")")
+                in_game="$version"
+            fi
         done < <(runs)
-        [[ "$remaining" -gt 0 ]] || echo "  (none; write the marker with: $SELF finish)"
+        [[ ${#commands[@]} -eq 0 ]] || printf "  $SELF %s\n" "${commands[@]}"
+        [[ ${#commands[@]} -gt 0 ]] || echo "  (none; write the marker with: $SELF finish)"
         echo
         echo "Recorded results:"
         show_status || true
         ;;
     run | wait)
         require_tests
-        version="${1:?usage: $command <version> <run> [--timeout SECONDS]}"
-        run="${2:?usage: $command <version> <run> [--timeout SECONDS]}"
-        shift 2
-        valid_run "$version" "$run"
+        version="${1:?usage: $command <version> <run>... [--timeout SECONDS]}"
+        run="${2:?usage: $command <version> <run>... [--timeout SECONDS]}"
+        shift
+        requested=()
+        while [[ $# -gt 0 && "$1" != -* ]]; do
+            valid_run "$version" "$1"
+            requested+=("$1")
+            shift
+        done
+        [[ ${#requested[@]} -gt 0 ]] || valid_run "$version" "$run"
+        if [[ ${#requested[@]} -gt 1 && " ${requested[*]} " =~ \ (unit|smoke)\  ]]; then
+            echo "Only the suite and test plans can share a launch." >&2
+            exit 4
+        fi
         if [[ "$run" == unit && ("$command" == wait || $# -gt 0) ]]; then
             echo "The unit tests can't be waited for and take no options; use: $SELF run all unit" >&2
             exit 4
@@ -382,7 +430,13 @@ case "$command" in
             scripts/smoke.sh "$@" "$version"
         elif [[ "$command" == run ]]; then
             run_args=()
-            [[ "$run" == plan:* ]] && run_args+=(--plan "${run#plan:}")
+            for name in "${requested[@]}"; do
+                if [[ "$name" == plan:* ]]; then
+                    run_args+=(--plan "${name#plan:}")
+                else
+                    run_args+=(--suite)
+                fi
+            done
             scripts/run_tests.sh "${run_args[@]}" "$@" "$version"
         else
             wait_args=()
@@ -392,9 +446,11 @@ case "$command" in
         fi
         status=$?
         set -e
+        [[ ${#requested[@]} -eq 1 ]] || run=several
         if [[ "$run" != unit && "$status" =~ ^[01235]$ || "$run" == smoke && "$status" == 124 ]]; then
             save_logs "$version" "$run" "$started" || echo "Could not save the logs of this run." >&2
         fi
+        [[ "$run" != several ]] || record_several "$version" "$status" "${requested[@]}"
         record_status "$version" "$run" "$status"
         ;;
     skip)

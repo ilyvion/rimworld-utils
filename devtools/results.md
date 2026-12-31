@@ -27,9 +27,9 @@
 ```
 (Field names are the public fields of `TestConfig`/`Logger.Config`; the file is optional, defaults apply when absent. It is loaded with `DirectXmlLoader`. The `Type`-valued fields, `writer` and `report`, are _(unverified in a live run)_.)
 
-- The first logger instance (mutex owner) truncates `Test.log` at the start of each run (`FileMode.Create`); a second concurrent game instance appends. A test plan's child process never takes ownership, so it always appends.
+- The first logger instance (mutex owner) truncates `Test.log` at the start of a launch's first run (`FileMode.Create`); its later runs and a second concurrent game instance append. A test plan's child process never takes ownership, so it always appends.
 - Messages are dropped once the file exceeds `maxFileSize` (10 MB) and **`Logger.Write` also drops every message if the log file does not exist** (`Logging/Logger.cs`).
-- `TextLogWriter` writes every line to the file immediately (`AutoFlush`). If the game crashes or the coroutine dies mid-run, completed fixtures are in the file but nothing marks the run as incomplete.
+- `TextLogWriter` writes every line to the file immediately (`AutoFlush`). If the game crashes mid-run, completed fixtures are in the file but nothing marks the run as incomplete.
 
 ## Exact output format (`Test.LogResults`, `Test.StatusMessage`)
 
@@ -65,7 +65,32 @@ Failed line shape (fixture line and each failing test line):
   - Logged warning/error: `TestContext` `Test.Fail`, `FailLabel` `Logged error not whitelisted for tests.` (or `warning`), `FailMessage` = `"{log text}"` + newline + Unity stack trace.
 - Failure info propagates upward: the fixture's line shows the last failure recorded in its children; a failing test therefore appears twice (fixture line, test line). If the fixture failed before its tests, by what its scene change or `[OneTimeSetUp]` logged, its line shows that failure instead. A fixture that failed outside its tests is a `[Failed]` line without a failed test below it.
 - Skips/cancels via `Test.Skip`/`Test.Cancel` are logged only at verbose level (`[Skipped]`, `[Canceled]`); they are not failures.
-- With `--exit` (see `launching.md`) the last line written is `Test runner finished. Result: Passed` or `Test runner finished. Result: Failed` (`TestFixtureManager.OnTestRunnerEnd`/`SmokeTestManager.OnTestRunnerEnd`; `Failed` = any fixture status `Failed`). `TestPlanManager.OnTestRunnerEnd` writes a distinct `Test plan finished. Result: Passed|Failed` line instead, for the plan's own overall result — see `test-plans.md`, "Test plans in agent sessions", for why a plan needs its own marker.
+- With `--exit` (see `launching.md`) the last line written is `Test runner finished. Result: Passed` or `Test runner finished. Result: Failed` (`TestRunSequence`; `Failed` = any fixture status `Failed`, or the run was aborted). A test plan writes a distinct `Test plan finished. Result: Passed|Failed` line instead, for the plan's own overall result — see `test-plans.md`, "Test plans in agent sessions", for why a plan needs its own marker.
+- An exception that escapes the runner (a throwing fixture constructor) aborts the run: `Exception thrown while running tests, the run was aborted.` and the exception are written to `Test.log` and `Player.log`, and the run's result is `Failed`.
+
+### Several runs in one launch
+
+With more than one run on the command line (`launching.md`), each run's part of `Test.log` is what the run would write by itself, after a line that names it. One more line ends the launch:
+```
+{date}
+<blank>
+Test run 1 of 2: unit tests
+<blank>
+Starting tests with seed: {seed}
+...
+Test runner finished. Result: Passed
+{date}
+<blank>
+Test run 2 of 2: test plan {Name}
+<blank>
+...
+Test plan finished. Result: Failed
+All test runs finished. Result: Failed
+```
+- The names are `unit tests`, `smoke tests` and `test plan <Name>`.
+- `All test runs finished. Result:` is `Failed` if any run failed, else `Incomplete` if no test matched a run's filter, else `Passed`. That run has the line `No tests matched the selection.` and no end line.
+- The end lines, also this one, are only written with `--exit`.
+- `maxFileSize` applies to the whole file.
 
 The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> Passed[, <S> Skipped.]` line before the end line, counting the tests that ran (not those of a fixture whose scene change, pre-test actions or `[OneTimeSetUp]` failed). Other counts must be derived by grepping lines, or by a markdown report (below).
 
@@ -73,12 +98,12 @@ The only per-run totals are the `Tests finished in <ms> ms with <F> Failed, <P> 
 
 | Mechanism | Detail |
 |---|---|
-| **Process exit code** | With `--exit` (or `-NoWindow`), `Application.Quit(1)` if any fixture failed else `Application.Quit(0)` (`TestFixtureManager.cs`, `SmokeTestManager.cs`, `TestPlanManager.cs`), and `Application.Quit(2)` when there is nothing to run (`CommandRunner.NothingToRun`): no loaded mod has the `--pid`, the mod has no tests of the requested kind, the plan name is missing or unknown, the filter doesn't parse, the test file can't be read, or no test matches. Exit code 2 writes no `Test runner finished` line; the reason is a `Log.Error` in `Player.log`. Exit code 0 or 1 is only reached if the runner completes; a crash or an exception escaping the runner coroutine (e.g. a throwing fixture constructor) leaves the game running with no end line. |
+| **Process exit code** | With `--exit` (or `-NoWindow`), the game quits once, after the last run: `Application.Quit(1)` if any fixture failed or a run was aborted, else `Application.Quit(0)` (`TestRunSequence.cs`), and `Application.Quit(2)` when there is nothing to run, or nothing in one of several runs (`CommandRunner.NothingToRun`): no loaded mod has the `--pid`, the mod has no tests of the requested kind, the plan name is missing or unknown, the filter doesn't parse, the test file can't be read, or no test matches. Exit code 2 writes no `Test runner finished` line; the reason is a `Log.Error` in `Player.log`. A crash writes no end line. |
 | **Auto-run + auto-quit CLI** | `--pid <packageId> --test [--where "<expr>"] --exit` (details in `launching.md`). |
 | **Custom log output** | `ILogWriter` (`PostInit`, `Flush`, `WriteLine(string)`, `Dispose`; public ctor taking `Logger`) chosen via `<log><writer>`; see custom output below. |
 | **Custom report** | `ITestReport.Tabulate(string directoryPath, List<ITestGroup> modules)` via `<log><report>`; built-in `DevTools.Testing.MarkdownReport` writes `<folder>/test-report.md` (UTF-8 with BOM, overwritten each run, only for the unit-test manager, at run end before exit). |
 | **In-process API** | `TestRunner.Active` / `TestRunner.Current` (public static), `event Action<bool> TestRunner.OnTestRunnerStateChange` (true at start, false at end), `Test.GetGroups(ITestManager)` (tree of `ITestGroup` with `Status`, `FailMessage`, `Exception`, `StackTrace`, `Duration`). Obtaining the manager instance requires `DevHarmony.GetDevTool<TestFixtureManager>(mod)` (internal class; needs Krafs.Publicizer or a bridge that can evaluate reflection). There is no built-in GABP/RimBridge endpoint. |
-| **TCP result stream** | 1.7 only. With `--port <port> --session <id>`, `TcpBridge` connects to `127.0.0.1:<port>` and writes one JSON `TestMessage` per line: a `TestResult` (`MessageType` 1) per finished test with `SessionId`, `Name`, `FullName`, `Source`, `Status`, `Duration` (ms), `Message` (the `FailLabel` and `FailMessage`), `StackTrace` (tests skipped because their fixture failed before they could run are sent as `Skipped`, with the fixture's failure as `Message`; a fixture that failed without a failed test is sent as a `Failed` result of its own, after its tests, with the fixture's `FullName`), then a `SessionComplete` (2) with the total `Duration`. Used by `DevTools.TestAdapter`. |
+| **TCP result stream** | 1.7 only. With `--port <port> --session <id>`, `TcpBridge` connects to `127.0.0.1:<port>` and writes one JSON `TestMessage` per line: a `TestResult` (`MessageType` 1) per finished test with `SessionId`, `Name`, `FullName`, `Source`, `Status`, `Duration` (ms), `Message` (the `FailLabel` and `FailMessage`), `StackTrace` (tests skipped because their fixture failed before they could run are sent as `Skipped`, with the fixture's failure as `Message`; a fixture that failed without a failed test is sent as a `Failed` result of its own, after its tests, with the fixture's `FullName`), then, after the last run, a `SessionComplete` (2) with the total `Duration`. Used by `DevTools.TestAdapter`. |
 | Files other than `Test.log` and `test-report.md` | Only the test manifest `LoadedTestCases-<Assembly>.json` (`DataWriter.cs`, under `Environment.SpecialFolder.ApplicationData` + `Ludeon Studios/RimWorld by Ludeon Studios/DevTools`), written by `--test-discovery`. No XML/JUnit output. |
 
 `MarkdownReport` output includes the grep-able summary sentence
@@ -100,18 +125,19 @@ Run the tests with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"),
 
 When the lines at the end of a run are missing from `Test.log`:
 
-- Both the summary and the end line: the runner coroutine was aborted by an unhandled exception (a fixture constructor throws), the game crashed or hung, the log file is over `maxFileSize`, or there was nothing to run (exit code 2).
+- Both the summary and the end line: the game crashed or hung, the log file is over `maxFileSize`, or there was nothing to run (exit code 2).
+- Only the summary: an exception aborted the run; it is in `Test.log` before the end line.
 - Only the end line: the run had no `--exit`. The runner then opens the Test Explorer window and the game keeps running.
 
 ## What a test launch does (`run_tests.sh`)
 
-`scripts/run_tests.sh` (CLAUDE.md, "Running the test suite") runs `gabs-launch.sh --rimworld-version <version>` with `--test --exit`, `--test-plan <name> --exit` and/or `--where <filter>`, and waits for the result. Without a version it uses `RIMWORLD_VERSION` from `.vscode/build_config.sh` (default `1.7`).
-- `gabs-launch.sh` forwards those args to the game; when `--test` is present it adds `--pid <packageId from About/About.xml>`, writes `<installed mod folder>/Configs/UnitTestConfig.xml` (the project's own `Configs/UnitTestConfig.xml` if present, plus `<log><folder>.savedatafolder/<version></folder></log>`), and deletes any old `Test.log`. On 1.7 it also adds `-NoWindow`, which DevTools treats as `--exit`. Results: `.savedatafolder/<version>/Test.log`, next to `Player.log`.
+`scripts/run_tests.sh` (CLAUDE.md, "Running the test suite") runs `gabs-launch.sh --rimworld-version <version>` with `--exit`, `--test`, `--where <filter>` and a `--test-plan <name>` for each plan, as its options ask for, and waits for the result. Without a version it uses `RIMWORLD_VERSION` from `.vscode/build_config.sh` (default `1.7`).
+- `gabs-launch.sh` forwards those args to the game; when `--test` is present it adds `--pid <packageId from About/About.xml>`, writes `<installed mod folder>/Configs/UnitTestConfig.xml` (the project's own `Configs/UnitTestConfig.xml` if present, plus `<log><folder>.savedatafolder/<version></folder></log>`), and also `TestPlanConfig.xml` or `SmokeTestConfig.xml` for a launch with those runs, and deletes any old `Test.log`. On 1.7 it also adds `-NoWindow`, which DevTools treats as `--exit`. Results: `.savedatafolder/<version>/Test.log`, next to `Player.log`.
 - `build.sh` (which `gabs-launch.sh` runs first) deletes every `DevTools.dll` and `*.Tests.dll` in the `Mods` folder (only in the mod's own folder when `TARGET`'s parent isn't named `Mods`) before installing the mod, and afterwards deletes the mod's own test assemblies for versions other than the one built (`Integrations` is copied with every version's folder). The only ones left are those of the mod and version just built:
     - The game uses the first `DevTools.dll` it finds in the active mods, so a stale copy from another mod would otherwise be able to handle the command line.
     - A `*.Tests.dll` without a `DevTools.dll` aborts game startup on 1.7: `DefOfHelper.RebindAllDefOfs` throws `TypeLoadException: Could not load type 'DevTools.Testing.TestFixtureAttribute'`, the game resets `ModsConfig.xml` to Core and the DLCs, and the main menu is a black window.
-    - Installing waits for the lock `Mods/.install-lock`, printing `Waiting for <mod> on RimWorld <version> (<folder>), which is being installed or started`. `gabs-launch.sh` holds it from its build's install step until the game has loaded (at most 5 minutes), or until a test plan has finished, so another mod's build can't delete the test assemblies of a game that is still starting, or replace a mod it is about to load.
+    - Installing waits for the lock `Mods/.install-lock`, printing `Waiting for <mod> on RimWorld <version> (<folder>), which is being installed or started`. `gabs-launch.sh` holds it from its build's install step until the game has loaded (at most 5 minutes), or, with a test plan, until all runs have finished, so another mod's build can't delete the test assemblies of a game that is still starting, or replace a mod it is about to load.
     - Only one mod's tests are installed at a time. Other mods, and other versions of the same mod, need a rebuild before their tests run again. This includes RimTest Redux test assemblies, which are also named `*.Tests.dll`.
 - The old `Test.log` stays in place while `gabs-launch.sh` builds, and `run_tests.sh` ignores it; never delete a log yourself.
-- Read the result: last line `Test runner finished. Result: Passed|Failed`, after the counts `run_tests.sh` prints: `Passed: <n>, Failed: <n>`, then `Skipped`, `Canceled`, `NotRun` and `Pending` when not zero (a plan's add up its jobs and their tests). Counts from the log via `rg -c --include-zero '<pattern>' .savedatafolder/<version>/Test.log` with the pattern `^--\t\[Passed\]` or `^--\t\[Failed\]` (tests) or `^\[Failed\]` (fixtures); failure detail follows each `[Failed]` line. With filters or `Test.Skip`, compare counts to the `[Test]` count in source.
+- Read the result: last line `Test runner finished. Result: Passed|Failed` (for several runs `All test runs finished. Result: Passed|Failed|Incomplete`), after the counts `run_tests.sh` prints: `Passed: <n>, Failed: <n>`, then `Skipped`, `Canceled`, `NotRun` and `Pending` when not zero (a plan's add up its jobs and their tests). Counts from the log via `rg -c --include-zero '<pattern>' .savedatafolder/<version>/Test.log` with the pattern `^--\t\[Passed\]` or `^--\t\[Failed\]` (tests) or `^\[Failed\]` (fixtures); failure detail follows each `[Failed]` line. With filters or `Test.Skip`, compare counts to the `[Test]` count in source.
 - `warningsAllowed`/`errorsAllowed` entries are regexes matched against the logged text (a partial match is enough).

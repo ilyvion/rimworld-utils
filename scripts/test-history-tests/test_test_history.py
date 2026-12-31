@@ -166,7 +166,8 @@ class TestHistory(unittest.TestCase):
         folders = (str(self.save_dir), str(self.game), str(self.common))
         result = self.run_script("test_history.py", "launch", *folders, *plan)
         self.assertEqual(result.returncode, 0, result.stdout)
-        return json.loads((self.save_dir / "test-launch.json").read_text())["fingerprint"]
+        (run,) = json.loads((self.save_dir / "test-launch.json").read_text())["runs"]
+        return run["fingerprint"]
 
     def commit_all(self, repository):
         self.git("init", "-q", str(repository))
@@ -401,6 +402,63 @@ class TestHistory(unittest.TestCase):
             [(r["plan"], r["job"], r["seed"], r["test"]) for r in self.records()],
             [("Other", "With Multiplayer", 1, "A"), ("Other", "Alone", 2, "A")],
         )
+
+    def several_runs(self, *runs, end=""):
+        """The log of a launch with several runs, given as (description, outcome of the test A)."""
+        text = ""
+        for index, (description, outcome) in enumerate(runs):
+            text += (
+                f"12/28/2026 15:09\n\nTest run {index + 1} of {len(runs)}: {description}\n\n"
+                f"Starting tests with seed: {index}\n\n"
+            )
+            tests = (
+                f"[{outcome}]    FooTests (1 ms)\n--\t[{outcome}]    A (1 ms)\n\n"
+                f"Test runner finished. Result: {outcome}\n"
+            )
+            if description.startswith("test plan "):
+                tests += (
+                    f"[{outcome}]    Job (9 ms)\n--\t[{outcome}]    WaitForProcess (9 ms)\n\n"
+                    f"Test plan finished. Result: {outcome}\n"
+                )
+            text += tests
+        return text + end
+
+    def test_the_runs_of_one_launch_are_recorded_like_separate_ones(self):
+        for name in ("One", "Two"):
+            self.write(
+                self.mod / f"TestPlans/{name}.xml",
+                f"<TestPlan><name>{name}</name><mods><li>other.{name.lower()}</li></mods></TestPlan>",
+            )
+        self.commit_all(self.mod)
+        expected = [self.fingerprint(), self.fingerprint("One"), self.fingerprint("Two")]
+        self.assertEqual(len(set(expected)), 3)
+        log = self.several_runs(
+            ("unit tests", "Passed"),
+            ("test plan One", "Failed"),
+            ("test plan Two", "Passed"),
+            end="All test runs finished. Result: Failed\n",
+        )
+        output = self.run_tests(log, "--suite", "--plan", "One", "--plan", "Two", code=1)
+        self.assertIn("  unit tests: Passed\n  test plan One: Failed\n  test plan Two: Passed\n", output)
+        records = self.records()
+        self.assertEqual(
+            [(r.get("plan"), r.get("job"), r["fixture"], r["test"], r["outcome"], r["seed"]) for r in records],
+            [
+                (None, None, "FooTests", "A", "Passed", 0),
+                ("One", "Job", "FooTests", "A", "Failed", 1),
+                ("Two", "Job", "FooTests", "A", "Passed", 2),
+            ],
+        )
+        self.assertEqual([r["fingerprint"] for r in records], expected)
+        self.assertNotIn("Recorded runs", output)
+        output = self.run_tests(log, "--suite", "--plan", "One", "--plan", "Two", code=1)
+        self.assertIn("  FooTests.A  (plan One, job Job): failed 2 of the last 2 runs, with seed 1\n", output)
+
+    def test_after_a_crash_only_the_runs_that_started_are_recorded(self):
+        log = self.several_runs(("unit tests", "Passed"), ("test plan One", "Passed"))
+        output = self.run_tests(log, "--suite", "--plan", "One", "--plan", "Two", code=2)
+        self.assertIn("Test runs that had started:\n  unit tests: Passed\n  test plan One: Passed\n", output)
+        self.assertEqual([r.get("plan") for r in self.records()], [None, "One"])
 
     def add(self, test, *durations, **values):
         with open(self.history, "a", encoding="utf-8") as history:

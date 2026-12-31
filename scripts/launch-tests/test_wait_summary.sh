@@ -91,6 +91,49 @@ Test plan finished. Result: Passed
 LOG
 expect "a plan's jobs and their tests are added up" 0 "Passed: 11, Failed: 0, Skipped: 3"
 
+# A launch with the unit tests and two plans, whose jobs' games write to the same log. Its arguments are
+# the results of the three runs and the last line.
+several_runs() {
+    echo "Test run 1 of 3: unit tests"
+    echo "Tests finished in 20 ms with 0 Failed, 10 Passed"
+    [ "$1" = Incomplete ] || echo "Test runner finished. Result: $1"
+    echo "Test run 2 of 3: test plan One"
+    echo "Test runner finished. Result: Passed"
+    echo "Tests finished in 50 ms with 0 Failed, 1 Passed"
+    [ "$2" = Incomplete ] || echo "Test plan finished. Result: $2"
+    echo "Test run 3 of 3: test plan Two"
+    echo "Test runner finished. Result: Passed"
+    [ "$3" = Incomplete ] || echo "Test plan finished. Result: $3"
+    [ -z "${4:-}" ] || echo "All test runs finished. Result: $4"
+}
+
+run < <(several_runs Passed Passed Passed Passed)
+expect "several runs pass if all of them passed" 0 "Passed: 11, Failed: 0"
+run < <(several_runs Passed Failed Passed Failed)
+expect "several runs fail if one of them failed" 1 "  test plan One: Failed"
+expect "the other runs keep their own result" 1 "  test plan Two: Passed"
+run < <(several_runs Incomplete Passed Passed Incomplete)
+expect "a run without matching tests makes several runs incomplete" 2 "  unit tests: Incomplete"
+run < <(several_runs Passed Passed Incomplete)
+expect "the results of a game that exited early are those of its runs" 2 "  test plan Two: Incomplete"
+rm "$save_dir/game-exited"
+output=$("$mod/scripts/wait_for_test_runner.sh" --timeout 1 1.7 2>&1 </dev/null)
+code=$?
+expect "several runs haven't ended when the first of them has" 124 \
+    "Waiting for the DevTools test run on RimWorld 1.7 ($save_dir)"
+echo 0 >"$save_dir/game-exited"
+
+run <<'LOG'
+Exception thrown while running tests, the run was aborted.
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: Broken constructor
+  at Foo..ctor() [0x1]
+   --- End of inner exception stack trace ---
+  at Bar() [0x1]
+Test runner finished. Result: Failed
+LOG
+expect "the exception that aborted a run is printed" 1 " ---> System.InvalidOperationException: Broken constructor"
+
 rm "$save_dir"/{Test.log,game-exited}
 touch "$save_dir/launch-pending"
 echo "Waiting for ModB on RimWorld 1.7 (/mods/ModB), which is being installed or started" \

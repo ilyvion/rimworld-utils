@@ -39,7 +39,7 @@
 # - REFS_DIR: Folder other mods' reference assemblies resolve from (optional, default: .deps/refs).
 # - SKIP_LISTED_MODS: If set to true, only mods that this one depends on are installed with it.
 # - SMOKE_SAVE_DIR: Save folder of a smoke run, used in place of .savedatafolder/<version>.
-# - TEST_PLAN: Name of the DevTools test plan that is about to be launched.
+# - TEST_PLAN: Names of the DevTools test plans that are about to be launched, one per line.
 # - SKIP_PSEUDO_LANGUAGE: If set to true, the pseudo-language isn't installed even if the save folder's
 #   Prefs.xml selects it (see lang_pseudo.sh).
 # - INSTALL_LOCK_FD: Set by gabs-launch.sh: its open file descriptor for the install lock,
@@ -170,10 +170,12 @@ take_install_lock() {
 # install lock.
 install_own_mods() {
     [[ "$(basename "$CLEANUP_ROOT")" == Mods ]] || return 0
-    local args=(. "$RIMWORLD_VERSION") mods kind folder
+    local args=(. "$RIMWORLD_VERSION") mods kind folder plan
     if [[ "$MODE" == build && "${SKIP_LISTED_MODS:-false}" != true ]]; then
         args+=(--mod-list "${SMOKE_SAVE_DIR:-.savedatafolder/$RIMWORLD_VERSION}/Config/ModsConfig.xml")
-        [[ -z "${TEST_PLAN:-}" ]] || args+=(--plan "$TEST_PLAN")
+        while IFS= read -r plan; do
+            [[ -z "$plan" ]] || args+=(--plan "$plan")
+        done <<<"${TEST_PLAN:-}"
     fi
     mods="$(python3 "$UTILS_DIR/scripts/own_mods.py" "${args[@]}")"
     while IFS=$'\t' read -r kind folder; do

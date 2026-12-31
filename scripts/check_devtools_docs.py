@@ -51,7 +51,7 @@ EXPECT_METHOD_RE = re.compile(r"^\s*public static [^(=\n]*?(\w+)(?:<[^>(\n]*>)?\
 OTHER_NAMES = set(
     # The game, .NET, MSBuild and other tools
     """
-    AnyThing AssemblyBuilderAccess Biotech CountHeldOf DefOfHelper FilePathForSavedGame ForceTo GABP_
+    Alias AnyThing AssemblyBuilderAccess Biotech CountHeldOf DefOfHelper FilePathForSavedGame ForceTo GABP_
     GenFilePaths Getter HarmonyPatch IfModActive IsDisabledFor JobDefOf LogException OutputPath PauseOnLoad
     PersistedAssemblyBuilder ProduceReferenceAssembly RebindAllDefOfs SIGKILL SaveGame SetPriority ThingsOfDef
     ThinkTreeDef TradePriceImprovement TradeSession Tradeable TryExecute TryOpenComms TypeLoadException

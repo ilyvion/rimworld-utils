@@ -5,20 +5,21 @@ Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has 
 ## In-game tests (`run_tests.sh`)
 
 ```
-scripts/run_tests.sh [--filter '<expr>'] [--plan <name>] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
+scripts/run_tests.sh [--filter '<expr>'] [[--suite] --plan <name>...] [--seed <n>] [--timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
 scripts/run_tests.sh --stop [<version>]
 scripts/run_tests.sh --slowest [<version>]
 scripts/run_tests.sh --flaky [<version>]
 ```
 
 - `--filter`: a DevTools filter expression; full grammar in `devtools/launching.md`, "Filter expressions".
-- `--plan`: runs `TestPlans/<name>.xml`. It can't be combined with `--filter`, since a plan job's tests are chosen by the `--where` in its `commandLineArgs`.
+- `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other. A plan doesn't use `--filter`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
+- `--suite`: with `--plan`, runs the unit tests too, before the plans and in the same launch. `--filter` applies to them.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
 - `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.
 - `--flaky`: lists the recorded tests that both passed and failed with the same code, with the newest seeds they failed with, without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 
-It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. Stack frames are in `.savedatafolder/<version>/Test.log`.
+It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The default timeout covers the whole launch, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
 
 ### Exit codes
 
@@ -48,7 +49,7 @@ Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`:
 ### RimTest Redux
 
 - RimTest Redux has to be enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run.
-- `--filter`, `--plan`, `--seed` and the test history are DevTools only.
+- `--filter`, `--plan`, `--suite`, `--seed` and the test history are DevTools only.
 - The game is stopped after the run unless `--keep-running` is passed. Pass it when the reply asks the user to check something in that game.
 
 ## When another mod's game is running
@@ -61,7 +62,7 @@ The scripts allow one game at a time on the whole computer, across sessions: a t
 
 ## What gets installed
 
-- A build also installs the sibling mods that the mod depends on, and a launch those in its `ModsConfig.xml` or test plan, for the same version. It builds only those whose source changed since they were installed. `Warning: Could not install <folder>` means that a listed mod doesn't build, and that the run used an old copy of it or none.
+- A build also installs the sibling mods that the mod depends on, and a launch those in its `ModsConfig.xml` or test plans, for the same version. It builds only those whose source changed since they were installed. `Warning: Could not install <folder>` means that a listed mod doesn't build, and that the run used an old copy of it or none.
 - Building one version keeps the mod's other installed versions if they match the current source, and deletes them otherwise.
 
 ## The save data folder

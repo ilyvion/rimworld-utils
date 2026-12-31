@@ -242,7 +242,7 @@ class InstallState(unittest.TestCase):
             "<li>test.planned</li></mods></li></jobs></li></TestPlans>",
         )
         self.assertNotIn("Planned 1.7", self.build("1.7"))
-        self.assertIn("Planned 1.7", self.build("1.7", TEST_PLAN="together"))
+        self.assertIn("Planned 1.7", self.build("1.7", TEST_PLAN="other\ntogether"))
 
     def test_mods_that_list_each_other_do_not_build_forever(self):
         self.list_mods("test.mod", mod="Library")

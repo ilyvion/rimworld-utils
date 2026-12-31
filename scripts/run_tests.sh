@@ -3,7 +3,7 @@
 # background (without GABS) and waits with wait_for_test_runner.sh. It finds the project from its own
 # path, so it must be called through the project's scripts symlink (scripts/run_tests.sh).
 #
-# Usage: scripts/run_tests.sh [--filter EXPR] [--plan NAME] [--seed N] [--timeout SECONDS]
+# Usage: scripts/run_tests.sh [--filter EXPR] [[--suite] --plan NAME...] [--seed N] [--timeout SECONDS]
 #                             [--wait SECONDS] [--keep-running] [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #        scripts/run_tests.sh --slowest [VERSION]
@@ -14,8 +14,10 @@
 #   --filter EXPR   DevTools filter expression (--where), e.g. 'class == FooTests || method == Bar'.
 #   --seed N        DevTools only: use run seed N (printed with a failed run's failures) instead of a
 #                   random one, to repeat a failure that depends on random rolls.
-#   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Not with
+#   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Can be given
+#                   several times: the same game then runs the plans one after the other. Doesn't use
 #                   --filter: each job's tests are chosen by the --where in its commandLineArgs.
+#   --suite         With --plan, run the unit tests too, in the same game before the plans.
 #   --timeout       Passed to wait_for_test_runner.sh. Default 590, less the time spent waiting for
 #                   another mod's game (at least 300), so that the call stays under 10 minutes.
 #   --wait SECONDS  How long to wait while another mod's game is running (default 240; 0: not at all).
@@ -44,7 +46,8 @@ source "$PROJECT_DIR/scripts/launch_lib.sh"
 require_rg
 
 FILTER=""
-PLAN=""
+PLANS=()
+SUITE=false
 SEED=""
 TIMEOUT=""
 WAIT="$GAME_LOCK_WAIT"
@@ -55,7 +58,8 @@ VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --filter) FILTER="${2:?--filter needs a value}"; shift 2 ;;
-        --plan) PLAN="${2:?--plan needs a value}"; shift 2 ;;
+        --plan) PLANS+=("${2:?--plan needs a value}"); shift 2 ;;
+        --suite) SUITE=true; shift ;;
         --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
         --wait) WAIT="${2:?--wait needs a value}"; shift 2 ;;
         --keep-running) KEEP_RUNNING=true; shift ;;
@@ -114,7 +118,8 @@ if [[ -z "$FRAMEWORK" ]]; then
     echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
     exit 4
 fi
-if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || -n "$PLAN" || -n "$SEED" ) ]]; then
+[[ ${#PLANS[@]} -gt 0 ]] || SUITE=true
+if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || ${#PLANS[@]} -gt 0 || -n "$SEED" ) ]]; then
     echo "--filter, --plan and --seed need a DevTools test project" >&2
     exit 4
 fi
@@ -127,8 +132,8 @@ if ! [[ "$WAIT" =~ ^(0|[1-9][0-9]*)$ ]]; then
     exit 4
 fi
 # DevTools applies a plan run's --where to the plan's jobs, never to the tests the jobs' child games run.
-if [[ -n "$FILTER" && -n "$PLAN" ]]; then
-    echo "--filter can't be combined with --plan: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/$PLAN.xml" >&2
+if [[ -n "$FILTER" && "$SUITE" == false ]]; then
+    echo "--filter can't be combined with --plan, except for the unit tests with --suite: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/${PLANS[0]}.xml" >&2
     exit 4
 fi
 
@@ -147,15 +152,18 @@ if [[ -z "$TIMEOUT" ]] && ((waited > 0)); then
 fi
 
 LAUNCH_ARGS=(--rimworld-version "$VERSION")
-if [[ -n "$PLAN" ]]; then
-    LAUNCH_ARGS+=(--test-plan "$PLAN" --exit)
-elif [[ "$FRAMEWORK" == DevTools ]]; then
-    LAUNCH_ARGS+=(--test --exit)
+if [[ "$FRAMEWORK" == DevTools ]]; then
+    LAUNCH_ARGS+=(--exit)
+    # A --where belongs to the run before it.
+    [[ "$SUITE" == false ]] || LAUNCH_ARGS+=(--test)
+    [[ -z "$FILTER" ]] || LAUNCH_ARGS+=(--where "$FILTER")
+    for plan in "${PLANS[@]}"; do
+        LAUNCH_ARGS+=(--test-plan "$plan")
+    done
 fi
-[[ -n "$FILTER" ]] && LAUNCH_ARGS+=(--where "$FILTER")
 
 WAIT_ARGS=()
-[[ -n "$PLAN" ]] && WAIT_ARGS+=(--plan)
+[[ "$SUITE" == true ]] || WAIT_ARGS+=(--plan)
 [[ -n "$TIMEOUT" ]] && WAIT_ARGS+=(--timeout "$TIMEOUT")
 WAIT_ARGS+=("$VERSION")
 

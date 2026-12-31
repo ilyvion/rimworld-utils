@@ -35,7 +35,8 @@ exec "$FAKE_BASE/bin/fake-game" "$@"
 FAKE
 
 # Loads its mod's assemblies once $scenario/load exists, then writes Test.log if it runs tests. Writes
-# a plan's end line once $scenario/finish-plan exists, and exits once $scenario/quit does.
+# a plan's end line once $scenario/finish-plan exists, that of several runs once $scenario/finish-all
+# does, and exits once $scenario/quit does.
 cat >"$base/bin/fake-game" <<'FAKE'
 #!/usr/bin/env python3
 import glob, mmap, os, sys, time
@@ -67,6 +68,9 @@ if "--test" in sys.argv or "--test-plan" in sys.argv:
 wait_for("finish-plan")
 with open(f"{save_dir}/Test.log", "a") as log:
     log.write("Test plan finished. Result: Passed\n")
+wait_for("finish-all")
+with open(f"{save_dir}/Test.log", "a") as log:
+    log.write("All test runs finished. Result: Passed\n")
 wait_for("quit")
 FAKE
 chmod +x "$base"/bin/*
@@ -152,6 +156,26 @@ check "a build waits for a whole test plan, whose jobs start games of their own"
 touch "$SCENARIO/finish-plan"
 eventually b_done && running "$launch_pid"
 check "the build goes on once the plan has finished"
+quit_game
+
+setup several-runs
+echo '<TestConfig><failOnWarnings>false</failOnWarnings></TestConfig>' >"$SCENARIO/plan-config.xml"
+mkdir "$SCENARIO/ModA/Configs"
+cp "$SCENARIO/plan-config.xml" "$SCENARIO/ModA/Configs/TestPlanConfig.xml"
+launch_a --exit --test --test-plan One --test-plan Two
+eventually test -e "$SCENARIO/started"
+rg -q "<log><folder>.*/ModA/.savedatafolder/1.7</folder>" "$SCENARIO/Mods/ModA/Configs/UnitTestConfig.xml" \
+    && rg -q "failOnWarnings.*<log><folder>.*/ModA/.savedatafolder/1.7</folder>" \
+        "$SCENARIO/Mods/ModA/Configs/TestPlanConfig.xml"
+check "a launch with unit tests and plans has the config of both"
+touch "$SCENARIO/load" "$SCENARIO/finish-plan"
+eventually rg -q 'Test plan finished' "$SCENARIO/ModA/.savedatafolder/1.7/Test.log"
+build_b
+b_waits
+check "a build waits for every plan of a launch"
+touch "$SCENARIO/finish-all"
+eventually b_done && running "$launch_pid"
+check "the build goes on once every run has finished"
 quit_game
 
 setup no-test-arguments

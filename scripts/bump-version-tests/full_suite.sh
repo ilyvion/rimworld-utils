@@ -106,6 +106,8 @@ mkdir -p "$dir"
 echo "$RUN_NAME" >"$dir/launch-build.log"
 touch -d '1 second ago' "$dir/launch-build.log"
 echo "$RUN_NAME" | tee "$dir/run_tests.log" "$dir/Player.log" >"$dir/Test.log"
+[[ -z "${TEST_LOG:-}" ]] || printf '%s\n' "$TEST_LOG" >>"$dir/Test.log"
+echo "arguments: $*"
 [[ "$*" != *--plan* ]] || echo "$RUN_NAME" >"$dir/Player-child0.log"
 exit "${TEST_RESULT:-0}"
 STUB
@@ -148,6 +150,47 @@ check "only the newest five copies of each run are kept"
 run "$full_suite" status
 exited 0 && ! logged "other code"
 check "saving logs doesn't make the results outdated"
+echo '<TestPlan><name>My Plan</name></TestPlan>' >TestPlans/MyPlan.xml
+# Whether the latest result of run $1 is $2.
+result() { run "$full_suite" status; rg -q "^ +1\.7 +$1 +$2\$" "$log"; }
+run "$full_suite" plan
+logged 'run 1.7 plan:My\ Plan'
+check "a plan's name is quoted in the command that runs it"
+RUN_NAME=several TEST_RESULT=1 TEST_LOG='Test run 1 of 3: unit tests
+Test runner finished. Result: Passed
+Test run 2 of 3: test plan My Plan
+Test runner finished. Result: Failed
+Test plan finished. Result: Failed
+Test run 3 of 3: test plan Other
+Test runner finished. Result: Failed
+Test plan finished. Result: Passed
+All test runs finished. Result: Failed' run "$full_suite" run 1.7 suite 'plan:My Plan' plan:Other --timeout 9
+exited 1 && logged "arguments: --suite --plan My Plan --plan Other --timeout 9 1.7" \
+    && saved 1.7-several Test.log several && saved 1.7-several Player-child0.log several
+check "several runs share a launch, whose logs are saved once"
+result suite passed && result 'plan:My Plan' 'failed \(tests failed\)' && result plan:Other passed
+check "each of several runs gets its own result"
+RUN_NAME=crash TEST_RESULT=2 TEST_LOG='Test run 1 of 3: unit tests
+Test runner finished. Result: Failed
+Test run 2 of 3: test plan My Plan
+Test plan finished. Result: Passed
+Test run 3 of 3: test plan Other
+Test runner finished. Result: Passed' run "$full_suite" run 1.7 suite 'plan:My Plan' plan:Other
+exited 2 && result suite 'failed \(tests failed\)' && result 'plan:My Plan' passed \
+    && result plan:Other "failed \\(run didn't finish\\)"
+check "the runs that ended before the game exited keep their results"
+RUN_NAME=waited run "$full_suite" wait 1.7 suite 'plan:My Plan' plan:Other
+exited 0 && result suite passed && result plan:Other passed
+check "waiting for several runs records them all"
+TEST_RESULT=124 run "$full_suite" run 1.7 suite plan:Other
+exited 124 && logged "Not recorded: suite" && result suite passed
+check "several runs that are still going aren't recorded"
+TEST_RESULT=3 run "$full_suite" run 1.7 suite plan:Other
+exited 3 && result suite 'failed \(launch or build failed\)' && result plan:Other 'failed \(launch or build failed\)'
+check "a failed launch fails all of its runs"
+run "$full_suite" run 1.7 suite plan:Missing
+exited 4 && logged "Unknown run '1.7 plan:Missing'"
+check "an unknown run among several is refused"
 
 OLD_VERSIONS="1.5 1.6" setup_mod reruns unit game
 mkdir TestPlans Source/Mod
@@ -169,7 +212,15 @@ plan Exact ' --where "class == OtherTests"'
 plan Part ' --where "class =~ Bulk || class == OtherTests"'
 plan Whole ''
 git add . && git commit -qm "test: add tests"
-all_runs=$(run "$full_suite" plan && rg -o '(?<=full_suite.sh run )\S+ \S+$' --pcre2 "$log" | sort)
+# The runs in the commands that the script listed, as "<version> <run>".
+listed_runs() {
+    rg -o '(?<=full_suite.sh run ).*' --pcre2 "$log" | awk '{ for (i = 2; i <= NF; i++) print $1, $i }' | sort
+}
+all_runs=$(run "$full_suite" plan && listed_runs)
+run "$full_suite" plan
+[ "$(rg -c 'full_suite.sh run 1\.[67] ' "$log")" = 2 ] \
+    && logged "full_suite.sh run 1.7 suite plan:Exact plan:Part plan:Whole"
+check "a version's in-game runs share one command"
 # Counts every run as passed on the current code.
 pass_all() {
     local version run_name
@@ -182,7 +233,7 @@ pass_all() {
 outdated() {
     run "$full_suite" plan
     git add -A -- ':!.savedatafolder' && git reset -q --hard
-    diff <(rg -o '(?<=full_suite.sh run )\S+ \S+$' --pcre2 "$log" | sort) <(rg -- "$1" <<<"$all_runs") >>"$log"
+    diff <(listed_runs) <(rg -- "$1" <<<"$all_runs") >>"$log"
 }
 pass_all
 run "$full_suite" plan

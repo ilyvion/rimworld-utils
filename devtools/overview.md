@@ -1,13 +1,13 @@
 # DevTools (SmashPhil): overview and discovery
 
-<!-- devtools checked: e14d316aae1294a73a5d6d6d0cde68309b0f06c9 -->
+<!-- devtools checked: 67f5076c22ab7e89023fbf463ae9178716fa9c69 -->
 
 **DevTools** (https://github.com/ilyvion/SmashPhil-DevTools, a fork of SmashPhil/DevTools, branch `develop`, C# namespace `DevTools`/`DevTools.Testing`) runs RimWorld mod unit tests in-game; it replaces **RimTest Redux** (`../RimTest`, `[TestSuite]`/`[Test]`, fluent `Assert.That(..)`). `devtools/` describes DevTools as its source has it; what is marked _(unverified in a live run)_ was only read there, not tried. `scripts/check_devtools_docs.py` lists what has changed in DevTools since the two were last compared, and the names in code here that don't exist. Paths in parentheses are relative to the DevTools repo root; the library lives in `DevTools/`.
 
 ## Overview
 
 DevTools is an SDK, not a standalone mod: the repo has no `About.xml`. Its `DevTools.dll` (`AssemblyName` `DevTools`) is dropped into a host mod's `Assemblies` folder and initialises itself from a `[StaticConstructorOnStartup]` class (`DevTools/DevHarmony.cs`). `DevTools.csproj` builds for the `RimWorldVersion` property (default `1.7`, set in the repo's `Directory.Build.props`):
-- `1.6`: net48 against `Krafs.Rimworld.Ref 1.6.*` and `Lib.Harmony.Ref`, defining `v1_6`. The test manifest (`DataWriter.cs`, `IJsonSerializable.cs`, needs `System.Text.Json`), the TCP result stream (`Testing/Test/TcpBridge.cs`, `Testing/TestMessage.cs`, needs `System.Text.Json` and `init` accessors) and `ScopedRollback<T>` (needs ref fields) are left out; `SaveMetaData` is a no-op, `AddTcpConnection` doesn't exist, and `--port`/`--session` only log a warning. The child-process path comes from `Process.GetCurrentProcess().MainModule.FileName` instead of `Environment.ProcessPath`.
+- `1.6`: net48 against `Krafs.Rimworld.Ref 1.6.*` and `Lib.Harmony.Ref`, defining `v1_6`. The test manifest (`DataWriter.cs`, `IJsonSerializable.cs`, needs `System.Text.Json`), the TCP result stream (`Testing/Test/TcpBridge.cs`, `Testing/TestMessage.cs`, needs `System.Text.Json` and `init` accessors) and `ScopedRollback<T>` (needs ref fields) are left out; `SaveMetaData` is a no-op, and `--port`/`--session` only log a warning. The child-process path comes from `Process.GetCurrentProcess().MainModule.FileName` instead of `Environment.ProcessPath`.
 - `1.7`: net10.0 against `Krafs.Rimworld.Ref 1.7.*` and the exact `Lib.Harmony` version that `Common.props` in `rimworld-utils` uses, defining `v1_7`. `Krafs.Rimworld.Ref.Local` makes Debug builds use the installed game's assemblies instead if they are the same build.
 
 The Krafs reference lives in `Directory.Build.props`, applies unless a project sets `UseRimWorldRefs` to `false`, and is replaced by the game's own assemblies under `RefDir` when `UseKrafsPackageRef` is `false`. Harmony is referenced with `PrivateAssets="all"`, so it doesn't flow into projects referencing DevTools. Each version restores into its own `obj\<version>\` and builds into `..\..\<version>\Assemblies\`.
@@ -25,7 +25,7 @@ Subsystems (each is an `IDevTool` registered per running mod, and only if that m
 
 `DevTools.TestAdapter/` is a separate net10.0 project: a VSTest adapter for `dotnet test` and IDE test explorers _(unverified in a live run)_. Discovery reads the JSON manifest that the game writes. When there is none, or its game version or mod list differs from `ModsConfig.xml`, it first launches the game with `--test-discovery=<packageId> -QuitAfterBoot -Headless`; a rebuilt test assembly alone doesn't cause that, so new tests stay missing until the manifest is deleted. Without a manifest, it reads the test assembly itself, which finds no tests with `[ParametersSource]` or `[DefsSource]` and names tests without their class, so running a selection of them matches nothing. Execution launches the game with `--pid <id> --test --port <port> --session <id> --exit`, the flags for the window mode (`-NoWindow --no-audio` for `NoWindow`, `-Headless` for `Headless`, none for the others), and either `--test-file <file>` for selected tests or `--where` with the assembly's module and the `dotnet test --filter` expression, and receives results over TCP. From the `TestRunParameters` in the run settings it reads `DevTools.PackageId` and `DevTools.RimWorldExePath`, which are required, `DevTools.AutoRecacheOnBuild` (default `true`; `false` never launches the game for discovery) and `DevTools.WindowMode` (`Windowed`, `Minimized`, `NoWindow`, the default, or `Headless`); `Directory.Build.props` points `RunSettingsFilePath` at `.runsettings` in the folder above the repo.
 
-`Test_DevTools/` holds DevTools' own in-game tests, built for 1.7 into `..\1.7\Assemblies\` with the same `Lib.Harmony` version as DevTools. To run them, compile them into a mod's test project whose assembly is named `Test_DevTools` (they use DevTools' internals) and that defines `UNITY_ASSERTIONS` (without it, the `Assert` calls are compiled out and every test passes).
+`Test_DevTools/` holds DevTools' own in-game tests, built for 1.7 into `..\1.7\Assemblies\` with the same `Lib.Harmony` version as DevTools. To run them, compile them into a mod's test project whose assembly is named `Test_DevTools` (they use DevTools' internals) and that defines `UNITY_ASSERTIONS` (without it, the `Assert` calls are compiled out and every test passes). With the global usings of a mod's test project, `Priority` is ambiguous until the project has `<Using Include="DevTools.Testing.Priority" Alias="Priority" />`.
 
 The `feature/quickactions` (startup actions), `multiple-pids` (`;`-separated `--pid`, work in progress) and `microbenchmarks` / `parametric-tests` branches are unmerged; `develop` is the default branch and the only one described here.
 
@@ -44,7 +44,7 @@ The `feature/quickactions` (startup actions), `multiple-pids` (`;`-separated `--
 ## Source map (DevTools repo)
 
 - Discovery/entry: `DevTools/DevHarmony.cs`, `DevTools/Testing/Test/TestFixtureManager.cs`, `DevTools/Testing/TestExtensions.cs`
-- Run loop: `DevTools/Testing/TestRunner.cs`, `DevTools/Testing/Test.cs`, `DevTools/Testing/Test/GuardedRoutine.cs`
+- Run loop: `DevTools/Testing/TestRunSequence.cs` (the runs of a launch, end lines, exit code), `DevTools/Testing/TestRunner.cs`, `DevTools/Testing/Test.cs`, `DevTools/Testing/Test/GuardedRoutine.cs`
 - Assertions: `DevTools/Testing/Expect.cs`, `DevTools/Testing/MessageBuilder.cs`
 - Logging/reports: `DevTools/DevLog.cs`, `DevTools/Testing/Logging/*.cs`, `DevTools/Testing/LogWatcher.cs`
 - CLI: `DevTools/Testing/CommandRunner.cs`, `DevTools/DevMod.cs` (`--test-discovery`)
