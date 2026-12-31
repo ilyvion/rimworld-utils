@@ -115,6 +115,7 @@ if [[ -n "${EARLIER_LOG:-}" ]]; then
     echo "test plan $LAST_RUN" >"$dir/earlier-launches/last-run"
 fi
 echo "arguments: $*"
+[[ -z "${TEST_OUTPUT:-}" ]] || printf '%s\n' "$TEST_OUTPUT"
 [[ "$*" != *--plan* ]] || echo "$RUN_NAME" >"$dir/Player-child0.log"
 exit "${TEST_RESULT:-0}"
 STUB
@@ -207,8 +208,29 @@ check "waiting for several runs records them all"
 TEST_RESULT=124 run "$full_suite" run 1.7 suite plan:Other
 exited 124 && logged "Not recorded: suite" && result suite passed
 check "several runs that are still going aren't recorded"
+"$full_suite" reset >/dev/null
+TEST_RESULT=1 TEST_OUTPUT='Left out after a failure: test plan My Plan, test plan Other' TEST_LOG='Test run 1 of 3: unit tests
+Test runner finished. Result: Failed
+Left out after a failure: test plan My Plan, test plan Other
+All test runs finished. Result: Failed' run "$full_suite" run 1.7 suite 'plan:My Plan' plan:Other --fail-fast
+exited 1 && logged "Not recorded: plan:Other" && result suite 'failed \(tests failed\)' \
+    && result 'plan:My Plan' "not run" && result plan:Other "not run"
+check "the runs that --fail-fast left out after a failed run aren't recorded"
+for command in run wait; do
+    "$full_suite" reset >/dev/null
+    TEST_RESULT=2 TEST_OUTPUT='Left out because of --fail-fast: test plan Other' TEST_LOG='Test run 1 of 3: unit tests
+Test runner finished. Result: Passed
+Test run 2 of 3: test plan My Plan' run "$full_suite" "$command" 1.7 suite 'plan:My Plan' plan:Other
+    exited 2 && result suite passed && result 'plan:My Plan' "failed \\(run didn't finish\\)" \
+        && result plan:Other "not run"
+    check "the runs that --fail-fast left out after a crash aren't recorded ($command)"
+done
+TEST_RESULT=2 TEST_OUTPUT='Not started: test plan Other' TEST_LOG='Test run 1 of 2: unit tests' \
+    run "$full_suite" run 1.7 suite plan:Other
+exited 2 && result plan:Other "failed \\(run didn't finish\\)"
+check "a run without a result that --fail-fast didn't leave out is recorded as failed"
 TEST_RESULT=3 run "$full_suite" run 1.7 suite plan:Other
-exited 3 && result suite 'failed \(launch or build failed\)' && result plan:Other 'failed \(launch or build failed\)'
+exited 3&& result suite 'failed \(launch or build failed\)' && result plan:Other 'failed \(launch or build failed\)'
 check "a failed launch fails all of its runs"
 run "$full_suite" run 1.7 suite plan:Missing
 exited 4 && logged "Unknown run '1.7 plan:Missing'"

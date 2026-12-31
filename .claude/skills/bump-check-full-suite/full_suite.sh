@@ -23,7 +23,8 @@
 #   run <version> <run>... [--timeout SECONDS]
 #                                 Run them with scripts/run_tests.sh, all in one launch of the game, and
 #                                 record the result of each. <run> is `suite` or `plan:<Name>`. Other
-#                                 options of the two scripts, such as --wait, are passed on too.
+#                                 options of the two scripts, such as --wait, are passed on too. With
+#                                 --fail-fast, the runs that it leaves out aren't recorded.
 #   wait <version> <run>... [--timeout SECONDS]
 #                                 Wait again for a launch that timed out, with
 #                                 scripts/wait_for_test_runner.sh, and record its results. Takes the same
@@ -286,11 +287,13 @@ save_logs() {
     done
 }
 
-# Records the results of a launch with several runs, whose script ended with the exit code $2, then exits
-# with that code.
+# Records the results of a launch with several runs, whose script ended with the exit code $2 and the output
+# in the file $3, then exits with that code.
 record_several() {
-    local version="$1" status="$2" run result results="" save_dir=".savedatafolder/$1"
-    shift 2
+    local version="$1" status="$2" output="$3" run name result results="" left_out save_dir=".savedatafolder/$1"
+    shift 3
+    # The runs that --fail-fast left out, such as ", unit tests, test plan Some, ".
+    left_out="$(sed -nE 's/^Left out (after a failure|because of --fail-fast): (.*)$/, \2, /p' "$output")"
     # With the other codes, nothing was started, so any earlier launches are those of another command.
     [[ ! "$status" =~ ^([01235]|124)$ ]] || results="$(earlier_test_run_results "$save_dir")"
     # Otherwise the latest launch has no log of its own, or its runs may still be going.
@@ -300,6 +303,12 @@ record_several() {
             $1 == "unit tests" && run == "suite" || "plan:" substr($1, 11) == run && $1 ~ /^test plan / { print $2 }
         ' <<<"$results")"
         if [[ -z "$result" ]]; then
+            name="unit tests"
+            [[ "$run" != plan:* ]] || name="test plan ${run#plan:}"
+            if [[ "$left_out" == *", $name, "* ]]; then
+                echo "Not recorded: $run was left out because of --fail-fast."
+                continue
+            fi
             case "$status" in
                 0) result=Passed ;;
                 1 | 2) ;;
@@ -456,7 +465,8 @@ case "$command" in
             exit 4
         fi
         started="$(mktemp)"
-        trap 'rm -f "$started"' EXIT
+        output="$(mktemp)"
+        trap 'rm -f "$started" "$output"' EXIT
         set +e
         if [[ "$run" == unit ]]; then
             OBJ_DIR="${OBJ_DIR:-obj/agent}" scripts/run_unit_tests.sh
@@ -471,12 +481,12 @@ case "$command" in
                     run_args+=(--suite)
                 fi
             done
-            scripts/run_tests.sh "${run_args[@]}" "$@" "$version"
+            scripts/run_tests.sh "${run_args[@]}" "$@" "$version" | tee "$output"
         else
             wait_args=()
             [[ "$run" == plan:* ]] && wait_args+=(--plan)
             RUN_TESTS_STOP="scripts/run_tests.sh --stop $version" \
-                scripts/wait_for_test_runner.sh "${wait_args[@]}" "$@" "$version"
+                scripts/wait_for_test_runner.sh "${wait_args[@]}" "$@" "$version" | tee "$output"
         fi
         status=$?
         set -e
@@ -484,7 +494,7 @@ case "$command" in
         if [[ "$run" != unit && "$status" =~ ^[01235]$ || "$run" == smoke && "$status" == 124 ]]; then
             save_logs "$version" "$run" "$started" || echo "Could not save the logs of this run." >&2
         fi
-        [[ "$run" != several ]] || record_several "$version" "$status" "${requested[@]}"
+        [[ "$run" != several ]] || record_several "$version" "$status" "$output" "${requested[@]}"
         record_status "$version" "$run" "$status"
         ;;
     skip)
