@@ -81,7 +81,8 @@
 # `--test-plan` and SmokeTestConfig.xml for `--smoke-test`, so DevTools writes its Test.log to
 # .savedatafolder/<version>/Test.log (next to Player.log). It also keeps timestamped backups of
 # .savedatafolder/<version>/Config/ModsConfig.xml (ModsConfig.xml.bak-*, newest 5) before test
-# runs, and restores the latest one once the game exits, however it exits.
+# runs, and restores the latest one once the game exits, however it exits. If the script itself is
+# killed, .savedatafolder/<version>/restore-config stays, and the next launch restores the config.
 #
 # Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being
@@ -173,6 +174,32 @@ if [[ -z "${GAME_LOCK_FD:-}" ]]; then
     }
 fi
 
+# Names what a launch has to put back in the instance's config, one per line: "ModsConfig.xml=<backup>" with
+# the name of a backup next to that file, and "runInBackground" if the launch switched it on in Prefs.xml.
+RESTORE_CONFIG="$SAVE_DIR/restore-config"
+MODS_CONFIG="$SAVE_DIR/Config/ModsConfig.xml"
+PREFS="$SAVE_DIR/Config/Prefs.xml"
+restore_instance_config() {
+    [[ -f "$RESTORE_CONFIG" ]] || return 0
+    local backup
+    backup="$(sed -n 's/^ModsConfig\.xml=//p' "$RESTORE_CONFIG")"
+    if [[ -n "$backup" && -f "$SAVE_DIR/Config/$backup" ]]; then
+        cp "$SAVE_DIR/Config/$backup" "$MODS_CONFIG"
+    fi
+    if [[ -f "$PREFS" ]] && rg -qx runInBackground "$RESTORE_CONFIG"; then
+        sed -i 's#<runInBackground>True</runInBackground>#<runInBackground>False</runInBackground>#' "$PREFS"
+    fi
+    rm -f "$RESTORE_CONFIG"
+}
+
+# An earlier launch was killed before it could do it. The game lock shows that its game has exited. The mod
+# list may have been edited since then, so a copy of it stays.
+if [[ -f "$RESTORE_CONFIG" ]]; then
+    echo "Restoring the config that a killed launch left changed; the mod list it had is in $MODS_CONFIG.replaced" >&2
+    [[ ! -f "$MODS_CONFIG" ]] || cp "$MODS_CONFIG" "$MODS_CONFIG.replaced"
+    restore_instance_config
+fi
+
 # The test runs that the arguments ask DevTools for, in order: the name of each one's test plan, or an
 # empty string for unit or smoke tests.
 TEST_RUNS=()
@@ -257,18 +284,16 @@ if [[ "$RUNNING_TESTS" == true ]]; then
     rm -f "$SAVE_DIR/Test.log"
 
     # DevTools test plans can rewrite ModsConfig.xml. Keep timestamped copies (only when the
-    # content changed, newest 5) so a run's actual mod list stays available, and remember the
-    # latest one in RESTORE_BACKUP so restore_instance_config (below) can put it back once the game
-    # exits.
-    MODS_CONFIG="$SAVE_DIR/Config/ModsConfig.xml"
-    RESTORE_BACKUP=""
+    # content changed, newest 5) so a run's actual mod list stays available, and note the latest one
+    # for restore_instance_config, which puts it back once the game exits.
     if [[ -f "$MODS_CONFIG" ]]; then
         LATEST_BACKUP="$(ls -1t "$MODS_CONFIG".bak-* 2>/dev/null | head -1 || true)"
         if [[ -z "$LATEST_BACKUP" ]] || ! cmp -s "$MODS_CONFIG" "$LATEST_BACKUP"; then
             cp "$MODS_CONFIG" "$MODS_CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
         fi
         ls -1t "$MODS_CONFIG".bak-* 2>/dev/null | tail -n +6 | xargs -r rm --
-        RESTORE_BACKUP="$(ls -1t "$MODS_CONFIG".bak-* 2>/dev/null | head -1)"
+        LATEST_BACKUP="$(ls -1t "$MODS_CONFIG".bak-* 2>/dev/null | head -1)"
+        echo "ModsConfig.xml=$(basename "$LATEST_BACKUP")" >"$RESTORE_CONFIG"
     fi
 fi
 
@@ -289,26 +314,11 @@ fi
 # background. DevTools turns that on for its test runs, and RimBridgeServer does under GABS. RimTest
 # Redux doesn't, so without GABS (run_tests.sh), the instance's Prefs.xml is switched on for the
 # launch and switched back once the game exits.
-PREFS="$SAVE_DIR/Config/Prefs.xml"
-RESTORE_PREFS_RUN_IN_BACKGROUND=false
 if [[ -z "${GABP_SERVER_PORT:-}" && -f "$PREFS" ]] \
     && rg -q '<runInBackground>False</runInBackground>' "$PREFS"; then
+    echo runInBackground >>"$RESTORE_CONFIG"
     sed -i 's#<runInBackground>False</runInBackground>#<runInBackground>True</runInBackground>#' "$PREFS"
-    RESTORE_PREFS_RUN_IN_BACKGROUND=true
 fi
-
-# Once the game has exited, however it terminated: puts RESTORE_BACKUP (see above) back over
-# ModsConfig.xml after a test run, so it never leaves the mod list altered, and switches
-# runInBackground back off if this launch switched it on.
-restore_instance_config() {
-    if [[ "$RUNNING_TESTS" == true && -n "$RESTORE_BACKUP" ]]; then
-        cp "$RESTORE_BACKUP" "$MODS_CONFIG"
-    fi
-    if [[ "$RESTORE_PREFS_RUN_IN_BACKGROUND" == true ]]; then
-        sed -i 's#<runInBackground>True</runInBackground>#<runInBackground>False</runInBackground>#' "$PREFS"
-    fi
-    return 0
-}
 
 # flatpak-spawn --host hands the game off to a host-side process tree that isn't a descendant of
 # this script (or of the flatpak-spawn client below), so a signal sent to either of those never

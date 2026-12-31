@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests that run_tests.sh launches the game again for the test runs that a crash or hang left out, also
-when wait_for_test_runner.sh waits for them after a timeout or after run_tests.sh was killed.
+when wait_for_test_runner.sh waits for them after a timeout or after run_tests.sh was killed, and that
+the next launch restores the config that a killed one left changed.
 
 Runs it on a throwaway mod with a fake Steam install, game and dotnet.
 
@@ -39,6 +40,9 @@ for index, arg in enumerate(args):
 with open(base / "launches", "a") as launches:
     launches.write(json.dumps([*runs, *(["--where"] if "--where" in args else [])]) + "\\n")
 time.sleep(0.05)
+mods_config = save / "Config/ModsConfig.xml"
+if mods_config.exists():
+    (base / "mods at start").write_text(mods_config.read_text())
 print("Game with", *runs, flush=True)
 # These have the numbers of the launches that do it.
 launch = len((base / "launches").read_text().splitlines())
@@ -54,6 +58,8 @@ with open(save / "Test.log", "w", buffering=1) as log:
         if len(runs) > 1:
             log.write(f"Test run {index + 1} of {len(runs)}: {run}\\n\\n")
         log.write(f"Starting tests with seed: {index}\\n\\n")
+        if run != "unit tests" and "mods of plans" in behavior:
+            mods_config.write_text(behavior["mods of plans"])
         does = behavior.get(run, "Passed")
         if does == "crash":
             sys.exit(3)
@@ -100,6 +106,8 @@ class Relaunch(unittest.TestCase):
         self.mod = self.base / "Mod"
         self.save_dir = self.mod / ".savedatafolder/1.7"
         self.earlier = self.save_dir / "earlier-launches"
+        self.mods_config = self.save_dir / "Config/ModsConfig.xml"
+        self.prefs = self.save_dir / "Config/Prefs.xml"
         common = self.base / "home/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"
         for name, text in FAKES.items():
             self.write(self.base / "bin" / name, text)
@@ -421,6 +429,53 @@ class Relaunch(unittest.TestCase):
         output = self.wait_again("--timeout", "20", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+
+    def kill_a_plan_that_changed_the_config(self):
+        """Leaves the instance's config as a test plan and its launcher had it when all were killed."""
+        self.write(self.mods_config, "own mods")
+        self.write(self.prefs, "<runInBackground>False</runInBackground>")
+        self.write(self.base / "behavior", json.dumps({ONE: "hang", "mods of plans": "the plan's mods"}))
+        process = self.start("run_tests.sh", "--plan", "One", "--plan", "Two", "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Starting tests")
+        self.wait_for_text(self.mods_config, "the plan's mods")
+        self.kill(process)
+        self.kill_launch()
+        self.assertEqual(self.mods_config.read_text(), "the plan's mods")
+        self.assertIn("True", self.prefs.read_text())
+
+    def assert_config_was_restored(self):
+        self.assertEqual((self.base / "mods at start").read_text(), "own mods")
+        self.assertEqual(self.mods_config.read_text(), "own mods")
+        self.assertEqual(self.prefs.read_text(), "<runInBackground>False</runInBackground>")
+
+    def test_the_next_test_run_restores_the_config_that_a_killed_launch_left(self):
+        self.kill_a_plan_that_changed_the_config()
+        self.run_tests({}, code=0)
+        self.assert_config_was_restored()
+        self.assertEqual((self.save_dir / "Config/ModsConfig.xml.replaced").read_text(), "the plan's mods")
+
+    def test_the_launch_of_a_wait_restores_the_config_that_a_killed_launch_left(self):
+        self.kill_a_plan_that_changed_the_config()
+        self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[ONE, TWO], [TWO]])
+        self.assert_config_was_restored()
+
+    def test_a_live_session_restores_the_config_that_a_killed_launch_left(self):
+        self.kill_a_plan_that_changed_the_config()
+        self.finish(self.start("gabs-launch.sh", "--rimworld-version", "1.7"), 0)
+        self.assert_config_was_restored()
+
+    def test_a_config_edited_after_a_launch_that_ended_stays(self):
+        self.write(self.mods_config, "own mods")
+        self.write(self.prefs, "<runInBackground>False</runInBackground>")
+        self.run_tests({"mods of plans": "the plan's mods"}, "--plan", "One", code=0)
+        self.assert_config_was_restored()
+        self.write(self.mods_config, "edited mods")
+        self.write(self.prefs, "<runInBackground>True</runInBackground>")
+        self.run_tests({}, code=0)
+        self.assertEqual((self.base / "mods at start").read_text(), "edited mods")
+        self.assertEqual(self.mods_config.read_text(), "edited mods")
+        self.assertIn("True", self.prefs.read_text())
 
     def test_a_launch_through_gabs_ends_when_everything_was_killed(self):
         self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
