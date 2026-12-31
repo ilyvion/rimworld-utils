@@ -25,6 +25,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all seven |
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_note.sh`, `scripts/bump_check_lib.sh`, `.claude/skills/bump-check-rimbridge/rimbridge.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
+| `.claude/skills/bump-check-full-suite/full_suite.sh` | `scripts/bump-version-tests/full_suite.sh`, and run its `plan`, which changes nothing, in one mod |
 | `scripts/check_laboratory_release.py` | `scripts/bump-version-tests/laboratory.sh` |
 | `.claude/skills/release-mod/release.sh` | `scripts/bump-version-tests/release_mod.sh`, and run its `prepare` and `checks`, which change nothing, in one mod |
 | `scripts/check_harmony.sh`, or how `HarmonyCheck/` is run | `scripts/bump-version-tests/harmony.sh`, and run it in one mod |
