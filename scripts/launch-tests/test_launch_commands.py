@@ -272,13 +272,66 @@ class LaunchCommands(unittest.TestCase):
         self.assertIn(f"-savedatafolder={self.mod}/.savedatafolder/1.6", args)
         self.assertIn("-popupwindow", args)
 
-    def launch_after_a_killed_one(self, launch, version, **env):
-        """Launches with the config that a killed launch left. Returns the result and the mod list the game had."""
+    def leave_the_config_of_a_killed_launch(self, version):
+        """Returns the folder with the config."""
         config = self.mod / f".savedatafolder/{version}/Config"
         self.write(config / "ModsConfig.xml", "the plan's mods")
         self.write(config / "ModsConfig.xml.bak-1", "own mods")
         self.write(config / "Prefs.xml", "<runInBackground>True</runInBackground>")
         self.write(config.parent / "restore-config", "ModsConfig.xml=ModsConfig.xml.bak-1\nrunInBackground\n")
+        return config
+
+    def restore_config(self, *args, **env):
+        result, started = self.run_command("scripts/restore_config.sh", *args, **env)
+        self.assertEqual(started, [])
+        return result
+
+    def test_a_mod_list_edited_after_restoring_the_config_reaches_the_next_game(self):
+        for args, version in ((("1.6",), "1.6"), (("1.7",), "1.7"), ((), "1.7")):
+            with self.subTest(args=args):
+                config = self.leave_the_config_of_a_killed_launch(version)
+                result = self.restore_config(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"{config}/ModsConfig.xml.replaced", result.stderr)
+                self.assertEqual((config / "ModsConfig.xml").read_text(), "own mods")
+                self.assertEqual((config / "ModsConfig.xml.replaced").read_text(), "the plan's mods")
+                self.assertIn("False", (config / "Prefs.xml").read_text())
+                self.write(config / "ModsConfig.xml", "edited mods")
+                self.gabs(version, MODS_CONFIG=str(config / "ModsConfig.xml"))
+                self.assertEqual(Path(f"{self.args_file}.mods").read_text(), "edited mods")
+
+    def test_restoring_the_config_leaves_the_instances_own_alone(self):
+        config = self.mod / ".savedatafolder/1.7/Config"
+        self.write(config / "ModsConfig.xml", "edited mods")
+        self.write(config / "ModsConfig.xml.bak-1", "own mods")
+        self.assertEqual(self.restore_config("1.7").returncode, 0)
+        self.assertEqual((config / "ModsConfig.xml").read_text(), "edited mods")
+        self.assertFalse((config / "ModsConfig.xml.replaced").exists())
+
+    def test_the_config_is_not_restored_while_a_launch_is_going(self):
+        launcher = subprocess.Popen(["sleep", "60"], cwd=self.mod)
+        self.addCleanup(launcher.wait)
+        self.addCleanup(launcher.kill)
+        config = self.leave_the_config_of_a_killed_launch("1.7")
+        for env in ({"GAME_RUNS": "1"}, {"LAUNCHER_PID": str(launcher.pid)}):
+            with self.subTest(env=env):
+                result = self.restore_config("1.7", **env)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("still running", result.stderr)
+                self.assertEqual((config / "ModsConfig.xml").read_text(), "the plan's mods")
+                self.assertTrue((config.parent / "restore-config").exists())
+
+    def test_the_config_to_restore_has_to_exist(self):
+        self.leave_the_config_of_a_killed_launch("1.7")
+        for args in (("1.5",), ("--all",), ("1.7", "1.6")):
+            with self.subTest(args=args):
+                self.assertEqual(self.restore_config(*args).returncode, 4)
+                self.assertTrue((self.mod / ".savedatafolder/1.7/restore-config").exists())
+        self.assertFalse((self.mod / ".savedatafolder/1.5").exists())
+
+    def launch_after_a_killed_one(self, launch, version, **env):
+        """Launches with the config that a killed launch left. Returns the result and the mod list the game had."""
+        config = self.leave_the_config_of_a_killed_launch(version)
         result, args = launch(version, MODS_CONFIG=str(config / "ModsConfig.xml"), **env)
         self.assertTrue(args, result.stderr)
         return result, Path(f"{self.args_file}.mods").read_text()
@@ -371,7 +424,7 @@ class LaunchCommands(unittest.TestCase):
         self.assertIn(f"RunWorkingDirectory={self.mod}", lines)
 
     def test_a_script_called_by_its_own_path_starts_nothing(self):
-        for script in ("gabs-launch.sh", "debug-launch.sh", "hot-reload.sh", "launch-game.sh"):
+        for script in ("gabs-launch.sh", "debug-launch.sh", "hot-reload.sh", "launch-game.sh", "restore_config.sh"):
             with self.subTest(script=script):
                 result, args = self.run_command(str(SCRIPTS / script), "1.7", **HOT_RELOAD_ENV)
                 self.assertEqual(args, [])

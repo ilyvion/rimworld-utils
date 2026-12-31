@@ -83,7 +83,7 @@
 # .savedatafolder/<version>/Config/ModsConfig.xml (ModsConfig.xml.bak-*, newest 5) before test
 # runs, and restores the latest one once the game exits, however it exits. If the script itself is
 # killed, .savedatafolder/<version>/restore-config stays, and the next launch with that folder, by any script,
-# or wait_for_test_runner.sh restores the config.
+# wait_for_test_runner.sh or restore_config.sh restores the config.
 #
 # Runs scripts/build.sh $RIMWORLD_VERSION before launching, so the mod
 # folder the game loads from is always up to date for the version being

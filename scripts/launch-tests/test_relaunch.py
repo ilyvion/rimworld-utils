@@ -520,6 +520,30 @@ class Relaunch(unittest.TestCase):
         self.wait_again("--timeout", "30", code=0)
         self.assert_config_was_restored()
 
+    def start_a_plan_through_gabs_and_kill_only_its_launcher(self):
+        args = ("--rimworld-version", "1.7", "--test-plan", "One")
+        process = self.start_a_plan_that_changes_the_config("gabs-launch.sh", *args, does="slow")
+        # The launcher also has a subshell, which has the same command line.
+        command = ["pgrep", "-g", str(process.pid), "-f", "gabs-launch.sh"]
+        for pid in subprocess.run(command, capture_output=True, text=True).stdout.split():
+            os.kill(int(pid), signal.SIGKILL)
+        self.addCleanup(process.communicate, timeout=20)
+        self.assertEqual(self.mods_config.read_text(), "the plan's mods")
+
+    def test_a_wait_restores_the_config_after_a_game_through_gabs_that_outlived_its_launcher(self):
+        self.start_a_plan_through_gabs_and_kill_only_its_launcher()
+        output = self.wait_again("--plan", "--timeout", "30", code=0)
+        self.assertIn(f"{self.mods_config}.replaced", output)
+        self.assert_config_was_restored()
+
+    def test_a_wait_ends_when_the_launcher_through_gabs_has_restored_the_config(self):
+        args = ("--rimworld-version", "1.7", "--test-plan", "One")
+        launcher = self.start_a_plan_that_changes_the_config("gabs-launch.sh", *args, does="slow")
+        output = self.wait_again("--plan", "--timeout", "30", code=0)
+        self.assertNotIn(".replaced", output)
+        self.assert_config_was_restored()
+        self.finish(launcher, 0)
+
     def test_a_live_session_restores_the_config_that_a_killed_launch_left(self):
         self.kill_a_plan_that_changed_the_config()
         self.finish(self.start("gabs-launch.sh", "--rimworld-version", "1.7"), 0)

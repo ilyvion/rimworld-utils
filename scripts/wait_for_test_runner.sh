@@ -25,6 +25,9 @@
 # launched the game again after a crash or hang, the results of the runs in the earlier launches are
 # printed too, and the exit code is 2 instead of 0 or 1.
 #
+# After a launch through GABS, it also waits up to 60 s for the game to exit and the instance's own
+# ModsConfig.xml to be back, and puts that back itself if the launcher was killed.
+#
 # Exit codes (for a launch with several runs, 1 if tests of any failed, else 2 if one matched no test):
 #   0    the tests ran and passed
 #   1    the tests ran and at least one failed; the failures, the run seed and how often the failed
@@ -180,7 +183,24 @@ end_killed_launch() {
     restore_killed_launch_config "$DIR"
 }
 
-# Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
+# Waits until the config that the launch changed is back in place, for up to 60 s within the timeout. Its launcher
+# does that once the game has exited; if only the launcher was killed, this does.
+wait_for_own_config() {
+    local end=$((SECONDS + 60))
+    ((end < deadline)) || end=$deadline
+    while [[ -e "$DIR/restore-config" ]]; do
+        if nothing_runs "$DIR"; then
+            restore_killed_launch_config "$DIR"
+        elif ((SECONDS >= end)); then
+            echo "The game or its launcher is still running, so the config that the launch changed isn't back in place yet. Run scripts/restore_config.sh $VERSION before editing ModsConfig.xml."
+            return
+        else
+            sleep 1
+        fi
+    done
+}
+
+# Prints how many tests ended with a status. DevTools'"Tests finished in ..." totals (one line per
 # test run, and per game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
 # all but failed tests when verboseLogging is off. So the higher count is the right one.
 count() {
@@ -267,6 +287,11 @@ until finished; do
     fi
     sleep 2
 done
+
+# run_tests.sh does this itself, and a game in which DevTools failed to start doesn't exit.
+if [[ "${CALLED_BY_RUN_TESTS:-}" != true ]] && ! devtools_failed; then
+    wait_for_own_config
+fi
 
 if [[ -e "$FAILED" ]]; then
     echo "The launch failed before the game started (exit code $(cat "$FAILED")). Build errors from $BUILD_LOG:"

@@ -27,7 +27,7 @@ For each test csproj, following the reference commit:
 - Rewrite the comments in the csproj so they describe DevTools and the versions it builds tests for (no RimTest Redux mentions, no history narration).
 - Keep the `.sln` as is: the test projects must still lack `Release|Any CPU.Build.0` lines. Don't add any CI/workflow steps: Release builds don't build test projects, and a Release restore works without a DevTools checkout (verify in step 5).
 - `LoadFolders.xml`: delete the `IfModActive="ilyvion.rimtestredux"` entry. Nothing replaces it.
-- Delete the now-stale gitignored `Integrations/RimTestRedux/` build output folder if present, and remove `ilyvion.rimtestredux` from the local `.savedatafolder/<version>/Config/ModsConfig.xml`. If that leaves `Integrations/` empty (no real integrations), also remove `"Integrations"` from `EXTRA_FILES` in `.vscode/build_config.sh`; check `git log -S'"Integrations"' -- .vscode/build_config.sh` to confirm it was only added for RimTest Redux.
+- Delete the now-stale gitignored `Integrations/RimTestRedux/` build output folder if present, and remove `ilyvion.rimtestredux` from the local `.savedatafolder/<version>/Config/ModsConfig.xml`, after running `scripts/restore_config.sh <version>`. If that leaves `Integrations/` empty (no real integrations), also remove `"Integrations"` from `EXTRA_FILES` in `.vscode/build_config.sh`; check `git log -S'"Integrations"' -- .vscode/build_config.sh` to confirm it was only added for RimTest Redux.
 
 ## 2. Test sources
 

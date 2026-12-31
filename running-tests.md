@@ -27,7 +27,7 @@ A DevTools game counts as hung, and is stopped, when neither `Test.log` nor any 
 
 After a timeout (exit code 124), or when `run_tests.sh` or a wait after it was killed, such as by the time limit of an agent's command, `scripts/wait_for_test_runner.sh <version>` goes on where it stopped: it looks for a hang too, launches the game again for the runs that hadn't started, and has the same exit codes. If the game and its launcher were killed too, such as by a restart of the computer, it goes on as after a crash of the game; a launch that was killed before its first run, such as during the build, is repeated for all of its runs, and doesn't count as the one repetition that a crash or hang before the first run gets. If another mod's game takes its turn before that launch, the runs that are left out are printed as `Not started:`, and need a command of their own. While `run_tests.sh` is still going, it only waits for that to end and prints the result again.
 
-For test runs in a game that GABS started (`games_start`), `scripts/wait_for_test_runner.sh` looks for a hang with the same default limit, but neither stops the game nor launches it again: it exits with 8, and the game has to be stopped with `games_stop`.
+For test runs in a game that GABS started (`games_start`), `scripts/wait_for_test_runner.sh` looks for a hang with the same default limit, but neither stops the game nor launches it again: it exits with 8, and the game has to be stopped with `games_stop`. When the run has ended, it waits up to 60 s for the game to exit and the instance's own `ModsConfig.xml` to be back, and says so if that takes longer.
 
 ### Exit codes
 
@@ -77,7 +77,7 @@ The scripts allow one game at a time on the whole computer, across sessions: a t
 
 `.savedatafolder/<version>/` in the project root holds a launched game's config, saves and logs. It is a throwaway directory: only `Config/ModsConfig.xml` and `Config/Prefs.xml` in it are kept, so don't store anything else there that is needed later.
 
-A test launch puts `ModsConfig.xml` and `Prefs.xml` back once its game exits. If it was killed before that, `restore-config` in the folder says so, and `scripts/wait_for_test_runner.sh <version>` or the next launch puts them back. Do that before editing `ModsConfig.xml`: a mod list edited while `restore-config` is there is replaced, and only kept as `Config/ModsConfig.xml.replaced`.
+A test launch puts `ModsConfig.xml` and `Prefs.xml` back once its game exits. If it was killed before that, `restore-config` in the folder says so, and `scripts/restore_config.sh [<version>]`, `scripts/wait_for_test_runner.sh <version>` or the next launch puts them back. Before editing or copying `ModsConfig.xml`, run `restore_config.sh` with the game stopped: a mod list edited while `restore-config` is there is replaced, and only kept as `Config/ModsConfig.xml.replaced`. It exits with 0 when the file is the instance's own and can be edited, 1 when a game or launch of the instance is still running, and 4 for a usage error or a version without an instance.
 
 `scripts/setup_savedata.sh [<version>...]` creates a default `Prefs.xml` for each supported version without one; without that file, 1.3 and 1.4 start in full screen.
 
