@@ -41,9 +41,10 @@
 #   7  another mod's game was still running after --wait; nothing started
 #
 # If the game crashes, hangs or is killed in one of several runs, the runs that hadn't started are done in another
-# launch. If it does so before the first run has started, all of them are, but only once. The logs of the
-# launch before it are copied to .savedatafolder/<version>/earlier-launches/<number>/,
-# each launch's failures are printed when it ends and each run's result at the end, and the exit code is 2.
+# launch. If it does so before the first run has started, all of them are, but only once, not counting launches
+# that were killed together with their launcher. The logs of the launch before it are copied to
+# .savedatafolder/<version>/earlier-launches/<number>/, each launch's failures are printed when it ends and
+# each run's result at the end, and the exit code is 2.
 # Until the runs have ended, .savedatafolder/<version>/unfinished-run holds what --continue needs to go on. It
 # stays on exit code 124, and when this script is killed. run-tests.lock next to it is locked while a
 # run_tests.sh for VERSION is going.
@@ -102,7 +103,7 @@ STOP_COMMAND="scripts/run_tests.sh --stop $VERSION"
 STOPPED="$SAVE_DIR/stopped-on-purpose"
 # Has the variables that --continue needs. gabs-launch.sh deletes it at a launch that isn't run_tests.sh's.
 UNFINISHED="$SAVE_DIR/unfinished-run"
-# Whether the game was already launched again because it never got to its first run.
+# Whether the game was already launched again because it crashed or hung before its first run.
 RETRIED=false
 
 if [[ -n "$REPORT" ]]; then
@@ -334,6 +335,11 @@ never_started() {
         && [[ "$(cat "$SAVE_DIR/game-exited" 2>/dev/null)" != 2 ]]
 }
 
+# Whether the launch ended because its launcher was killed, such as by a restart of the computer.
+launcher_was_killed() {
+    [[ "$(cat "$SAVE_DIR/game-exited" 2>/dev/null)" == "$LAUNCHER_KILLED" ]]
+}
+
 # Copies the logs of the launch that ended to a new folder in earlier-launches and sets EARLIER to it.
 keep_logs() {
     local file number=1
@@ -392,8 +398,13 @@ while true; do
 
     [[ "$STATUS" == 2 && "$FRAMEWORK" == DevTools && ! -e "$STOPPED" ]] || break
     count_started_runs
-    if ((STARTED == 0)) && { [[ "$RETRIED" == true ]] || ! never_started; }; then
-        break
+    if ((STARTED == 0)); then
+        never_started || break
+        # A launch that was killed says nothing about whether the game can load.
+        if ! launcher_was_killed; then
+            [[ "$RETRIED" == false ]] || break
+            RETRIED=true
+        fi
     fi
     ((STARTED < RUNS)) || break
     # A test plan's job is a game of its own, which can outlive the one that crashed.
@@ -401,9 +412,7 @@ while true; do
         stop_game KILL || break
     fi
     wait_for_exit || break
-    if ((STARTED == 0)); then
-        RETRIED=true
-    else
+    if ((STARTED > 0)); then
         # The unit tests are always the first run.
         [[ "$SUITE" == false ]] || STARTED=$((STARTED - 1))
         SUITE=false

@@ -178,6 +178,11 @@ find_game_pid() {
     return 1
 }
 
+# What wait_for_test_runner.sh writes to game-exited instead of an exit code when the launcher was killed
+# before it could write it.
+# shellcheck disable=SC2034 # used by the scripts that source this file
+LAUNCHER_KILLED="unknown, since its launcher was killed"
+
 # Whether a gabs-launch.sh started in PROJECT_DIR, by GABS or by a script, is running. It may still be
 # building.
 launcher_running() {

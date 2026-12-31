@@ -430,6 +430,34 @@ class Relaunch(unittest.TestCase):
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
+    def kill_everything_in_a_loading_launch(self, number, behavior):
+        """Starts a test run and kills it and its game while the game loads in the launch with that number."""
+        self.write(self.base / "behavior", json.dumps({**behavior, "hang while loading": [number]}))
+        process = self.start("run_tests.sh", *ALL, "1.7")
+        deadline = time.monotonic() + 20
+        while len(self.launches()) < number:
+            self.assertLess(time.monotonic(), deadline, f"There was no launch {number}")
+            time.sleep(0.05)
+        self.kill(process)
+        self.kill_launch()
+
+    def test_a_launch_that_was_killed_after_a_crash_while_loading_is_repeated(self):
+        self.kill_everything_in_a_loading_launch(2, {"crash while loading": [1]})
+        output = self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+
+    def test_a_crash_while_loading_after_a_launch_that_was_killed_is_repeated(self):
+        self.kill_everything_in_a_loading_launch(1, {"crash while loading": [2]})
+        output = self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+
+    def test_crashes_while_loading_before_and_after_a_launch_that_was_killed_are_two(self):
+        self.kill_everything_in_a_loading_launch(2, {"crash while loading": [1, 3]})
+        self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
+
     def kill_a_plan_that_changed_the_config(self):
         """Leaves the instance's config as a test plan and its launcher had it when all were killed."""
         self.write(self.mods_config, "own mods")

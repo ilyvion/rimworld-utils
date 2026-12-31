@@ -177,14 +177,11 @@ nothing_runs() {
         bash "[-]savedatafolder=$DIR" 2>/dev/null)" == "exit code 1" ]]
 }
 
-# What game-exited says instead of an exit code when the launcher was killed before it could write it.
-KILLED="unknown, since its launcher was killed"
-
 # Marks the launch as ended in place of its launcher.
 end_killed_launch() {
     # Until the game is about to start, Test.log is that of an earlier launch.
     [[ ! -e "$PENDING" ]] || rm -f "$DIR/Test.log"
-    echo "$KILLED" >"$EXITED"
+    echo "$LAUNCHER_KILLED" >"$EXITED"
     rm -f "$PENDING"
 }
 
@@ -302,7 +299,7 @@ if [[ ! -e "$EXITED" ]] && devtools_failed; then
 fi
 
 # Every launch replaces Player.log once the game starts.
-if [[ "$(cat "$EXITED" 2>/dev/null)" == "$KILLED" ]] && ! is_current "$DIR/Player.log"; then
+if [[ "$(cat "$EXITED" 2>/dev/null)" == "$LAUNCHER_KILLED" ]] && ! is_current "$DIR/Player.log"; then
     echo "The game never started, since its launcher was killed."
     exit 2
 fi
