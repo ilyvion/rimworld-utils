@@ -27,9 +27,9 @@
 #                   measured.
 #   --wait SECONDS  How long to wait while another mod's game is running (default 240; 0: not at all).
 #                   Doesn't count towards --timeout.
-#   --continue      DevTools only: go on with the run for VERSION that timed out last, instead of starting
-#                   one. wait_for_test_runner.sh calls this, so use that script. Of the other options, only
-#                   --timeout and --hang-timeout count.
+#   --continue      DevTools only: go on with the run for VERSION whose run_tests.sh timed out or was killed,
+#                   instead of starting one. wait_for_test_runner.sh calls this, so use that script. Of the
+#                   other options, only --timeout and --hang-timeout count.
 #   --keep-running  RimTest Redux only: leave the game running at the main menu after the run.
 #   --stop          Stop this project's game for VERSION, as games_stop would, and exit.
 #   --slowest       DevTools only: list the slowest tests of the runs recorded for VERSION, and exit (with
@@ -41,9 +41,12 @@
 #   7  another mod's game was still running after --wait; nothing started
 #
 # If the game crashes or hangs in one of several runs, the runs that hadn't started are done in another
-# launch. The logs of the launch before it are copied to .savedatafolder/<version>/earlier-launches/<number>/,
+# launch. If it does so before the first run has started, all of them are, but only once. The logs of the
+# launch before it are copied to .savedatafolder/<version>/earlier-launches/<number>/,
 # each launch's failures are printed when it ends and each run's result at the end, and the exit code is 2.
-# On exit code 124, .savedatafolder/<version>/unfinished-run holds what --continue needs to go on.
+# Until the runs have ended, .savedatafolder/<version>/unfinished-run holds what --continue needs to go on. It
+# stays on exit code 124, and when this script is killed. run-tests.lock next to it is locked while a
+# run_tests.sh for VERSION is going.
 #
 # A DevTools game quits by itself at the end of the run, and this script returns once it has. On exit
 # code 5 this script stops the game; on 124 it leaves it running. RimTest Redux games are stopped after the run unless --keep-running.
@@ -97,8 +100,10 @@ SAVE_DIR="$PROJECT_DIR/.savedatafolder/$VERSION"
 STOP_COMMAND="scripts/run_tests.sh --stop $VERSION"
 # Tells a run_tests.sh that waits for the game that it was stopped on purpose and didn't crash.
 STOPPED="$SAVE_DIR/stopped-on-purpose"
-# Has the variables that --continue needs. gabs-launch.sh deletes it at the next launch.
+# Has the variables that --continue needs. gabs-launch.sh deletes it at a launch that isn't run_tests.sh's.
 UNFINISHED="$SAVE_DIR/unfinished-run"
+# Whether the game was already launched again because it never got to its first run.
+RETRIED=false
 
 if [[ -n "$REPORT" ]]; then
     exec "$PROJECT_DIR/scripts/test_history.py" "$REPORT" "$SAVE_DIR"
@@ -141,17 +146,29 @@ if [[ -z "$FRAMEWORK" ]]; then
     echo "No test project referencing DevTools.csproj or RimTestRedux.csproj in $PROJECT_DIR/Source/*.Tests" >&2
     exit 4
 fi
-if [[ "$CONTINUE" == true ]]; then
-    if [[ ! -f "$UNFINISHED" ]]; then
-        echo "No test run for RimWorld $VERSION timed out" >&2
-        exit 4
-    fi
-    given_hang_timeout="$HANG_TIMEOUT"
-    # shellcheck source=/dev/null
-    source "$UNFINISHED"
-    HANG_TIMEOUT="${given_hang_timeout:-$HANG_TIMEOUT}"
+GIVEN_HANG_TIMEOUT="$HANG_TIMEOUT"
+
+save_unfinished() {
+    [[ "$FRAMEWORK" == DevTools ]] || return 0
+    # Moved into place, so that it is never there in part.
+    declare -p SUITE PLANS FILTER SEED HANG_TIMEOUT RETRIED >"$UNFINISHED.new"
+    mv -- "$UNFINISHED.new" "$UNFINISHED"
+}
+
+# Fails if there is no unfinished run.
+load_unfinished() {
+    local variables
+    # Without -g they would be local.
+    variables="$(sed 's/^declare /declare -g /' "$UNFINISHED" 2>/dev/null)" || return 1
+    eval "$variables"
+    HANG_TIMEOUT="${GIVEN_HANG_TIMEOUT:-$HANG_TIMEOUT}"
+}
+
+if [[ "$CONTINUE" == true ]] && ! load_unfinished; then
+    echo "There is no unfinished test run for RimWorld $VERSION" >&2
+    exit 4
 fi
-HANG_TIMEOUT="${HANG_TIMEOUT:-300}"
+HANG_TIMEOUT="${HANG_TIMEOUT:-$DEFAULT_HANG_TIMEOUT}"
 [[ ${#PLANS[@]} -gt 0 ]] || SUITE=true
 if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || ${#PLANS[@]} -gt 0 || -n "$SEED" ) ]]; then
     echo "--filter, --plan and --seed need a DevTools test project" >&2
@@ -196,11 +213,34 @@ fi
 VARS="$(build_config_vars STEAM_COMMON)"
 eval "$VARS"
 LOCK_USE="RimWorld $VERSION, a test run"
+RUN_LOCK="$SAVE_DIR/run-tests.lock"
 if [[ "$CONTINUE" == true ]]; then
+    TIMEOUT="${TIMEOUT:-590}"
+    exec {RUN_LOCK_FD}>>"$RUN_LOCK"
+    announced=false
+    until flock --timeout 1 "$RUN_LOCK_FD"; do
+        if [[ "$announced" == false ]]; then
+            echo "Another run_tests.sh is going on with this test run; waiting for it to end."
+            announced=true
+        fi
+        if ((SECONDS >= TIMEOUT)); then
+            echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with scripts/wait_for_test_runner.sh $VERSION, or stop it with $STOP_COMMAND."
+            exit 124
+        fi
+        # What is left of the run changes with each launch.
+        load_unfinished || true
+    done
+    if ! load_unfinished; then
+        # The other one saw the run end, so there is only its result to print.
+        exec {RUN_LOCK_FD}>&-
+        args=(--timeout "$((TIMEOUT > SECONDS ? TIMEOUT - SECONDS : 0))")
+        [[ "$SUITE" == true ]] || args+=(--plan)
+        exec "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${args[@]}" "$VERSION"
+    fi
+    END=$TIMEOUT
     # The launcher of the game that is still running has the lock.
     HAS_LOCK=false
     exec {GAME_LOCK_FD}>/dev/null
-    TIMEOUT="${TIMEOUT:-590}"
 else
     wait_start=$SECONDS
     take_game_lock "$WAIT" "$LOCK_USE" || exit
@@ -209,6 +249,14 @@ else
     if [[ -z "$TIMEOUT" ]]; then
         TIMEOUT=$((waited < 290 ? 590 - waited : 300))
     fi
+    mkdir -p "$SAVE_DIR"
+    exec {RUN_LOCK_FD}>>"$RUN_LOCK"
+    # One that has seen its game exit needs a moment to print the result.
+    if ! flock --timeout 10 "$RUN_LOCK_FD"; then
+        echo "Another run_tests.sh for this project is still going on with a test run for RimWorld $VERSION."
+        exit 6
+    fi
+    END=$((SECONDS + TIMEOUT))
 fi
 
 # Starts the game in the background for the unit tests, if SUITE is true, and the test plans in PLANS.
@@ -228,10 +276,12 @@ launch() {
     # turns the leftover launch-pending into launch-failed.
     rm -f "$SAVE_DIR/launch-failed" "$SAVE_DIR/game-exited"
     touch "$SAVE_DIR/launch-pending"
+    save_unfinished
     (
+        exec {RUN_LOCK_FD}>&-
         cd "$PROJECT_DIR"
         [[ -n "$SEED" ]] && export TEST_RAND_SEED="$SEED"
-        export GAME_LOCK_FD KEEP_EARLIER_LAUNCHES
+        export GAME_LOCK_FD KEEP_EARLIER_LAUNCHES KEEP_UNFINISHED_RUN=true
         exec setsid bash -c '
             save_dir=$1
             shift
@@ -254,8 +304,12 @@ wait_for_result() {
     [[ "$SUITE" == true ]] || args+=(--plan)
     [[ "$SUITE" == true || "$RUNS" -gt 1 ]] || plan="${PLANS[0]}"
     STATUS=0
-    RUN_TESTS_STOP="$STOP_COMMAND" RUN_TESTS_PLAN="$plan" without_game_lock \
-        "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${args[@]}" "$VERSION" || STATUS=$?
+    (
+        # It would hold on to the lock if only this script were killed.
+        exec {RUN_LOCK_FD}>&-
+        CALLED_BY_RUN_TESTS=true RUN_TESTS_STOP="$STOP_COMMAND" RUN_TESTS_PLAN="$plan" without_game_lock \
+            "$PROJECT_DIR/scripts/wait_for_test_runner.sh" "${args[@]}" "$VERSION"
+    ) || STATUS=$?
 }
 
 # Waits up to 60 s for the game and its launcher, which restores the instance's config, to exit, so that
@@ -273,6 +327,13 @@ count_started_runs() {
     STARTED="$(rg -c '^Test run [0-9]+ of [0-9]+: ' "$SAVE_DIR/Test.log" 2>/dev/null || echo 0)"
 }
 
+# Whether the game ended before its first run started, other than because there was nothing to run, such as
+# with a filter that doesn't parse. DevTools then exits with 2.
+never_started() {
+    ! rg -q '^(Test run [0-9]+ of [0-9]+|Starting tests with seed): ' "$SAVE_DIR/Test.log" 2>/dev/null \
+        && [[ "$(cat "$SAVE_DIR/game-exited" 2>/dev/null)" != 2 ]]
+}
+
 # Copies the logs of the launch that ended to a new folder in earlier-launches and sets EARLIER to it.
 keep_logs() {
     local file number=1
@@ -287,13 +348,16 @@ keep_logs() {
     done
 }
 
-# Prints the names of the test plans in PLANS from index $1 on.
-plan_list() {
-    printf 'test plan %s, ' "${PLANS[@]:$1}" | sed 's/, $//'
+# Prints what SUITE and PLANS say to run, such as "unit tests, test plan Some".
+run_list() {
+    local plan runs=()
+    [[ "$SUITE" == false ]] || runs+=("unit tests")
+    for plan in "${PLANS[@]}"; do
+        runs+=("test plan $plan")
+    done
+    printf '%s, ' "${runs[@]}" | sed 's/, $//'
 }
 
-mkdir -p "$SAVE_DIR"
-rm -f "$UNFINISHED"
 # Going on with a run whose game was stopped on purpose launches nothing.
 [[ "$CONTINUE" == true ]] || rm -f "$STOPPED"
 RUNS=${#PLANS[@]}
@@ -302,10 +366,14 @@ HANG_ARGS=()
 [[ "$FRAMEWORK" != DevTools ]] || HANG_ARGS=(--hang-timeout "$HANG_TIMEOUT")
 KEEP_EARLIER_LAUNCHES=false
 # The game lock stays open here, so that no other mod's game starts between two launches.
-END=$((SECONDS + TIMEOUT))
 while true; do
-    [[ "$CONTINUE" == true ]] || launch
-    CONTINUE=false
+    if [[ "$CONTINUE" == true ]]; then
+        CONTINUE=false
+        # Another --hang-timeout counts for the waits after this one too.
+        save_unfinished
+    else
+        launch
+    fi
     wait_for_result "$END" "${HANG_ARGS[@]}"
 
     # An outdated mod can be why tests failed.
@@ -316,7 +384,7 @@ while true; do
         # start the next run before it exits.
         if stop_game KILL && wait_for_exit; then
             echo "Stopped the game."
-            wait_for_result "$((SECONDS + 10))"
+            wait_for_result "$((SECONDS + 10))" --hang-timeout 0
         else
             STATUS=124
         fi
@@ -324,33 +392,43 @@ while true; do
 
     [[ "$STATUS" == 2 && "$FRAMEWORK" == DevTools && ! -e "$STOPPED" ]] || break
     count_started_runs
-    ((STARTED > 0 && STARTED < RUNS)) || break
+    if ((STARTED == 0)) && { [[ "$RETRIED" == true ]] || ! never_started; }; then
+        break
+    fi
+    ((STARTED < RUNS)) || break
     # A test plan's job is a game of its own, which can outlive the one that crashed.
     if game_running; then
         stop_game KILL || break
     fi
     wait_for_exit || break
-    # The unit tests are always the first run.
-    [[ "$SUITE" == false ]] || STARTED=$((STARTED - 1))
+    if ((STARTED == 0)); then
+        RETRIED=true
+    else
+        # The unit tests are always the first run.
+        [[ "$SUITE" == false ]] || STARTED=$((STARTED - 1))
+        SUITE=false
+        # It is for the unit tests only.
+        FILTER=""
+        PLANS=("${PLANS[@]:STARTED}")
+    fi
     if [[ "$HAS_LOCK" == false ]]; then
         exec {GAME_LOCK_FD}>&-
         # Unlike the wait before a first launch, this one is part of the timeout.
         remaining=$((END > SECONDS ? END - SECONDS : 0))
         if ! take_game_lock "$((remaining < WAIT ? remaining : WAIT))" "$LOCK_USE"; then
-            echo "Not started: $(plan_list "$STARTED")"
+            echo "Not started: $(run_list)"
             break
         fi
         HAS_LOCK=true
     fi
 
     keep_logs
-    SUITE=false
-    PLANS=("${PLANS[@]:STARTED}")
     RUNS=${#PLANS[@]}
-    [[ "$RUNS" -gt 1 ]] || echo "test plan ${PLANS[0]}" >"$SAVE_DIR/earlier-launches/last-run"
+    [[ "$SUITE" == false ]] || RUNS=$((RUNS + 1))
+    [[ "$RUNS" -gt 1 ]] || run_list >"$SAVE_DIR/earlier-launches/last-run"
     KEEP_EARLIER_LAUNCHES=true
     echo
-    echo "Launching the game again for the runs that hadn't started: $(plan_list 0)"
+    echo "Launching the game again for the runs that hadn't started: $(run_list)"
     echo "The logs of the launch that ended are in $EARLIER"
 done
 
@@ -366,8 +444,6 @@ if [[ "$STATUS" != 124 && ! ( "$FRAMEWORK" == RimTest && "$KEEP_RUNNING" == true
         echo "The game hasn't exited 60 s after the run; stop it with $STOP_COMMAND before the next run."
     fi
 fi
-if [[ "$STATUS" == 124 && "$FRAMEWORK" == DevTools ]]; then
-    declare -p SUITE PLANS SEED HANG_TIMEOUT >"$UNFINISHED"
-fi
+[[ "$STATUS" == 124 ]] || rm -f "$UNFINISHED"
 exit "$STATUS"
 }

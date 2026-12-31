@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests that run_tests.sh launches the game again for the test runs that a crash or hang left out, also
-when wait_for_test_runner.sh waits for them after a timeout.
+when wait_for_test_runner.sh waits for them after a timeout or after run_tests.sh was killed.
 
 Runs it on a throwaway mod with a fake Steam install, game and dotnet.
 
@@ -11,6 +11,7 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -39,10 +40,14 @@ with open(base / "launches", "a") as launches:
     launches.write(json.dumps([*runs, *(["--where"] if "--where" in args else [])]) + "\\n")
 time.sleep(0.05)
 print("Game with", *runs, flush=True)
-if behavior.get("loading") == len((base / "launches").read_text().splitlines()):
+# These have the numbers of the launches that do it.
+launch = len((base / "launches").read_text().splitlines())
+if launch in behavior.get("crash while loading", []):
     sys.exit(3)
-if "hang while loading" in behavior:
+if launch in behavior.get("hang while loading", []):
     time.sleep(60)
+if "nothing to run" in behavior:
+    sys.exit(2)
 results = []
 with open(save / "Test.log", "w", buffering=1) as log:
     for index, run in enumerate(runs):
@@ -125,7 +130,19 @@ class Relaunch(unittest.TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            start_new_session=True,
         )
+
+    def kill(self, process):
+        """Kills a script and what it waits for, as the time limit of an agent's command does."""
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate(timeout=10)
+
+    def wait_for_text(self, path, text):
+        deadline = time.monotonic() + 20
+        while not (path.exists() and text in path.read_text()):
+            self.assertLess(time.monotonic(), deadline, f"{path} never had {text}")
+            time.sleep(0.05)
 
     def finish(self, process, code):
         output, _ = process.communicate(timeout=50)
@@ -187,13 +204,31 @@ class Relaunch(unittest.TestCase):
                 self.run_tests(behavior, *ALL, code=code)
                 self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
 
-    def test_nothing_is_launched_again_when_the_game_never_reached_the_tests(self):
-        self.run_tests({"loading": 1}, *ALL, code=2)
-        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
-        # A second launch that doesn't get there either is the last one.
-        output = self.run_tests({SUITE: "crash", "loading": 2}, *ALL, code=2)
-        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO]])
+    def test_a_game_that_never_reached_the_tests_is_launched_once_more(self):
+        output = self.run_tests({"crash while loading": [1]}, *ALL, "--filter", "class == Foo", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--where"]] * 2)
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+        self.assertIn(f"Game with {SUITE}", (self.earlier / "1/Player.log").read_text())
+        # A launch with one run has a log that doesn't say what it ran.
+        for args, run in (((), SUITE), (("--plan", "One"), ONE)):
+            with self.subTest(args=args):
+                output = self.run_tests({"crash while loading": [1]}, *args, code=2)
+                self.assertEqual(self.launches(), [[run]] * 2)
+                self.assertIn(f"  {run}: Passed\n", output)
+
+    def test_a_second_launch_that_never_reaches_the_tests_is_the_last_one(self):
+        self.run_tests({"crash while loading": [1, 2]}, *ALL, code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
+        # Also when another crash came between them.
+        output = self.run_tests({SUITE: "crash", "crash while loading": [1, 3]}, *ALL, code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [SUITE, ONE, TWO], [ONE, TWO]])
         self.assertIn(f"  {SUITE}: Incomplete\n", output)
+
+    def test_a_launch_with_nothing_to_run_is_not_repeated(self):
+        for args in ((), ALL):
+            with self.subTest(args=args):
+                self.run_tests({"nothing to run": True}, *args, code=2)
+                self.assertEqual(len(self.launches()), 1)
 
     def test_the_next_call_forgets_the_earlier_launches(self):
         self.run_tests({SUITE: "crash"}, *ALL, code=2)
@@ -251,9 +286,9 @@ class Relaunch(unittest.TestCase):
         for args in ((), ("--plan", "One"), ALL):
             with self.subTest(args=args):
                 output = self.run_tests(
-                    {"hang while loading": True}, *args, "--hang-timeout", "1", "--timeout", "20", code=2
+                    {"hang while loading": [1, 2]}, *args, "--hang-timeout", "1", "--timeout", "30", code=2
                 )
-                self.assertEqual(len(self.launches()), 1)
+                self.assertEqual(len(self.launches()), 2)
                 self.assertIn("The game hangs", output)
 
     def test_a_hang_is_left_running_without_a_limit(self):
@@ -319,6 +354,49 @@ class Relaunch(unittest.TestCase):
         self.wait_again(code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [SUITE]])
 
+    def test_waiting_after_run_tests_was_killed_goes_on_with_the_run(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "hang", ONE: "hang"}))
+        self.plan("One", 1)
+        process = self.start("run_tests.sh", *ALL, "--hang-timeout", "3", "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
+        self.kill(process)
+        # The wait is killed too, in the launch after the first hang.
+        process = self.start("wait_for_test_runner.sh", "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Test run 1 of 2")
+        self.kill(process)
+        output = self.wait_again("--timeout", "30", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO], [TWO]])
+        self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
+
+    def test_a_wait_next_to_run_tests_leaves_the_launches_to_it(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
+        process = self.start("run_tests.sh", *ALL, "--hang-timeout", "4", "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
+        self.assertIn("Another run_tests.sh", self.wait_again("--timeout", "1", code=124))
+        output = self.wait_again("--timeout", "30", code=2)
+        self.finish(process, 2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO]])
+        self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+
+    def test_a_game_is_launched_once_more_across_waits(self):
+        behavior = {"crash while loading": [1], "hang while loading": [2]}
+        self.run_tests(behavior, *ALL, "--hang-timeout", "0", "--timeout", "8", code=124)
+        self.wait_again("--hang-timeout", "1", "--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
+
+    def test_a_hang_in_a_launch_through_gabs_is_found_without_an_option(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
+        launcher = self.start("gabs-launch.sh", "--rimworld-version", "1.7", "--test")
+        self.wait_for_text(self.save_dir / "Test.log", "Starting tests")
+        # As if the game had been silent for longer than the default limit.
+        for age, name in ((402, "launch-build.log"), (401, "Player.log"), (400, "Test.log")):
+            os.utime(self.save_dir / name, (time.time() - age,) * 2)
+        self.wait_again("--hang-timeout", "0", "--timeout", "1", code=124)
+        self.assertIn("games_stop", self.wait_again("--timeout", "1", code=8))
+        self.finish(self.start("run_tests.sh", "--stop", "1.7"), 0)
+        launcher.communicate(timeout=20)
+        self.assertEqual(self.launches(), [[SUITE]])
+
     def test_there_has_to_be_a_run_to_go_on_with(self):
         self.finish(self.start("run_tests.sh", "--continue", "1.7"), 4)
         self.assertEqual(self.launches(), [])
@@ -326,11 +404,7 @@ class Relaunch(unittest.TestCase):
     def test_a_game_that_was_stopped_on_purpose_is_not_launched_again(self):
         self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
         process = self.start("run_tests.sh", *ALL, "1.7")
-        deadline = time.monotonic() + 20
-        log = self.save_dir / "Test.log"
-        while not (log.exists() and "Test run 1" in log.read_text()):
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
+        self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
         self.finish(self.start("run_tests.sh", "--stop", "1.7"), 0)
         self.finish(process, 2)
         self.assertEqual(len(self.launches()), 1)

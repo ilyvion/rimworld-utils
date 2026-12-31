@@ -127,10 +127,17 @@ test_run_results() {
     ' "$1"
 }
 
-# When the game crashes or hangs in one of several test runs, run_tests.sh launches it again for the runs
-# that hadn't started. It first copies the logs of the launch that ended to earlier-launches/<number>/ in
-# the save data folder, and if a single run is left, writes what that runs, such as "test plan Some", to
-# earlier-launches/last-run. gabs-launch.sh deletes the folder at the next launch that isn't such a repeat.
+# How many seconds the logs of a DevTools game may stay the same before run_tests.sh and
+# wait_for_test_runner.sh take it to hang, unless --hang-timeout says otherwise. DevTools logs the results
+# of a fixture's tests once all of them have ended, so this has to be longer than any fixture takes, with
+# its scene.
+# shellcheck disable=SC2034 # used by the scripts that source this file
+DEFAULT_HANG_TIMEOUT=300
+
+# When the game crashes or hangs in one of several test runs, or before the first, run_tests.sh launches it
+# again for the runs that hadn't started. It first copies the logs of the launch that ended to
+# earlier-launches/<number>/ in the save data folder, and if a single run is left, writes what that runs,
+# "unit tests" or such as "test plan Some", to earlier-launches/last-run. gabs-launch.sh deletes the folder at the next launch that isn't such a repeat.
 
 # Prints test_run_results for these earlier launches of the save data folder $1, oldest first.
 earlier_test_run_results() {

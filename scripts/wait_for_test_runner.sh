@@ -12,12 +12,13 @@
 #   --timeout  Give up after SECONDS (default 590, under the Bash tool's 600-second foreground limit).
 #   --hang-timeout
 #              DevTools only: once the game has started, take it to hang when none of its logs has grown
-#              for SECONDS, and exit with 8 (default 0: never). In a test plan, whose hung jobs DevTools
+#              for SECONDS, and exit with 8 (default 300; 0: never). In a test plan, whose hung jobs DevTools
 #              ends itself, the longest time limit of its jobs is added to it (plan_time_limit.py).
 #
-# If a DevTools run that run_tests.sh started has timed out, this goes on with it as run_tests.sh would
-# have: it looks for a hang with the same limit unless --hang-timeout gives another one, stops a hung
-# game, launches the game again for the runs that hadn't started, and has the exit codes of run_tests.sh.
+# If a run_tests.sh that started a DevTools run has timed out or was killed, this goes on with the run as
+# run_tests.sh would have: it looks for a hang with the same limit unless --hang-timeout gives another one,
+# stops a hung game, launches the game again for the runs that hadn't started, and has the exit codes of
+# run_tests.sh. If that run_tests.sh is still going, this waits for it to end and prints the result again.
 #
 # The framework (DevTools or RimTest Redux) is detected from the test project's references. The results
 # of a DevTools run are added to .savedatafolder/test-history.jsonl (test_history.py). If run_tests.sh
@@ -35,12 +36,13 @@
 #   4    usage error
 #   5    DevTools failed to start (its types didn't load), so no run will happen; the game is still
 #        running, so stop it with games_stop
-#   8    only with --hang-timeout, and never for a run that run_tests.sh started: the game hangs, and is
-#        still running
+#   8    never for a run that run_tests.sh started: the game hangs, and is still running, so stop it with
+#        games_stop
 #   124  timed out; the run may still be going
 #
 # run_tests.sh sets RUN_TESTS_STOP to its stop command, which the messages for 5 and 124 then name
-# instead of games_stop/games_status, and RUN_TESTS_PLAN to the test plan of a launch with a single run.
+# instead of games_stop/games_status, and RUN_TESTS_PLAN to the test plan of a launch with a single run. It
+# sets CALLED_BY_RUN_TESTS to true, so that this waits for the launch itself.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -85,14 +87,13 @@ FAILED="$DIR/launch-failed"
 EXITED="$DIR/game-exited"
 BUILD_LOG="$DIR/launch-build.log"
 
-# run_tests.sh leaves this file when it times out, and deletes it before it calls this script again.
-if [[ -e "$DIR/unfinished-run" ]]; then
+# run_tests.sh has this file until its runs have ended, and leaves it when it times out or is killed.
+if [[ "${CALLED_BY_RUN_TESTS:-}" != true && -e "$DIR/unfinished-run" ]]; then
     exec "$PROJECT_DIR/scripts/run_tests.sh" --continue --timeout "$TIMEOUT" \
         ${HANG_TIMEOUT:+--hang-timeout "$HANG_TIMEOUT"} "$VERSION"
 fi
-HANG_TIMEOUT="${HANG_TIMEOUT:-0}"
-
 if [[ "$FRAMEWORK" == DevTools ]]; then
+    HANG_TIMEOUT="${HANG_TIMEOUT:-$DEFAULT_HANG_TIMEOUT}"
     LOG="$DIR/Test.log"
     if [[ "$PLAN" == true ]]; then
         END_PATTERN='Test plan finished\. Result:'
@@ -100,6 +101,7 @@ if [[ "$FRAMEWORK" == DevTools ]]; then
         END_PATTERN='Test runner finished\. Result:|No tests matched the selection'
     fi
 else
+    HANG_TIMEOUT="${HANG_TIMEOUT:-0}"
     LOG="$DIR/Player.log"
     END_PATTERN='\[RimTest Redux\] TESTING END'
 fi
@@ -209,10 +211,10 @@ print_run_results() {
 }
 
 # Exits with the code $1 for the result of the latest launch, or with 2 if there were earlier ones, which
-# all ended in the middle of a run.
+# all ended in the middle of a run or before the first.
 exit_with_result() {
     [[ -d "$DIR/earlier-launches" ]] || exit "$1"
-    echo "The game exited early or hung in an earlier launch, whose run is Incomplete above. Logs of the earlier launches: $DIR/earlier-launches"
+    echo "The game exited early or hung in an earlier launch: during the run that is Incomplete above, or, if none is, before the first run. Logs of the earlier launches: $DIR/earlier-launches"
     exit 2
 }
 
@@ -221,6 +223,8 @@ deadline=$((SECONDS + TIMEOUT))
 until finished; do
     if hangs; then
         echo "The game hangs: none of its logs has grown for at least $HANG_TIMEOUT s."
+        [[ "${CALLED_BY_RUN_TESTS:-}" == true ]] \
+            || echo "It is still running: stop it with ${RUN_TESTS_STOP:-games_stop}."
         exit 8
     fi
     if ((SECONDS >= deadline)); then

@@ -38,6 +38,7 @@
 # then not set and not forwarded. With TEST_RAND_SEED set in its environment, a DevTools test run
 # uses that run seed (the config's randSeed) instead of a random one. With KEEP_EARLIER_LAUNCHES=true, the
 # launch goes on with the test runs of an earlier one, whose logs in earlier-launches/ then stay (lib.sh).
+# With KEEP_UNFINISHED_RUN=true, unfinished-run is about this launch and stays too.
 #
 # smoke.sh runs this script with SMOKE_SAVE_DIR set in its environment, for RimWorld 1.6 and earlier.
 # That folder then takes the place of .savedatafolder/<version>, the game runs on a hidden display,
@@ -95,7 +96,8 @@
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
 # before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
 # else game-exited.
-# It deletes unfinished-run, with which wait_for_test_runner.sh would go on with an earlier test run.
+# It deletes unfinished-run, with which wait_for_test_runner.sh would go on with an earlier test run, except
+# for run_tests.sh.
 # test-launch.json next to it holds what test_history.py needs to know about the launch.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
@@ -141,7 +143,8 @@ mkdir -p "$SAVE_DIR"
 LAUNCH_PENDING="$SAVE_DIR/launch-pending"
 LAUNCH_FAILED="$SAVE_DIR/launch-failed"
 GAME_EXITED="$SAVE_DIR/game-exited"
-rm -f "$LAUNCH_FAILED" "$GAME_EXITED" "$SAVE_DIR/unfinished-run"
+rm -f "$LAUNCH_FAILED" "$GAME_EXITED"
+[[ "${KEEP_UNFINISHED_RUN:-}" == true ]] || rm -f "$SAVE_DIR/unfinished-run"
 [[ "${KEEP_EARLIER_LAUNCHES:-}" == true ]] || rm -rf "$SAVE_DIR/earlier-launches"
 touch "$LAUNCH_PENDING"
 on_exit() {
