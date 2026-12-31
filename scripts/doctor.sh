@@ -197,7 +197,7 @@ check sometimes node "steam_markup.sh, steam_changelog_check.sh" "https://nodejs
 check sometimes "the steamdown checkout" "steam_markup.sh, steam_changelog_check.sh" \
     "clone https://github.com/ilyvion/steamdown to $steamdown" \
     git -C "$steamdown" rev-parse --verify -q origin/main
-check sometimes "the report scripts in ~/.claude" "list_tasks.py, the move-to-mods skill, other skills that write reports" \
+check sometimes "the report scripts in ~/.claude" "the move-to-mods skill, other skills that write reports" \
     "clone https://github.com/ilyvion/dot-claude to $HOME/.claude" \
     test -f "$HOME/.claude/scripts/report/report.py"
 check sometimes "gh (GitHub CLI)" "the setup-github-repo and release-mod skills, work on GitHub issues" "$package" has gh
