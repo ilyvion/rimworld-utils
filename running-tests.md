@@ -21,7 +21,11 @@ scripts/run_tests.sh --flaky [<version>]
 
 It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The timeout covers the whole call, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
 
-If the game crashes or hangs in one of several runs, `run_tests.sh` launches it again for the runs that hadn't started, and doesn't repeat the one that was going, whose result is `Incomplete`. The exit code is then 2, whatever the other runs' results are, and the failures printed are only those of the last launch: read the others in `.savedatafolder/<version>/earlier-launches/<number>/`, which has the logs of each launch before it. The game counts as hung, and is stopped, when neither `Test.log` nor any `Player*.log` has grown for `--hang-timeout` seconds (default 300; 0 turns this off). During a test plan, the longest `<timeOut>` in the mod's plans (at least 600) is added to that, since DevTools itself ends a job that takes longer. With a single run, a game that hangs is left running until the timeout (exit code 124).
+If the game crashes or hangs in one of several runs, `run_tests.sh` launches it again for the runs that hadn't started, and doesn't repeat the one that was going, whose result is `Incomplete`. The exit code is then 2, whatever the other runs' results are, and each launch's failures are printed when it ends. `.savedatafolder/<version>/earlier-launches/<number>/` has the logs of each launch before the last one. A game that crashes or hangs before its first run has started isn't launched again.
+
+A DevTools game counts as hung, and is stopped, when neither `Test.log` nor any `Player*.log` has grown for `--hang-timeout` seconds (default 300; 0 turns this off), also while it loads and in a launch with a single run. The exit code is then 2. During a test plan, the time limit of the plan's longest job is added to that (its `<timeOut>`, or 600 without one), since DevTools itself ends a job that takes longer.
+
+After a timeout (exit code 124), `scripts/wait_for_test_runner.sh <version>` goes on where `run_tests.sh` stopped: it looks for a hang too, launches the game again for the runs that hadn't started, and has the same exit codes. If another mod's game takes its turn before that launch, the runs that are left out are printed as `Not started:`, and need a command of their own.
 
 ### Exit codes
 
@@ -35,7 +39,7 @@ If the game crashes or hangs in one of several runs, `run_tests.sh` launches it 
 | 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |
 | 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
 | 7 | Another mod's game was still running after `--wait`; it is named, and nothing was started |
-| 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh [--plan] <version>` or stop it with `--stop` |
+| 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh <version>` (for RimTest Redux too) or stop it with `--stop` |
 
 ### Test history
 

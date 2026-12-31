@@ -95,6 +95,7 @@
 # .savedatafolder/<version>/launch-pending exists from the start of the script until just
 # before the game is spawned. On exit the script leaves launch-failed if the game was never spawned,
 # else game-exited.
+# It deletes unfinished-run, with which wait_for_test_runner.sh would go on with an earlier test run.
 # test-launch.json next to it holds what test_history.py needs to know about the launch.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
@@ -140,7 +141,7 @@ mkdir -p "$SAVE_DIR"
 LAUNCH_PENDING="$SAVE_DIR/launch-pending"
 LAUNCH_FAILED="$SAVE_DIR/launch-failed"
 GAME_EXITED="$SAVE_DIR/game-exited"
-rm -f "$LAUNCH_FAILED" "$GAME_EXITED"
+rm -f "$LAUNCH_FAILED" "$GAME_EXITED" "$SAVE_DIR/unfinished-run"
 [[ "${KEEP_EARLIER_LAUNCHES:-}" == true ]] || rm -rf "$SAVE_DIR/earlier-launches"
 touch "$LAUNCH_PENDING"
 on_exit() {

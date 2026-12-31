@@ -11,9 +11,13 @@
 #              needed for a launch with several runs, which it waits for in any case until all have ended.
 #   --timeout  Give up after SECONDS (default 590, under the Bash tool's 600-second foreground limit).
 #   --hang-timeout
-#              DevTools only: once the tests have started, take the game to hang when none of its logs has
-#              grown for SECONDS, and exit with 8 (default 0: never). In a test plan, whose hung jobs
-#              DevTools ends itself, the longest timeOut of the mod's plans is added to it.
+#              DevTools only: once the game has started, take it to hang when none of its logs has grown
+#              for SECONDS, and exit with 8 (default 0: never). In a test plan, whose hung jobs DevTools
+#              ends itself, the longest time limit of its jobs is added to it (plan_time_limit.py).
+#
+# If a DevTools run that run_tests.sh started has timed out, this goes on with it as run_tests.sh would
+# have: it looks for a hang with the same limit unless --hang-timeout gives another one, stops a hung
+# game, launches the game again for the runs that hadn't started, and has the exit codes of run_tests.sh.
 #
 # The framework (DevTools or RimTest Redux) is detected from the test project's references. The results
 # of a DevTools run are added to .savedatafolder/test-history.jsonl (test_history.py). If run_tests.sh
@@ -25,17 +29,18 @@
 #   1    the tests ran and at least one failed; the failures, the run seed and how often the failed
 #        tests failed in earlier runs are printed
 #   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse), or
-#        the filter matched no test; see Player.log
+#        the filter matched no test; see Player.log. The failures of the tests that ended are printed
 #   3    the launch failed before the game started, usually in the build; launch-build.log's errors
 #        are printed, or, if the build succeeded (e.g. Steam isn't running), the launcher's output
 #   4    usage error
 #   5    DevTools failed to start (its types didn't load), so no run will happen; the game is still
 #        running, so stop it with games_stop
-#   8    only with --hang-timeout: the game hangs, and is still running
+#   8    only with --hang-timeout, and never for a run that run_tests.sh started: the game hangs, and is
+#        still running
 #   124  timed out; the run may still be going
 #
 # run_tests.sh sets RUN_TESTS_STOP to its stop command, which the messages for 5 and 124 then name
-# instead of games_stop/games_status.
+# instead of games_stop/games_status, and RUN_TESTS_PLAN to the test plan of a launch with a single run.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
@@ -47,7 +52,7 @@ require_rg
 
 PLAN=false
 TIMEOUT=590
-HANG_TIMEOUT=0
+HANG_TIMEOUT=""
 VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -79,6 +84,13 @@ PENDING="$DIR/launch-pending"
 FAILED="$DIR/launch-failed"
 EXITED="$DIR/game-exited"
 BUILD_LOG="$DIR/launch-build.log"
+
+# run_tests.sh leaves this file when it times out, and deletes it before it calls this script again.
+if [[ -e "$DIR/unfinished-run" ]]; then
+    exec "$PROJECT_DIR/scripts/run_tests.sh" --continue --timeout "$TIMEOUT" \
+        ${HANG_TIMEOUT:+--hang-timeout "$HANG_TIMEOUT"} "$VERSION"
+fi
+HANG_TIMEOUT="${HANG_TIMEOUT:-0}"
 
 if [[ "$FRAMEWORK" == DevTools ]]; then
     LOG="$DIR/Test.log"
@@ -127,19 +139,66 @@ finished() {
 
 # Whether the game hangs, going by how long its logs haven't grown.
 hangs() {
-    local limit=$HANG_TIMEOUT newest is_plan=$PLAN
-    ((limit > 0)) && [[ ! -e "$PENDING" ]] && log_is_current || return 1
-    if [[ "$SEVERAL_RUNS" == true ]]; then
-        is_plan=false
-        [[ "$(rg '^Test run [0-9]+ of [0-9]+: ' "$LOG" | tail -n 1)" != *': test plan '* ]] || is_plan=true
+    local limit=$HANG_TIMEOUT newest silent run plan=""
+    ((limit > 0)) && [[ ! -e "$PENDING" ]] || return 1
+    # The build log is as old as the launch, for a game that hasn't written to any of the others.
+    newest="$(stat -c %Y "$BUILD_LOG" "$LOG" "$DIR"/Player*.log 2>/dev/null | sort -n | tail -n 1)"
+    [[ -n "$newest" ]] || return 1
+    silent=$(($(date +%s) - newest))
+    ((silent >= limit)) || return 1
+    # No job runs until the tests have started.
+    if log_is_current; then
+        if [[ "$SEVERAL_RUNS" == true ]]; then
+            run="$(rg '^Test run [0-9]+ of [0-9]+: ' "$LOG" | tail -n 1 | tr -d '\r')"
+            [[ "$run" != *': test plan '* ]] || plan="${run#*: test plan }"
+        elif [[ "$PLAN" == true ]]; then
+            plan="${RUN_TESTS_PLAN:-}"
+        else
+            return 0
+        fi
+        if [[ -n "$plan" || "$SEVERAL_RUNS" == false ]]; then
+            limit=$((limit + $("$PROJECT_DIR/scripts/plan_time_limit.py" "$PROJECT_DIR" ${plan:+"$plan"})))
+        fi
     fi
-    if [[ "$is_plan" == true ]]; then
-        # 600 is DevTools' default for a job without a timeOut.
-        limit=$((limit + $({ echo 600; rg -oIN --replace '$1' '<timeOut>\s*([0-9]+)' "$PROJECT_DIR/TestPlans" 2>/dev/null || true; } \
-            | sort -n | tail -n 1)))
+    ((silent >= limit))
+}
+
+# Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
+# test run, and per game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
+# all but failed tests when verboseLogging is off. So the higher count is the right one.
+count() {
+    awk -v status="$1" '
+        /^Tests finished in / && match($0, "[0-9]+ " status) { total += substr($0, RSTART) }
+        index($0, "--\t[" status "]") == 1 { lines++ }
+        END { print (total > lines ? total : lines) + 0 }
+    ' "$LOG"
+}
+
+# Prints the failures in Test.log, and why DevTools aborted a run, if it did.
+print_failures() {
+    # A fixture can fail without a failed test, such as in [OneTimeSetUp].
+    if (($(count Failed) > 0)) || rg -q '^\[Failed\]' "$LOG"; then
+        echo "Failures in $LOG (stack frames omitted):"
+        # Each [Failed] line and its message, up to the next test or fixture line.
+        awk '
+            /^(--\t)?\[(Passed|Failed|NotRun|Canceled|Skipped|Pending)\]/ { show = ($0 ~ /\[Failed\]/) }
+            show && !/^[[:space:]]+at / { print }
+        ' "$LOG"
+        # Scenes that use TestScene.UseOwnRand() draw the same numbers again with the same run seed.
+        seeds="$(sed -n 's/^Starting tests with seed: \([0-9]*\).*/\1/p' "$LOG" | sort -u | paste -sd ' ')"
+        if [[ -n "$seeds" ]]; then
+            echo "Run seed: $seeds (repeat a failure with scripts/run_tests.sh --seed <seed> --filter '<the failed test>')"
+        fi
+        "$PROJECT_DIR/scripts/test_history.py" failures "$DIR" \
+            || echo "Warning: the failed tests couldn't be looked up in the test history"
     fi
-    newest="$(stat -c %Y "$LOG" "$DIR"/Player*.log 2>/dev/null | sort -n | tail -n 1)"
-    (($(date +%s) - newest >= limit))
+    # DevTools aborts a run whose code throws outside of a test, and says so only here.
+    # Its cause can be an inner exception, on the lines before the stack frames.
+    awk '
+        /^Exception thrown while running tests/ { show = 1 }
+        /^ *(at |\[Ref )/ { show = 0 }
+        show
+    ' "$LOG"
 }
 
 # Prints the result of each run, if there are several, those of earlier launches first.
@@ -166,7 +225,7 @@ until finished; do
     fi
     if ((SECONDS >= deadline)); then
         if [[ -n "${RUN_TESTS_STOP:-}" ]]; then
-            echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with scripts/wait_for_test_runner.sh, or stop it with $RUN_TESTS_STOP."
+            echo "Timed out after $TIMEOUT s; the run may still be going. Wait again with scripts/wait_for_test_runner.sh $VERSION, or stop it with $RUN_TESTS_STOP."
         else
             echo "Timed out after $TIMEOUT s; the run may still be going. Check games_status before waiting again."
         fi
@@ -227,6 +286,9 @@ if [[ "$FRAMEWORK" == DevTools ]] && log_is_current; then
 fi
 
 if ! log_is_current || ! rg -q "$END_PATTERN" "$LOG" 2>/dev/null; then
+    if [[ "$FRAMEWORK" == DevTools ]] && log_is_current; then
+        print_failures
+    fi
     echo "The game exited (exit code $(cat "$EXITED" 2>/dev/null || echo unknown)) without finishing the run. Last lines of $DIR/Player.log:"
     tail -n 40 "$DIR/Player.log" 2>/dev/null || true
     if [[ "$SEVERAL_RUNS" == true || -d "$DIR/earlier-launches" ]]; then
@@ -253,42 +315,9 @@ if [[ "$SEVERAL_RUNS" == false ]] && rg -q 'No tests matched the selection' "$LO
     exit_with_result 2
 fi
 
-# Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
-# test run, and per game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
-# all but failed tests when verboseLogging is off. So the higher count is the right one.
-count() {
-    awk -v status="$1" '
-        /^Tests finished in / && match($0, "[0-9]+ " status) { total += substr($0, RSTART) }
-        index($0, "--\t[" status "]") == 1 { lines++ }
-        END { print (total > lines ? total : lines) + 0 }
-    ' "$LOG"
-}
-
 passed="$(count Passed)"
 failed="$(count Failed)"
-# A fixture can fail without a failed test, such as in [OneTimeSetUp].
-if ((failed > 0)) || rg -q '^\[Failed\]' "$LOG"; then
-    echo "Failures in $LOG (stack frames omitted):"
-    # Each [Failed] line and its message, up to the next test or fixture line.
-    awk '
-        /^(--\t)?\[(Passed|Failed|NotRun|Canceled|Skipped|Pending)\]/ { show = ($0 ~ /\[Failed\]/) }
-        show && !/^[[:space:]]+at / { print }
-    ' "$LOG"
-    # Scenes that use TestScene.UseOwnRand() draw the same numbers again with the same run seed.
-    seeds="$(sed -n 's/^Starting tests with seed: \([0-9]*\).*/\1/p' "$LOG" | sort -u | paste -sd ' ')"
-    if [[ -n "$seeds" ]]; then
-        echo "Run seed: $seeds (repeat a failure with scripts/run_tests.sh --seed <seed> --filter '<the failed test>')"
-    fi
-    "$PROJECT_DIR/scripts/test_history.py" failures "$DIR" \
-        || echo "Warning: the failed tests couldn't be looked up in the test history"
-fi
-# DevTools aborts a run whose code throws outside of a test, and says so only here.
-# Its cause can be an inner exception, on the lines before the stack frames.
-awk '
-    /^Exception thrown while running tests/ { show = 1 }
-    /^ *(at |\[Ref )/ { show = 0 }
-    show
-' "$LOG"
+print_failures
 print_run_results
 summary="Passed: $passed, Failed: $failed"
 for status in Skipped Canceled NotRun Pending; do

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Tests that run_tests.sh launches the game again for the test runs that a crash or hang left out.
+"""Tests that run_tests.sh launches the game again for the test runs that a crash or hang left out, also
+when wait_for_test_runner.sh waits for them after a timeout.
 
 Runs it on a throwaway mod with a fake Steam install, game and dotnet.
 
 Usage: scripts/launch-tests/test_relaunch.py
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -39,6 +41,8 @@ time.sleep(0.05)
 print("Game with", *runs, flush=True)
 if behavior.get("loading") == len((base / "launches").read_text().splitlines()):
     sys.exit(3)
+if "hang while loading" in behavior:
+    time.sleep(60)
 results = []
 with open(save / "Test.log", "w", buffering=1) as log:
     for index, run in enumerate(runs):
@@ -137,6 +141,20 @@ class Relaunch(unittest.TestCase):
         file = self.base / "launches"
         return [json.loads(line) for line in file.read_text().splitlines()] if file.exists() else []
 
+    def wait_again(self, *args, code):
+        return self.finish(self.start("wait_for_test_runner.sh", *args, "1.7"), code)
+
+    def plan(self, name, *time_limits):
+        """Writes a test plan with a job for each time limit, which is None for a job that names none."""
+        jobs = "".join(
+            f"<li><name>Job</name>{'' if limit is None else f'<timeOut>{limit}</timeOut>'}</li>"
+            for limit in time_limits
+        )
+        self.write(
+            self.mod / f"TestPlans/{name}.xml",
+            f"<TestPlan><name>{name}</name><jobs>{jobs}</jobs></TestPlan>",
+        )
+
     def recorded(self):
         history = self.mod / ".savedatafolder/test-history.jsonl"
         return [json.loads(line).get("plan") for line in history.read_text().splitlines()]
@@ -155,6 +173,8 @@ class Relaunch(unittest.TestCase):
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [TWO]])
         self.assertIn(f"  {SUITE}: Failed\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
         self.assertEqual(self.recorded(), [None, "Two"])
+        # The last launch's log doesn't have it.
+        self.assertIn("--\t[Failed]    A (1 ms)\n", output)
 
     def test_each_crash_leads_to_another_launch(self):
         output = self.run_tests({SUITE: "crash", ONE: "crash"}, *ALL, code=2)
@@ -192,16 +212,116 @@ class Relaunch(unittest.TestCase):
         self.assertIn(f"  {SUITE}: Incomplete\n", output)
 
     def test_a_silent_plan_has_the_time_of_its_jobs_too(self):
-        self.write(self.mod / "TestPlans/One.xml", "<timeOut>900</timeOut>")
-        self.run_tests({ONE: "slow"}, *ALL, "--hang-timeout", "1", code=0)
-        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
+        for limits in ((1, 900), (1, None), (1, 0)):
+            with self.subTest(limits=limits):
+                self.plan("One", *limits)
+                self.run_tests({ONE: "slow"}, *ALL, "--hang-timeout", "1", code=0)
+                self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
 
-    def test_a_hang_is_left_running_when_there_is_one_run_or_no_limit(self):
-        for args in (("--hang-timeout", "1"), (*ALL, "--hang-timeout", "0")):
+    def test_a_hung_plan_does_not_have_the_time_of_other_plans(self):
+        self.plan("One", 1)
+        self.plan("Two", 900)
+        output = self.run_tests({ONE: "hang"}, *ALL, "--hang-timeout", "1", "--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [TWO]])
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
+        # Its log doesn't name the plan.
+        self.run_tests({ONE: "hang"}, "--plan", "One", "--hang-timeout", "1", "--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[ONE]])
+
+    def test_the_time_limit_is_that_of_the_longest_job(self):
+        def limit(*plan):
+            command = [SCRIPTS / "plan_time_limit.py", self.mod, *plan]
+            return int(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+
+        self.assertEqual(limit(), 600)
+        self.plan("One", 1, 2.5)
+        self.plan("Two", 900)
+        self.write(self.mod / "TestPlans/Broken.xml", "<TestPlan>")
+        self.assertEqual(limit("one"), 3)
+        for plan in ((), ("Missing",)):
+            self.assertEqual(limit(*plan), 900)
+
+    def test_a_hung_game_is_stopped_when_there_is_one_run(self):
+        output = self.run_tests({SUITE: "hang"}, "--hang-timeout", "1", "--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE]])
+        self.assertIn("The game hangs", output)
+
+    def test_a_game_that_hangs_while_loading_is_stopped(self):
+        self.plan("One", 900)
+        for args in ((), ("--plan", "One"), ALL):
             with self.subTest(args=args):
-                self.run_tests({SUITE: "hang"}, *args, "--timeout", "5", code=124)
+                output = self.run_tests(
+                    {"hang while loading": True}, *args, "--hang-timeout", "1", "--timeout", "20", code=2
+                )
                 self.assertEqual(len(self.launches()), 1)
-                self.finish(self.start("run_tests.sh", "--stop", "1.7"), 0)
+                self.assertIn("The game hangs", output)
+
+    def test_a_hang_is_left_running_without_a_limit(self):
+        self.run_tests({SUITE: "hang"}, *ALL, "--hang-timeout", "0", "--timeout", "5", code=124)
+        self.assertEqual(len(self.launches()), 1)
+        self.finish(self.start("run_tests.sh", "--stop", "1.7"), 0)
+
+    def test_waiting_again_after_a_timeout_launches_the_runs_that_are_left(self):
+        args = (*ALL, "--filter", "class == Foo", "--seed", "7", "--hang-timeout", "6")
+        self.run_tests({SUITE: "hang", ONE: "hang"}, *args, "--timeout", "2", code=124)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--where"]])
+        # This wait times out too, in the launch after the first hang.
+        self.plan("One", 1)
+        self.wait_again("--timeout", "9", code=124)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--where"], [ONE, TWO]])
+        output = self.wait_again(code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--where"], [ONE, TWO], [TWO]])
+        self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
+        config = self.base / "home/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"
+        config /= "RimWorld/Mods/Mod/Configs/TestPlanConfig.xml"
+        self.assertIn("<randSeed>7</randSeed>", config.read_text())
+
+    def test_waiting_again_after_a_timeout_reports_runs_that_end_by_themselves(self):
+        self.run_tests({SUITE: "slow"}, *ALL, "--timeout", "2", code=124)
+        output = self.wait_again(code=0)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+        # There is nothing left to go on with, only a result to print again.
+        self.wait_again(code=0)
+        self.assertEqual(len(self.launches()), 1)
+
+    def test_waiting_again_can_have_another_limit(self):
+        self.run_tests({SUITE: "hang"}, "--hang-timeout", "0", "--timeout", "2", code=124)
+        self.wait_again("--hang-timeout", "1", "--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE]])
+
+    def test_waiting_again_does_not_launch_a_game_that_was_stopped_on_purpose(self):
+        self.run_tests({SUITE: "hang"}, *ALL, "--timeout", "2", code=124)
+        self.finish(self.start("run_tests.sh", "--stop", "1.7"), 0)
+        self.wait_again(code=2)
+        self.assertEqual(len(self.launches()), 1)
+
+    def test_waiting_again_leaves_the_other_runs_out_while_another_game_runs(self):
+        self.run_tests({SUITE: "hang"}, *ALL, "--hang-timeout", "5", "--timeout", "2", code=124)
+        common = self.base / "home/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common"
+        lock = open(common / "RimWorld/Mods/.game-lock", "a")
+        self.addCleanup(lock.close)
+        process = self.start("wait_for_test_runner.sh", "--timeout", "12", "1.7")
+        # Gets the lock as soon as the hung game has exited.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        output = self.finish(process, 2)
+        self.assertEqual(len(self.launches()), 1)
+        self.assertIn("another game is running", output)
+        self.assertIn(f"Not started: {ONE}, {TWO}\n", output)
+
+    def test_another_launch_forgets_the_run_that_timed_out(self):
+        self.run_tests({SUITE: "hang"}, *ALL, "--timeout", "2", code=124)
+        self.finish(self.start("run_tests.sh", "--stop", "1.7"), 0)
+        # The launcher exits after the game, and holds the game lock until then.
+        self.finish(self.start("wait_for_game.sh"), 0)
+        self.write(self.base / "behavior", json.dumps({SUITE: "crash"}))
+        self.finish(self.start("gabs-launch.sh", "--rimworld-version", "1.7", "--test"), 3)
+        self.wait_again(code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [SUITE]])
+
+    def test_there_has_to_be_a_run_to_go_on_with(self):
+        self.finish(self.start("run_tests.sh", "--continue", "1.7"), 4)
+        self.assertEqual(self.launches(), [])
 
     def test_a_game_that_was_stopped_on_purpose_is_not_launched_again(self):
         self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))

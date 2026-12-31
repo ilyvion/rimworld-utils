@@ -116,6 +116,18 @@ run < <(several_runs Incomplete Passed Passed Incomplete)
 expect "a run without matching tests makes several runs incomplete" 2 "  unit tests: Incomplete"
 run < <(several_runs Passed Passed Incomplete)
 expect "the results of a game that exited early are those of its runs" 2 "  test plan Two: Incomplete"
+run <<'LOG'
+Test run 1 of 2: unit tests
+[Failed]    FooTests (1 ms)
+--~[Failed]    A (1 ms)  Expected 1
+  at Foo.A() [0x1]
+--~[Passed]    B (1 ms)
+Test runner finished. Result: Failed
+Test run 2 of 2: test plan One
+LOG
+expect "the failures of a game that exited early are printed" 2 "$(printf -- '--\t[Failed]    A (1 ms)  Expected 1')"
+[[ "$output" != *"at Foo.A()"* && "$output" == *"[Failed]"*"without finishing the run"* ]] || code="$code, wrong order or stack frames"
+expect "they come before the end of Player.log, without stack frames" 2 "  test plan One: Incomplete"
 rm "$save_dir/game-exited"
 output=$("$mod/scripts/wait_for_test_runner.sh" --timeout 1 1.7 2>&1 </dev/null)
 code=$?
