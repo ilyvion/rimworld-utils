@@ -221,6 +221,26 @@ class Relaunch(unittest.TestCase):
                 self.run_tests({}, option, "soon", code=4)
                 self.assertEqual(self.launches(), [])
 
+    def test_plans_that_devtools_would_refuse_start_nothing(self):
+        clash = "can't run in the same launch, since their child logs have the same name"
+        for first, second, message in (
+            ("One", "One", "Test plan One is given more than once"),
+            ("One", "one", "Test plan one is given more than once"),
+            ("My plan", "My_plan", f"Test plans My plan and My_plan {clash}"),
+            ("My plan", "my/plan", f"Test plans My plan and my/plan {clash}"),
+        ):
+            with self.subTest(first=first, second=second):
+                plans = ("--plan", first, "--plan", "Two", "--plan", second)
+                output = self.run_tests({}, *plans, code=4)
+                self.assertIn(message, output)
+                self.assertEqual(self.launches(), [])
+                self.assertFalse(self.save_dir.exists())
+
+    def test_plans_whose_logs_have_different_names_run_together(self):
+        names = ("My plan", "My-plan", "My.plan", "Myplan", "My plan 2")
+        self.run_tests({}, *(arg for name in names for arg in ("--plan", name)), code=0)
+        self.assertEqual(self.launches(), [[f"test plan {name}" for name in names]])
+
 
 if __name__ == "__main__":
     unittest.main()

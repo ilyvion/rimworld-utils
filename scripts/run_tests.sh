@@ -15,8 +15,9 @@
 #   --seed N        DevTools only: use run seed N (printed with a failed run's failures) instead of a
 #                   random one, to repeat a failure that depends on random rolls.
 #   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Can be given
-#                   several times: the same game then runs the plans one after the other. Doesn't use
-#                   --filter: each job's tests are chosen by the --where in its commandLineArgs.
+#                   several times, each time with another plan: the same game then runs the plans one after
+#                   the other. Doesn't use --filter: each job's tests are chosen by the --where in its
+#                   commandLineArgs.
 #   --suite         With --plan, run the unit tests too, in the same game before the plans.
 #   --timeout       How long to wait for the result, all launches included. Default 590, less the time
 #                   spent waiting for another mod's game (at least 300), to stay under 10 minutes.
@@ -151,6 +152,23 @@ if [[ -n "$FILTER" && "$SUITE" == false ]]; then
     echo "--filter can't be combined with --plan, except for the unit tests with --suite: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/${PLANS[0]}.xml" >&2
     exit 4
 fi
+# DevTools refuses these too, but only once the game has started. The names are compared like the names of
+# the plans' child logs (TestProcess.GetLogSuffix in DevTools), ignoring case.
+declare -A plans_by_log=()
+for plan in "${PLANS[@]}"; do
+    log="${plan//[^[:alnum:]_.-]/_}"
+    log="${log,,}"
+    earlier="${plans_by_log[$log]:-}"
+    if [[ -n "$earlier" ]]; then
+        if [[ "${earlier,,}" == "${plan,,}" ]]; then
+            echo "Test plan $plan is given more than once" >&2
+        else
+            echo "Test plans $earlier and $plan can't run in the same launch, since their child logs have the same name" >&2
+        fi
+        exit 4
+    fi
+    plans_by_log[$log]="$plan"
+done
 
 if game_running || launcher_running; then
     echo "A game or launch for this project is already running (started by GABS or run_tests.sh). Stop it with games_stop or $STOP_COMMAND first."
