@@ -82,7 +82,8 @@ with open(save / "Test.log", "w", buffering=1) as log:
 FAKES = {
     "flatpak": FAKE_GAME,
     "flatpak-spawn": '#!/usr/bin/env bash\nshift\nexec "$@"\n',
-    "dotnet": "#!/usr/bin/env bash\n",
+    # Builds until it is killed if there is a file "endless build".
+    "dotnet": '#!/usr/bin/env bash\n[[ ! -e "$FAKE_BASE/endless build" ]] || { touch "$FAKE_BASE/building"; exec sleep 60; }\n',
     "pgrep": '#!/usr/bin/env bash\nif [[ "$*" == *"-x steam" ]]; then echo 4321; else exec '
     f'{shutil.which("pgrep")} "$@"; fi\n',
 }
@@ -125,6 +126,8 @@ class Relaunch(unittest.TestCase):
                 "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
                 "HOME": str(self.base / "home"),
                 "FAKE_BASE": str(self.base),
+                # Bash goes by it if the path has links.
+                "PWD": str(self.mod),
             },
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -137,6 +140,19 @@ class Relaunch(unittest.TestCase):
         """Kills a script and what it waits for, as the time limit of an agent's command does."""
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate(timeout=10)
+
+    def kill_launch(self):
+        """Kills the launcher that run_tests.sh started and all that it runs, the game included."""
+        launcher = subprocess.run(["pgrep", "-o", "-f", str(self.save_dir)], capture_output=True, text=True)
+        os.killpg(os.getpgid(int(launcher.stdout)), signal.SIGKILL)
+        self.assertFalse((self.save_dir / "game-exited").exists())
+        self.assertFalse((self.save_dir / "launch-failed").exists())
+
+    def wait_for_file(self, path):
+        deadline = time.monotonic() + 20
+        while not path.exists():
+            self.assertLess(time.monotonic(), deadline, f"{path} was never there")
+            time.sleep(0.05)
 
     def wait_for_text(self, path, text):
         deadline = time.monotonic() + 20
@@ -367,6 +383,74 @@ class Relaunch(unittest.TestCase):
         output = self.wait_again("--timeout", "30", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO], [TWO]])
         self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
+
+    def test_waiting_after_everything_was_killed_launches_the_runs_that_are_left(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
+        process = self.start("run_tests.sh", *ALL, "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
+        self.kill(process)
+        self.kill_launch()
+        output = self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO]])
+        self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+
+    def test_waiting_after_everything_was_killed_long_ago_finds_no_hang(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
+        process = self.start("run_tests.sh", "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Starting tests")
+        self.kill(process)
+        self.kill_launch()
+        for age, name in ((402, "launch-build.log"), (401, "Player.log"), (400, "Test.log")):
+            os.utime(self.save_dir / name, (time.time() - age,) * 2)
+        output = self.wait_again("--timeout", "20", code=2)
+        self.assertNotIn("The game hangs", output)
+        self.assertIn("its launcher was killed", output)
+        # The next wait has the same result.
+        self.assertIn("its launcher was killed", self.wait_again("--timeout", "20", code=2))
+        self.assertEqual(self.launches(), [[SUITE]])
+
+    def test_waiting_after_a_build_was_killed_launches_all_runs(self):
+        # Leaves a Test.log in which all the runs have started.
+        self.run_tests({}, *ALL, code=0)
+        self.write(self.base / "endless build", "")
+        process = self.start("run_tests.sh", *ALL, "1.7")
+        self.wait_for_file(self.base / "building")
+        self.kill(process)
+        self.kill_launch()
+        (self.base / "endless build").unlink()
+        output = self.wait_again("--timeout", "20", code=2)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
+
+    def test_a_launch_through_gabs_ends_when_everything_was_killed(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))
+        launcher = self.start("gabs-launch.sh", "--rimworld-version", "1.7", "--test")
+        self.wait_for_text(self.save_dir / "Test.log", "Starting tests")
+        self.kill(launcher)
+        self.assertIn("its launcher was killed", self.wait_again("--timeout", "20", code=2))
+        self.assertEqual(self.launches(), [[SUITE]])
+
+    def test_a_long_build_of_a_mod_behind_a_link_is_waited_for(self):
+        link = self.base / "Link"
+        link.symlink_to(self.mod)
+        self.mod = link
+        self.save_dir = link / ".savedatafolder/1.7"
+        self.write(self.base / "endless build", "")
+        output = self.run_tests({}, "--timeout", "8", code=124)
+        self.kill_launch()
+        self.assertNotIn("Launching the game again", output)
+
+    def test_a_game_that_outlives_its_launcher_is_waited_for(self):
+        self.write(self.base / "behavior", json.dumps({SUITE: "slow", ONE: "slow"}))
+        process = self.start("run_tests.sh", *ALL, "1.7")
+        self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
+        self.kill(process)
+        pids = subprocess.run(["pgrep", "-f", f"{self.mod}/scripts/gabs-launch.sh"], capture_output=True, text=True)
+        for pid in pids.stdout.split():
+            os.kill(int(pid), signal.SIGKILL)
+        output = self.wait_again("--timeout", "30", code=0)
+        self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
+        self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
     def test_a_wait_next_to_run_tests_leaves_the_launches_to_it(self):
         self.write(self.base / "behavior", json.dumps({SUITE: "hang"}))

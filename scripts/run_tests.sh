@@ -40,7 +40,7 @@
 #   6  a game or launch for this project is already running (GABS-launched or not); nothing started
 #   7  another mod's game was still running after --wait; nothing started
 #
-# If the game crashes or hangs in one of several runs, the runs that hadn't started are done in another
+# If the game crashes, hangs or is killed in one of several runs, the runs that hadn't started are done in another
 # launch. If it does so before the first run has started, all of them are, but only once. The logs of the
 # launch before it are copied to .savedatafolder/<version>/earlier-launches/<number>/,
 # each launch's failures are printed when it ends and each run's result at the end, and the exit code is 2.

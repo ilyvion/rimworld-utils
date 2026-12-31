@@ -29,8 +29,9 @@
 #   0    the tests ran and passed
 #   1    the tests ran and at least one failed; the failures, the run seed and how often the failed
 #        tests failed in earlier runs are printed
-#   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse), or
-#        the filter matched no test; see Player.log. The failures of the tests that ended are printed
+#   2    the game exited without finishing the run (crash, abort, a filter that doesn't parse, or killed
+#        together with its launcher, such as by a restart of the computer), or the filter matched no
+#        test; see Player.log. The failures of the tests that ended are printed
 #   3    the launch failed before the game started, usually in the build; launch-build.log's errors
 #        are printed, or, if the build succeeded (e.g. Steam isn't running), the launcher's output
 #   4    usage error
@@ -48,8 +49,8 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=lib.sh
-source "$PROJECT_DIR/scripts/lib.sh"
+# shellcheck source=launch_lib.sh
+source "$PROJECT_DIR/scripts/launch_lib.sh"
 require_rg
 
 PLAN=false
@@ -165,6 +166,28 @@ hangs() {
     ((silent >= limit))
 }
 
+# Whether neither the game nor its launcher is running. If the host can't be asked about the game, this
+# fails, as if the game were running.
+nothing_runs() {
+    [[ -e "$PENDING" || -e "$BUILD_LOG" ]] || return 1
+    ! launcher_running || return 1
+    # The bracket keeps the pattern from matching this command line itself.
+    # shellcheck disable=SC2016 # the inner Bash expands it
+    [[ "$(flatpak-spawn --host bash -c 'pgrep -f -- "$1" >/dev/null || echo "exit code $?"' \
+        bash "[-]savedatafolder=$DIR" 2>/dev/null)" == "exit code 1" ]]
+}
+
+# What game-exited says instead of an exit code when the launcher was killed before it could write it.
+KILLED="unknown, since its launcher was killed"
+
+# Marks the launch as ended in place of its launcher.
+end_killed_launch() {
+    # Until the game is about to start, Test.log is that of an earlier launch.
+    [[ ! -e "$PENDING" ]] || rm -f "$DIR/Test.log"
+    echo "$KILLED" >"$EXITED"
+    rm -f "$PENDING"
+}
+
 # Prints how many tests ended with a status. DevTools' "Tests finished in ..." totals (one line per
 # test run, and per game of a test plan) leave out tests of a fixture that failed to start; the lines per test leave out
 # all but failed tests when verboseLogging is off. So the higher count is the right one.
@@ -220,8 +243,19 @@ exit_with_result() {
 
 echo "Waiting for the $FRAMEWORK $([[ "$PLAN" == true ]] && echo "test plan" || echo "test run") on RimWorld $VERSION ($DIR)"
 deadline=$((SECONDS + TIMEOUT))
+# How many times in a row nothing was running. A launcher that has just been started may not show yet.
+nothing_ran=0
 until finished; do
-    if hangs; then
+    if nothing_runs; then
+        nothing_ran=$((nothing_ran + 1))
+        if ((nothing_ran == 3)); then
+            end_killed_launch
+            continue
+        fi
+    else
+        nothing_ran=0
+    fi
+    if ((nothing_ran == 0)) && hangs; then
         echo "The game hangs: none of its logs has grown for at least $HANG_TIMEOUT s."
         [[ "${CALLED_BY_RUN_TESTS:-}" == true ]] \
             || echo "It is still running: stop it with ${RUN_TESTS_STOP:-games_stop}."
@@ -268,6 +302,10 @@ if [[ ! -e "$EXITED" ]] && devtools_failed; then
 fi
 
 # Every launch replaces Player.log once the game starts.
+if [[ "$(cat "$EXITED" 2>/dev/null)" == "$KILLED" ]] && ! is_current "$DIR/Player.log"; then
+    echo "The game never started, since its launcher was killed."
+    exit 2
+fi
 if [[ -e "$EXITED" ]] && ! is_current "$DIR/Player.log"; then
     echo "The game never started (exit code $(cat "$EXITED"))."
     if [[ -n "${RUN_TESTS_STOP:-}" && -f "$DIR/run_tests.log" ]]; then

@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # How a mod project's game is started: which install a RimWorld version comes from, and the flatpak
 # command that runs it, and the lock that keeps agents' games from running at the same time. Sourced by
-# gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh, run_tests.sh, smoke.sh and
-# wait_for_game.sh.
+# gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh, run_tests.sh, smoke.sh,
+# wait_for_game.sh and wait_for_test_runner.sh.
 #
 # Every version runs inside Steam's Flatpak sandbox and the Steam Linux Runtime Steam itself launches
 # it in: 1.7 and later in Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout)
@@ -181,9 +181,11 @@ find_game_pid() {
 # Whether a gabs-launch.sh started in PROJECT_DIR, by GABS or by a script, is running. It may still be
 # building.
 launcher_running() {
-    local pid
+    local pid folder
+    # The kernel names a process's folder without links.
+    folder="$(readlink -f "$PROJECT_DIR")"
     for pid in $(pgrep -f 'gabs-launch[.]sh' || true); do
-        [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$PROJECT_DIR" ]] && return 0
+        [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$folder" ]] && return 0
     done
     return 1
 }
