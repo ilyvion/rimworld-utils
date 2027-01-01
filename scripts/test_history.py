@@ -35,9 +35,11 @@ one JSON object per test and run:
   fingerprint
             the same for runs of the same code with the same game and mods. Covers the code, committed or
             not, of the mod and of the user's other mods that the launch installs with it (own_mods.py),
-            documentation excluded; the game's build; and the active mods, their order and their
-            versions. Null if one of the user's mods has no commit, or the game's build isn't known. Runs
-            recorded before this field existed don't have it.
+            documentation excluded; the game's build; the active mods, their order and their versions;
+            and the settings in Config/Prefs.xml and the mods' Config/Mod_*.xml, without the values in
+            NOT_SETTINGS, which change without anyone changing a setting. Null if one of the user's
+            mods has no commit, or the game's build isn't known. Runs recorded before this field existed
+            don't have it.
   seed      run seed, or null if the log doesn't have it
   fixture, test, outcome (Passed, Failed, Skipped, Canceled, NotRun or Pending)
             test is null for a fixture that failed although none of its tests did, such as in its scene
@@ -49,7 +51,9 @@ one JSON object per test and run:
 With verboseLogging off, Test.log only has the failed tests, so only these are recorded.
 
 record also shortens the history: a fixture's results in a run stay only while the run is one of the
-newest 20 of at least one of its tests, for each version and job of a test plan.
+newest 20 of at least one of its tests, for each version and job of a test plan. A test that hasn't run in
+the 30 days before the version's newest run counts as renamed or deleted: no run stays for its sake, and
+slowest and flaky leave it out.
 """
 
 import hashlib
@@ -59,7 +63,7 @@ import statistics
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
@@ -71,10 +75,24 @@ SCRIPTS = Path(__file__).resolve().parent
 RUNS = 10
 FAILURE_RUNS = 20
 KEPT_RUNS = 20  # At least RUNS and FAILURE_RUNS.
+MAX_AGE = timedelta(days=30)
 MAX_FAILURES = 20
 MAX_SEEDS = 5
 # Mostly what bump_check_fingerprint in bump_check_lib.sh leaves out, and the copies report.py keeps.
 NOT_CODE = (".savedatafolder", "*.md", "*.md.orig", "*SteamDescription.txt")
+# Values that change without anyone changing a setting, by file in Config.
+NOT_SETTINGS = {
+    # A launch without GABS switches on runInBackground. The others are only positions of windows.
+    "Prefs.xml": {"runInBackground", "windowPositionX", "windowPositionY", "devPalettePosition"},
+    # Load times, saved after starts that drew its window. Another mod that saves such values by itself
+    # would keep its runs from having the same fingerprint.
+    "Mod_*_LoadingProgressMod.xml": {
+        "lastLoadingModHash",
+        "lastLoadingTime",
+        "loadingTimes",
+        "loadingTimesMeasuredToMenu",
+    },
+}
 # DevTools writes this line before each run, if the launch has more than one.
 RUN_START = re.compile(r"^Test run \d+ of \d+: .*\n", re.MULTILINE)
 RUN_PLAN = re.compile(r"Test run \d+ of \d+: test plan ")
@@ -99,7 +117,7 @@ def git(project, *args):
 
 def run_fingerprint(project, save_dir, game, steam_common, plan):
     """Identifies the code of the mod and of the user's other mods installed with it, the game's build and
-    the active mods, or returns None."""
+    the active mods with their settings, or returns None."""
     command = [sys.executable, str(SCRIPTS / "own_mods.py"), str(project), save_dir.name]
     command += ["--mod-list", str(save_dir / "Config/ModsConfig.xml")]
     if plan:
@@ -160,9 +178,28 @@ def workshop_manifests(steam_common):
     return dict(re.findall(r'"(\d+)"\s*\{[^{}]*?"manifest"\s*"(\d+)"', installed))
 
 
+def settings(config):
+    """Lines that identify the settings of the game and the mods in a Config folder."""
+    lines = []
+    for file in sorted([*config.glob("Prefs.xml"), *config.glob("Mod_*.xml")]):
+        text = file.read_bytes()
+        ignored = next((names for pattern, names in NOT_SETTINGS.items() if file.match(pattern)), set())
+        try:
+            root = ET.fromstring(text)
+        except ET.ParseError:
+            pass
+        else:
+            for parent in list(root.iter()):
+                for child in [child for child in parent if child.tag in ignored]:
+                    parent.remove(child)
+            text = ET.canonicalize(ET.tostring(root, encoding="unicode"), strip_text=True).encode()
+        lines.append(f"settings {file.name} {hashlib.sha1(text).hexdigest()}")
+    return lines
+
+
 def environment(project, save_dir, game, steam_common, plan, own_ids):
-    """Lines that name the game's build, the active mods in load order, and the versions of those that
-    aren't in own_ids."""
+    """Lines that name the game's build, the settings, the active mods in load order, and the versions of
+    those that aren't in own_ids."""
     lines = ["game " + (game / "Version.txt").read_text(encoding="utf-8-sig").strip()]
     try:
         items = ET.parse(save_dir / "Config/ModsConfig.xml").iterfind("activeMods/li")
@@ -172,6 +209,7 @@ def environment(project, save_dir, game, steam_common, plan, own_ids):
     if plan and (file := plan_file(project, plan)):
         names += names_in(file)
     lines += [f"active {name}" for name in names]
+    lines += settings(save_dir / "Config")
 
     manifests = workshop_manifests(steam_common)
     local = installed_mods([game / "Mods"])
@@ -269,13 +307,17 @@ def record(save_dir):
 
 def shorten(file):
     """Removes each fixture's results of a run in which none of its tests has one of its newest KEPT_RUNS
-    runs, of those that passed or failed, or of the others. The results of a fixture in a run stay
-    together, since runs_by_test takes the fixture's own outcome from all of them."""
+    runs, of those that passed or failed, or of the others. Tests that no longer run don't count. The
+    results of a fixture in a run stay together, since runs_by_test takes the fixture's own outcome from
+    all of them."""
     entries = list(read_entries(file))
     newest = {}  # The starts of the newest runs, for each test.
     kept = set()
+    current = current_tests([test for _, test in entries])
     for _, test in reversed(entries):
         key = (test["version"], *test_key(test))
+        if key not in current:
+            continue
         starts = newest.setdefault((key, test["outcome"] in ("Passed", "Failed")), set())
         if test["started"] in starts or len(starts) < KEPT_RUNS:
             starts.add(test["started"])
@@ -308,6 +350,22 @@ def read_history(save_dir):
 
 def test_key(test):
     return test.get("plan"), test.get("job"), test["fixture"], test["test"]
+
+
+def current_tests(tests):
+    """The version and test_key of each test that has run in the MAX_AGE before the version's newest run.
+
+    A fixture by itself (test null) has run whenever one of its tests has.
+    """
+    newest = {}  # The start of the newest run, for each version and each test.
+    for test in tests:
+        version, key = test["version"], test_key(test)
+        for ran in (version, (version, *key), (version, *key[:3], None)):
+            newest[ran] = max(newest.get(ran, ""), test["started"])
+    starts = {ran: datetime.fromisoformat(started) for ran, started in newest.items()}
+    return {
+        ran for ran, start in starts.items() if isinstance(ran, tuple) and starts[ran[0]] - start <= MAX_AGE
+    }
 
 
 def label(key):
@@ -404,7 +462,11 @@ def failures(save_dir):
 def flaky(save_dir):
     rows = []
     compared = 0
-    for key, runs in runs_by_test(read_history(save_dir)).items():
+    tests = read_history(save_dir)
+    current = current_tests(tests)
+    for key, runs in runs_by_test(tests).items():
+        if (save_dir.name, *key) not in current:
+            continue
         fingerprints = [run.fingerprint for run in runs if run.fingerprint]
         compared += key[3] is not None and len(set(fingerprints)) < len(fingerprints)
         if mixed := flaky_runs(runs):
@@ -426,8 +488,10 @@ def flaky(save_dir):
 
 def slowest(save_dir, count="20"):
     passed = {}
-    for test in read_history(save_dir):
-        if test["outcome"] == "Passed":
+    tests = read_history(save_dir)
+    current = current_tests(tests)
+    for test in tests:
+        if test["outcome"] == "Passed" and (save_dir.name, *test_key(test)) in current:
             passed.setdefault(test_key(test), []).append(test)
     if not passed:
         print(f"No passed tests on RimWorld {save_dir.name} in {history_file(save_dir)}")

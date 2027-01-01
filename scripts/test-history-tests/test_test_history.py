@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -338,6 +339,44 @@ class TestHistory(unittest.TestCase):
         (self.common.parent / "workshop/appworkshop_294100.acf").unlink()
         write(workshop / "3/New.xml", True)
 
+    def test_the_fingerprint_changes_with_the_settings(self):
+        self.commit_all(self.mod)
+        prefs = (
+            "<PrefsData><uiScale>{}</uiScale><windowPositionX>{}</windowPositionX>"
+            "<runInBackground>{}</runInBackground></PrefsData>"
+        )
+        loading = (
+            '<SettingsBlock>\n\t<ModSettings Class="ilyvion.LoadingProgress.Settings">\n\t\t'
+            "<lastLoadingModHash>{}</lastLoadingModHash>\n\t\t<loadingTimes>\n\t\t\t{}\n\t\t</loadingTimes>"
+            "{}\n\t</ModSettings>\n</SettingsBlock>"
+        )
+        other = "<SettingsBlock><ModSettings><loadingTimes>{}</loadingTimes></ModSettings></SettingsBlock>"
+        loading_file = "Mod_ilyvion.LoadingProgress_LoadingProgressMod.xml"
+        before = self.fingerprint()
+        for file, text, changes in (
+            ("Prefs.xml", prefs.format(1, 0, False), True),
+            ("Prefs.xml", prefs.format(1.5, 0, False), True),
+            # Where the window is, and what a launch without GABS switches on.
+            ("Prefs.xml", prefs.format(1.5, 32, True), False),
+            ("Mod_Mod_TestMod.xml", other.format(1), True),
+            ("Mod_Mod_TestMod.xml", other.format(2), True),
+            ("Mod_Mod_TestMod.xml", "Not XML", True),
+            ("Mod_Mod_TestMod.xml", "Not XML either", True),
+            # LoadingProgress saves how long starts took.
+            (loading_file, loading.format(1, "<li>1.5</li>", ""), True),
+            (loading_file, loading.format(2, "<li>1.5</li><li>2.5</li>", ""), False),
+            (loading_file, loading.format(2, "<li>1.5</li>", "<showMemoryUsage>False</showMemoryUsage>"), True),
+            # The game writes these at each start too.
+            ("LastPlayedVersion.txt", "1.7.1", False),
+            ("Knowledge.xml", "<KnowledgeData />", False),
+        ):
+            with self.subTest(file=file, text=text):
+                self.write(self.save_dir / "Config" / file, text)
+                after = self.fingerprint()
+                self.assertTrue(after)
+                self.assertEqual(after != before, changes)
+                before = after
+
     def test_failed_tests_and_those_before_a_crash_are_added(self):
         failed = (
             "Starting tests with seed: 7\n\n"
@@ -517,10 +556,13 @@ class TestHistory(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("No passed tests on RimWorld 1.7", result.stdout)
 
+    first_day = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+
     def add_runs(self, test, outcomes, code="a", first_seed=1, same_runs=False, **values):
         """Adds a run for each letter of outcomes, such as "PF", with seeds that count up.
 
-        With same_runs, adds the test to the runs of the previous call.
+        With same_runs, adds the test to the runs of the previous call. The first run is on self.first_day,
+        the others on the days after it.
         """
         if not same_runs:
             self.minute = getattr(self, "minute", 0) + 1
@@ -528,7 +570,9 @@ class TestHistory(unittest.TestCase):
             self.add(
                 test,
                 1,
-                started=f"2026-12-{index + 1:02}T10:{self.minute:02}:00.000+00:00",
+                started=(self.first_day + timedelta(days=index, minutes=self.minute)).isoformat(
+                    timespec="milliseconds"
+                ),
                 outcome={"P": "Passed", "F": "Failed", "S": "Skipped"}[outcome],
                 seed=first_seed + index,
                 **({"fingerprint": code} if code != "unrecorded" else {}),
@@ -581,6 +625,8 @@ class TestHistory(unittest.TestCase):
 
     def test_only_the_newest_runs_of_each_test_are_kept(self):
         self.save_dir.mkdir(parents=True, exist_ok=True)
+        # All within the age limit of the run at the end.
+        self.first_day = datetime.now(timezone.utc) - timedelta(days=26)
         self.add_runs("Often", "P" * 25)
         # In the first of those runs, so that one is still needed.
         self.add_runs("Seldom", "F", same_runs=True)
@@ -594,7 +640,7 @@ class TestHistory(unittest.TestCase):
 
         def days(test, **values):
             return [
-                int(record["started"][8:10])
+                (datetime.fromisoformat(record["started"]) - self.first_day).days + 1
                 for record in self.records()
                 if record["test"] == test
                 and all(record.get(key) == value for key, value in {"plan": None, **values}.items())
@@ -608,6 +654,44 @@ class TestHistory(unittest.TestCase):
         self.assertEqual(days("Skipped", outcome="Passed"), [1])
         self.assertEqual(len(days("Slow")), 1)
         self.assertEqual([file.name for file in self.history.parent.glob("test-history*")], [self.history.name])
+
+    def test_tests_that_no_longer_run_are_left_out(self):
+        self.save_dir.mkdir(parents=True, exist_ok=True)
+        newest = datetime.now(timezone.utc)
+
+        def add(days_ago, test, outcomes, **values):
+            self.first_day = newest - timedelta(days=days_ago)
+            self.add_runs(test, outcomes, **values)
+
+        # Renamed: the old name's runs are in runs of the fixture that its other test still needs.
+        add(40, "OldName", "PF")
+        self.add_runs("Seldom", "PP", same_runs=True)
+        add(40, "Deleted", "PF", fixture="DeletedTests")
+        # The fixture still runs, so that its own failure still counts.
+        add(40, None, "F", fixture="BrokenTests")
+        add(40, "Other", "PF", version="1.6")
+
+        def listed():
+            return {row[4] for row in self.slowest()}
+
+        # Nothing has run since, so nothing shows that the tests are gone.
+        self.assertEqual(listed(), {"FooTests.OldName", "FooTests.Seldom", "DeletedTests.Deleted"})
+        add(20, "Recent", "PF")
+        add(1, "Seldom", "P")
+        add(1, "A", "P", fixture="BrokenTests")
+        self.assertEqual(listed(), {"FooTests.Recent", "FooTests.Seldom", "BrokenTests.A"})
+        flaky = self.flaky()
+        self.assertIn("FooTests.Recent", flaky)
+        self.assertIn("BrokenTests (outside its tests)", flaky)
+        self.assertNotIn("OldName", flaky)
+        self.assertNotIn("Deleted", flaky)
+        self.run_tests(PASSED)
+        kept = {(record["version"], record["fixture"], record["test"]) for record in self.records()}
+        self.assertNotIn(("1.7", "DeletedTests", "Deleted"), kept)
+        # The other version has had no run since.
+        self.assertIn(("1.6", "FooTests", "Other"), kept)
+        self.assertIn(("1.7", "BrokenTests", None), kept)
+        self.assertIn(("1.7", "FooTests", "Seldom"), kept)
 
     def test_a_failed_run_says_how_often_its_failed_tests_failed_before(self):
         def log(*outcomes):

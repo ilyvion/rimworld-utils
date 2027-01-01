@@ -61,11 +61,11 @@ A change to a type that most fixtures use can choose a large part of the suite: 
 
 ### Test history
 
-Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, a fingerprint of the code, the game and the mods, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
+Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`: when the run started, version, commit, whether the working tree had changes, a fingerprint of the code, the game, the mods and the settings, plan and job, seed, outcome and duration. `scripts/test_history.py --help` describes the fields.
 
 - A failed run prints how many of the last 20 runs of each failed test failed, and with which seeds. The runs can be of different code, so a test that is being fixed has failures too. `flaky` after a test means that it both passed and failed with the same code: repeat the failure with one of the seeds before looking for the cause in your change.
-- "The same code" is that of the mod and of the user's other mods that are installed with it, with the same build of the game, the same mod list and the same versions of the mods in it.
-- Only the newest 20 runs of each test stay in the history, for each version and job of a test plan, and any older run that a test of the same fixture still needs.
+- "The same code" is that of the mod and of the user's other mods that are installed with it, with the same build of the game, the same mod list, the same versions of the mods in it, and the same settings of the game and the mods. Values that change without anyone changing a setting don't count; `NOT_SETTINGS` in `scripts/test_history.py` lists them. If a mod saves other such values by itself, its runs can't be compared until they are added there.
+- Only the newest 20 runs of each test stay in the history, for each version and job of a test plan, and any older run that a test of the same fixture still needs. A test that hasn't run in the 30 days before the version's newest run counts as renamed or deleted: `--slowest` and `--flaky` leave it out, and its runs are removed.
 - A run that timed out is added once `scripts/wait_for_test_runner.sh` has seen it end. After a crash, the tests of the fixtures that finished are added.
 - A fixture that fails outside its tests, such as in `[OneTimeSetUp]`, is recorded as a failure with `"test": null`, unless one of its tests failed in the same run.
 - A test with `[Retry]` is recorded with its last attempt only.
