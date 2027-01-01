@@ -23,7 +23,7 @@ First find out what the new version is, from its files in the game root and its 
 
 - The Steam install holds only the newest version. Once it is `<new>`, `<previous>` has to come from `Games/<previous>/RimWorld`: add it to `VERSIONS` in `scripts/setup_games.py`, with a link in `Game Assemblies/`, and check that the script handles its executable's name. The user runs the script.
 - `scripts/launch_lib.sh` finds the game for all launch scripts and `launch.json`: a version comes from the Steam install when its `Version.txt` names it, else from `Games/`. Every version after 1.6 gets 1.7's executable name, Steam Linux Runtime and log arguments there: check that they hold for `<new>`.
-- The default version in `scripts/gabs-launch.sh`, `debug-launch.sh` and `hot-reload.sh`, and in `build.sh`, `run_tests.sh` and `wait_for_test_runner.sh`.
+- The default version in `scripts/gabs-launch.sh`, `debug-launch.sh` and `hot-reload.sh`, and in `build.sh`, `run_tests.sh` and `wait_for_test_runner.sh`. Also the one that `gabs-entry.json` names, and then `scripts/gabs_entry.py --all --apply`.
 - `tasks.json` and `launch.json`: a build task, the tasks and launch configurations that name `<previous>`, and the version inputs.
 - `scripts/build-tests/test_rimworld_versions.sh` and `scripts/launch-tests/test_launch_commands.py`, which use the version after the newest one as an unknown or not installed version.
 

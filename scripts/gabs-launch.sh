@@ -4,16 +4,9 @@
 # mode) so an MCP client can drive RimBridgeServer, without touching the
 # VS Code debug launch configs in launch.json.
 #
-# Reach it through the project's scripts symlink to rimworld-utils/scripts,
-# then register it with GABS:
-#
-#   gabs games add <game-id>
-#     Launch Mode: CustomCommand
-#     Target: <absolute path to project>/scripts/gabs-launch.sh
-#     Working Directory: <absolute path to project>
-#
-# The Target decides which project is launched, so it must be the path through that project's scripts
-# symlink. The script doesn't use the Working Directory.
+# GABS starts it as the target of the project's entry in its config, which the project's
+# scripts/gabs_entry.py --apply adds or updates. The target decides which project is launched, so it is the
+# path through that project's scripts symlink. The script doesn't use the entry's workingDir.
 #
 # GABS execs its CustomCommand target directly (no shell), so a bare command
 # string can't do `$GABP_SERVER_PORT`-style expansion of the env vars GABS
@@ -48,35 +41,9 @@
 #
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
-# launch, and `--hidden-window`. To pick the version per launch and for DevTools test runs (see devtools/results.md), declare
-# launch inputs in the GABS game config, e.g.:
-#
-#   "launchInputs": {
-#     "rimworldVersion": {
-#       "description": "RimWorld version to build and launch",
-#       "type": "string",
-#       "pattern": "1\\.[0-9]+",
-#       "args": ["--rimworld-version", "${value}"]
-#     },
-#     "hiddenWindow": {
-#       "description": "Run the game without showing its window or playing sound",
-#       "type": "boolean",
-#       "args": ["--hidden-window"]
-#     },
-#     "runTests": {
-#       "description": "Run the DevTools test suite, then quit the game",
-#       "type": "boolean",
-#       "args": ["--test", "--exit"]
-#     },
-#     "testFilter": {
-#       "description": "DevTools filter expression, e.g. class == WithCountTests",
-#       "type": "string",
-#       "pattern": "[A-Za-z0-9_.=!~&|() \"-]+",
-#       "args": ["--where", "${value}"]
-#     }
-#   }
-#
-# and start the game via the MCP `games_start` tool with `launchInputs: {"runTests": true}`. When `--test` is
+# launch, and `--hidden-window`. gabs-entry.json in rimworld-utils has the launch inputs of the GABS entries,
+# which pass these and DevTools' arguments for test runs (see devtools/results.md), such as `runTests` in a
+# call of the MCP `games_start` tool with `launchInputs: {"runTests": true}`. When `--test` is
 # among the forwarded arguments, this script fails if the save folder's ModsConfig.xml lacks the mod, adds `--pid <packageId from About/About.xml>` and
 # writes Configs/UnitTestConfig.xml into the installed mod folder (the project's own
 # Configs/UnitTestConfig.xml, if any, plus a <log> element), and likewise TestPlanConfig.xml for

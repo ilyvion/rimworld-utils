@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Lists the programs, game copies and checkouts that the scripts and skills need and this computer doesn't
 # have, with what needs each and how to get it, and the mods next to rimworld-utils whose CLAUDE.md doesn't
-# lead to CLAUDE.shared.md. It checks the computer, not a mod, so it can be called from anywhere, and it
-# changes nothing.
+# lead to CLAUDE.shared.md, or whose entry in GABS's config is missing or outdated. It checks the computer, not
+# a mod, so it can be called from anywhere, and it changes nothing.
 #
 # Usage: scripts/doctor.sh
 #
@@ -249,6 +249,18 @@ for instructions in "$checkouts"/*/CLAUDE.md; do
     check sometimes "the shared instructions in ${instructions#"$checkouts/"}" \
         "work on that mod by agents" "$correction" has_mod_instructions "$instructions"
 done
+
+# Without a config, GABS isn't in use on this computer.
+if [[ -e "$HOME/.gabs/config.json" ]]; then
+    for entry in "$checkouts"/*/scripts/gabs_entry.py; do
+        mod="${entry%/scripts/gabs_entry.py}"
+        if [[ ! -f "$mod/About/About.xml" || ! "$entry" -ef "$utils/scripts/gabs_entry.py" ]]; then
+            continue
+        fi
+        check sometimes "an up-to-date GABS entry for ${mod##*/}" "live game sessions of that mod by agents" \
+            "$entry --apply, which shows what it changes without --apply" "$entry"
+    done
+fi
 
 if [[ ${#missing_always[@]} -gt 0 ]]; then
     echo "Missing, and needed for every mod:"

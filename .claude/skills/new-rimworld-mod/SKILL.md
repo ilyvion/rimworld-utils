@@ -30,12 +30,16 @@ No warnings are expected. If any are reported, `new_mod.sh` is out of date: fix 
 
 Don't launch the game.
 
-## 3. Tell the user
+## 3. Add the GABS entry
+
+Run `scripts/gabs_entry.py --apply`, which agents need for live sessions of the mod. It adds the mod to `~/.gabs/config.json` under its folder's name.
+
+## 4. Tell the user
 
 - `About/ModIcon.png` and `About/Preview.png` are missing. Don't make placeholders.
 - The display name and the name in code, which the script prints. If the name was given in PascalCase, the display name was made by splitting it at its capital letters. If `<name>` in `About/About.xml` is changed, `<modName>` in `Common/Defs/VersionCheck.xml` has to be too.
 - If the script said that the changelog's URL is a guess: `/setup-github-repo` creates the repository, and the `[Unreleased]` link in `CHANGELOG.md` has to match it.
 - For the Steam Workshop: `SteamDescription.txt` (in Steam's BBCode), and `About/PublishedFileId.txt` after a first upload by hand. Releases skip Steam until that file exists.
-- For live game sessions, the mod needs an entry in GABS, which the top of `scripts/gabs-launch.sh` describes.
+- What `gabs_entry.py` printed after the entry: where the previous config is, and when GABS has to be restarted.
 
 Don't commit anything.

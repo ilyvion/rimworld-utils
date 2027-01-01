@@ -73,7 +73,7 @@ OTHER_NAMES = set(
     # Placeholders and examples
     + """
     AndWaitForLanding BarTests Copies CopiesAllFields FixtureName Inspect MyMod NOT OtherMod PawnStartsWaiting
-    ReturnsNullBoundsWhenTradeableHasNoThing SomeComp TestName Thing_Human XScene
+    ReturnsNullBoundsWhenTradeableHasNoThing SomeComp TestName Thing_Human WithCountTests XScene
     """.split()
 )
 CHECKED_RE = re.compile(r"<!-- devtools checked: ([0-9a-f]{40}) -->")

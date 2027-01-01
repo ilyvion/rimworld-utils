@@ -298,6 +298,19 @@ class DoctorTests(unittest.TestCase):
             f"ln -sfn ../rimworld-utils/CLAUDE.shared.md {self.projects}/Linked/CLAUDE.md", self.doctor().stdout
         )
 
+    def test_gabs_entries(self):
+        # Stands in for the script, which fails for a mod without an up-to-date entry.
+        self.program("gabs_entry.py", '[[ "$0" != */Outdated/* ]]', self.utils / "scripts")
+        for name in ("Current", "Outdated", "NoMod"):
+            (self.projects / name).mkdir()
+            (self.projects / name / "scripts").symlink_to("../rimworld-utils/scripts")
+            if name != "NoMod":
+                self.write(self.projects / name / "About/About.xml", "")
+        self.assert_missing()
+        self.write(self.base / ".gabs/config.json", "{}")
+        self.assert_missing(sometimes=["an up-to-date GABS entry for Outdated"])
+        self.assertIn(f"{self.projects}/Outdated/scripts/gabs_entry.py --apply", self.doctor().stdout)
+
     def test_report_scripts(self):
         shutil.rmtree(self.base / ".claude")
         self.assert_missing(sometimes=["the report scripts in ~/.claude"])

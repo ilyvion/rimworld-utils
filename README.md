@@ -53,6 +53,7 @@ Files of its own:
 | `Directory.Build.props` | Imports `Common.props`, and sets the options below and the version |
 | `Directory.Build.targets` | Imports `Common.targets` |
 | `.vscode/build_config.sh` | Settings for the scripts. [build_config.example.sh](build_config.example.sh) describes all of them; only `MOD_NAME` is required. |
+| `.vscode/gabs.json` | How the mod's GABS entry differs from the shared settings (optional). The top of `scripts/gabs_entry.py` describes it. |
 | `About/About.xml` | `<supportedVersions>` decides which versions are built and released, and `<modVersion>` has to match the version in `Directory.Build.props` |
 | `LoadFolders.xml`, `Common/` | Loaded for every version, and `<version>/` for one. Assemblies are built into `<version>/Assemblies`, which git ignores. |
 | `Common/Defs/VersionCheck.xml` | The version of ilyvion.Laboratory that the mod needs, if it uses it |
@@ -86,7 +87,7 @@ A mod's workflows call the ones in this repository, from its pushed `main`. Each
 
 ## Live game sessions
 
-Agents drive a running game through GABS, which needs an entry for each mod. The top of `scripts/gabs-launch.sh` describes it.
+Agents drive a running game through GABS, which needs an entry for each mod in `~/.gabs/config.json`. `scripts/gabs_entry.py`, called in the mod, shows what it would add or update there, and writes it with `--apply`. After a change to the shared settings in [gabs-entry.json](gabs-entry.json), `scripts/gabs_entry.py --all --apply` updates the entries of all mods that have one.
 
 ## More
 

@@ -28,6 +28,7 @@ For each test csproj, following the reference commit:
 - Keep the `.sln` as is: the test projects must still lack `Release|Any CPU.Build.0` lines. Don't add any CI/workflow steps: Release builds don't build test projects, and a Release restore works without a DevTools checkout (verify in step 5).
 - `LoadFolders.xml`: delete the `IfModActive="ilyvion.rimtestredux"` entry. Nothing replaces it.
 - Delete the now-stale gitignored `Integrations/RimTestRedux/` build output folder if present, and remove `ilyvion.rimtestredux` from the local `.savedatafolder/<version>/Config/ModsConfig.xml`, after running `scripts/restore_config.sh <version>`. If that leaves `Integrations/` empty (no real integrations), also remove `"Integrations"` from `EXTRA_FILES` in `.vscode/build_config.sh`; check `git log -S'"Integrations"' -- .vscode/build_config.sh` to confirm it was only added for RimTest Redux.
+- If `.vscode/gabs.json` leaves out the DevTools launch inputs (`runTests`, `testFilter` and `testPlan` set to `null`), remove these, or the file if nothing else is in it, and run `scripts/gabs_entry.py --apply`.
 
 ## 2. Test sources
 

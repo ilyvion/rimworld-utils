@@ -1,0 +1,33 @@
+{
+  "launchMode": "CustomCommand",
+  "launchInputs": {
+    "rimworldVersion": {
+      "description": "RimWorld version to build and launch (default: build_config.sh RIMWORLD_VERSION, else 1.7)",
+      "type": "string",
+      "pattern": "1\\.[0-9]+",
+      "args": ["--rimworld-version", "${value}"]
+    },
+    "hiddenWindow": {
+      "description": "Run the game without showing its window or playing sound",
+      "type": "boolean",
+      "args": ["--hidden-window"]
+    },
+    "runTests": {
+      "description": "Run the DevTools test suite, then quit the game",
+      "type": "boolean",
+      "args": ["--test", "--exit"]
+    },
+    "testFilter": {
+      "description": "DevTools filter expression, e.g. class == WithCountTests",
+      "type": "string",
+      "pattern": "[A-Za-z0-9_.=!~&|() \"-]+",
+      "args": ["--where", "${value}"]
+    },
+    "testPlan": {
+      "description": "Run a DevTools test plan (TestPlans/<name>.xml), then quit the game",
+      "type": "string",
+      "pattern": "[A-Za-z0-9_.-]+",
+      "args": ["--test-plan", "${value}", "--exit"]
+    }
+  }
+}

@@ -135,6 +135,10 @@ EXTRA_RW_1_5_FILES=(...)
 needs. `../rimworld-utils/build_config.example.sh` describes every variable. A named file that
 doesn't exist gives a warning, not an error.
 
+For live game sessions by agents, run `scripts/gabs_entry.py --apply`, which adds the mod to
+GABS's config. If the mod has no DevTools tests, or needs another ID than its folder's name, first
+create `.vscode/gabs.json` as the top of that script describes.
+
 ### 3a. Integrations
 
 Every integration with another mod lives under `Integrations/<OtherMod>/`, where `<OtherMod>`

@@ -77,6 +77,8 @@ No CI changes are needed: Release builds skip the test project, and a Release re
 
 Tests run with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite").
 
+If `.vscode/gabs.json` leaves out the DevTools launch inputs (`runTests`, `testFilter` and `testPlan` set to `null`), remove these, or the file if nothing else is in it, and run `scripts/gabs_entry.py --apply`.
+
 ## 7. Finish
 
 Summarize for the user:
