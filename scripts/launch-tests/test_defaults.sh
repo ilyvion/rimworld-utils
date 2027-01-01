@@ -72,12 +72,21 @@ run scripts/run_tests.sh --stop
 check "a config that fails to load is named, and isn't reported as failed tests"
 
 setup no-value DevTools.csproj <<<'MOD_NAME=Mod'
-for option in --filter --plan --timeout --hang-timeout --wait --seed; do
+for option in --filter --since --plan --timeout --hang-timeout --wait --seed; do
     run scripts/run_tests.sh "$option"
     [ "$code" = 4 ] && [[ "$output" == "$option needs a value" ]] && run scripts/run_tests.sh "$option" "" \
         && [ "$code" = 4 ] && [[ "$output" == "$option needs a value" ]]
     check "run_tests.sh $option without a value isn't reported as failed tests"
 done
+for option in "--since HEAD" --dry-run; do
+    # shellcheck disable=SC2086 # an option and its value
+    run scripts/run_tests.sh $option
+    [ "$code" = 4 ] && [[ "$output" == "--since and --dry-run need --changed" ]]
+    check "run_tests.sh $option without --changed runs nothing"
+done
+run scripts/run_tests.sh --changed --plan One
+[ "$code" = 4 ] && [[ "$output" == *"can't be combined with --plan"* ]]
+check "run_tests.sh --changed with only a plan runs nothing"
 for option in --timeout --hang-timeout; do
     run scripts/wait_for_test_runner.sh "$option"
     [ "$code" = 4 ] && [[ "$output" == "$option needs a value" ]]
@@ -88,6 +97,9 @@ setup rimtest '..\RimTestRedux.csproj' <<<''
 run scripts/run_tests.sh --filter x
 [ "$code" = 4 ] && [[ "$output" == *"need a DevTools test project"* ]]
 check "run_tests.sh finds a RimTest project"
+run scripts/run_tests.sh --changed
+[ "$code" = 4 ] && [[ "$output" == *"need a DevTools test project"* ]]
+check "run_tests.sh --changed isn't for a RimTest project"
 run scripts/wait_for_test_runner.sh --timeout 0
 [ "$code" = 124 ] && [[ "$output" == "Waiting for the RimTest test run"* ]]
 check "wait_for_test_runner.sh finds a RimTest project"

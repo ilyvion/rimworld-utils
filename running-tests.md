@@ -6,21 +6,23 @@ Details of the scripts that run tests. CLAUDE.md, "Running the test suite", has 
 
 ```
 scripts/run_tests.sh [--filter '<expr>'] [[--suite] --plan <name>...] [--seed <n>] [--fail-fast] [--timeout SECONDS] [--hang-timeout SECONDS] [--wait SECONDS] [--keep-running] [<version>]
+scripts/run_tests.sh --changed [--since <commit>] [--dry-run] [--filter '<expr>'] [<option>...] [<version>]
 scripts/run_tests.sh --stop [<version>]
 scripts/run_tests.sh --slowest [<version>]
 scripts/run_tests.sh --flaky [<version>]
 ```
 
 - `--filter`: a DevTools filter expression; full grammar in `devtools/launching.md`, "Filter expressions".
-- `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other; naming the same plan twice, or two plans whose names differ only in case or in characters that a log's file name replaces with `_` (`two mods` and `two_mods`), is a usage error (exit code 4), and nothing is built or started. A plan doesn't use `--filter`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
-- `--suite`: with `--plan`, runs the unit tests too, before the plans and in the same launch. `--filter` applies to them.
+- `--changed`: chooses the fixtures for what has changed in the working tree since the last commit ("Tests for the changes" below), and runs them and those that `--filter` selects. `--since <commit>` compares with another commit. `--dry-run` only prints the choice, without starting a game.
+- `--plan`: runs `TestPlans/<name>.xml` instead of the unit tests. Given several times, one launch runs the plans one after the other; naming the same plan twice, or two plans whose names differ only in case or in characters that a log's file name replaces with `_` (`two mods` and `two_mods`), is a usage error (exit code 4), and nothing is built or started. A plan uses neither `--filter` nor `--changed`, since a job's tests are chosen by the `--where` in its `commandLineArgs`.
+- `--suite`: with `--plan`, runs the unit tests too, before the plans and in the same launch. `--filter` and `--changed` apply to them.
 - `--seed`: repeats a failure that depends on random rolls, with the run seed printed below the failures (for scenes that call `UseOwnRand()`).
 - `--fail-fast`: ends the launch at the first failed test or fixture, in the unit tests or in a test plan's job. The rest of its fixture, the fixtures and jobs after it and the runs after it are left out; the output names the runs. The exit code is 1. A run whose filter matches no test isn't a failure.
 - `--slowest`: lists the 20 slowest tests of the recorded runs (below), without starting a game.
 - `--flaky`: lists the recorded tests that both passed and failed with the same code, with the newest seeds they failed with, without starting a game.
 - `<version>`: defaults to `RIMWORLD_VERSION` from `.vscode/build_config.sh`, else 1.7.
 
-It prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The timeout covers the whole call, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
+A run prints the passed and failed counts (and skipped, canceled or not run ones, if any), each failure's message and the final result line; for RimTest Redux, the `TESTING START`…`TESTING END` block. For a launch with several runs, it also prints each run's result, such as `test plan Integrations: Passed`; the exit code is 1 if any of them failed, else 2 if any didn't run a test. The timeout covers the whole call, so pass a longer `--timeout` with several plans. Stack frames are in `.savedatafolder/<version>/Test.log`.
 
 If the game crashes or hangs in one of several runs, `run_tests.sh` launches it again for the runs that hadn't started, and doesn't repeat the one that was going, whose result is `Incomplete`. With `--fail-fast`, the crash or hang counts as the first failure: the runs that hadn't started are left out and named. The exit code is then 2, whatever the other runs' results are, and each launch's failures are printed when it ends. `.savedatafolder/<version>/earlier-launches/<number>/` has the logs of each launch before the last one. A game that crashes or hangs before its first run has started, also in a launch with a single run, is launched again for all of them, but only once; the exit code is 2 then too, so look at the runs' results. A launch with nothing to run, such as with a filter that doesn't parse, isn't repeated.
 
@@ -36,13 +38,26 @@ For test runs in a game that GABS started (`games_start`), `scripts/wait_for_tes
 |---|---|
 | 0 | The tests ran and passed |
 | 1 | At least one test failed |
-| 2 | The game exited without finishing the run, or one of several (crash, hang, killed together with its launcher, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
+| 2 | The game exited without finishing the run, or one of several (crash, hang, killed together with its launcher, a filter that doesn't parse; it prints the end of `Player.log`), or `--changed` found no test to run, or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
 | 3 | The build failed, or the game never started (e.g. Steam isn't running); it prints the errors |
 | 4 | Usage error, or the mod has no `<ModName>.Tests` project, or the version's `ModsConfig.xml` doesn't exist or doesn't list the mod (also needed for a test plan, whose own lists are for its jobs) |
 | 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |
 | 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
 | 7 | Another mod's game was still running after `--wait`; it is named, and nothing was started |
 | 124 | Timed out (default 590 s); the run may still be going: wait again with `scripts/wait_for_test_runner.sh <version>` (for RimTest Redux too) or stop it with `--stop` |
+
+### Tests for the changes
+
+`--changed` compares names in the source text (`scripts/changed_tests.py`, whose header has the rules), so it sees neither what a test reaches only through the running game nor the types of what it names. It prints what follows from that before the run:
+
+- Each change with the fixtures chosen for it, and the filter expression in the last line.
+- `Not sure that these are all the tests`: changes that no fixture names, Harmony patches, defs and XML patches. The fixtures chosen for them are the nearest ones: those that name code which uses the change, its type, or the patched method. Add the others that you know of with `--filter`.
+- `NO TEST FOUND`: changes that the run doesn't cover. They don't change the exit code.
+- `NOT IN THIS RUN`: fixtures that need a mod which isn't active in `ModsConfig.xml`, with the test plans that run them.
+- The unit tests that cover a change, which `scripts/run_unit_tests.sh` runs.
+- With `--filter`, which of the fixtures that it names with `class ==` nothing connects to the changes, and which don't exist.
+
+A change to a type that most fixtures use can choose a large part of the suite: look at the choice with `--dry-run` first, and write a `--filter` of your own if it is too broad. Changes in other repositories, such as `TestKit/` or the Laboratory, aren't looked at.
 
 ### Test history
 
@@ -58,7 +73,7 @@ Every DevTools run adds a line per test to `.savedatafolder/test-history.jsonl`:
 ### RimTest Redux
 
 - RimTest Redux has to be enabled in `.savedatafolder/<version>/Config/ModsConfig.xml`, next to the mod under test: without it nothing runs the tests, and that launch has been seen to reset the mod list. Check the file (or ask the user) before the run.
-- `--filter`, `--plan`, `--suite`, `--seed`, `--fail-fast` and the test history are DevTools only.
+- `--filter`, `--changed`, `--plan`, `--suite`, `--seed`, `--fail-fast` and the test history are DevTools only.
 - The game is stopped after the run unless `--keep-running` is passed. Pass it when the reply asks the user to check something in that game.
 
 ## When another mod's game is running

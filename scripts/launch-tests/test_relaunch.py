@@ -79,6 +79,7 @@ for index, arg in enumerate(args):
         runs.append(f"test plan {args[index + 1]}")
 with open(base / "launches", "a") as launches:
     launches.write(json.dumps([*runs, *(arg for arg in ("--fail-fast", "--where") if arg in args)]) + "\\n")
+(base / "filter").write_text(args[args.index("--where") + 1] if "--where" in args else "")
 time.sleep(0.05)
 mods_config = save / "Config/ModsConfig.xml"
 if mods_config.exists():
@@ -324,6 +325,22 @@ class Relaunch(unittest.TestCase):
     def recorded(self):
         history = self.mod / ".savedatafolder/test-history.jsonl"
         return [json.loads(line).get("plan") for line in history.read_text().splitlines()]
+
+    def test_changed_runs_the_tests_for_the_changes(self):
+        self.write(self.mod / ".gitignore", "/.savedatafolder\n/scripts\n/1.7\n")
+        self.write(self.mod / "Source/Mod/Foo.cs", "class Foo { int Count() => 1; }")
+        self.write(self.mod / "Source/Mod.Tests/FooTests.cs", "[TestFixture] class FooTests { void A() => Foo.Count(); }")
+        self.write(self.mod / "Source/Mod.Tests/BarTests.cs", "[TestFixture] class BarTests { }")
+        git = ["git", "-C", str(self.mod), "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        for command in (["init", "-q"], ["add", "."], ["commit", "-q", "--no-gpg-sign", "-m", "Mod"]):
+            subprocess.run([*git, *command], check=True)
+        self.assertIn("nothing was started", self.run_tests({}, "--changed", code=2))
+        self.assertEqual(self.launches(), [])
+        self.write(self.mod / "Source/Mod/Foo.cs", "class Foo { int Count() => 2; }")
+        self.assertIn("Filter: class == FooTests", self.run_tests({}, "--changed", "--dry-run", code=0))
+        self.assertEqual(self.launches(), [])
+        self.run_tests({}, "--changed", "--filter", "method == B", code=0)
+        self.assertEqual((self.base / "filter").read_text(), "(method == B) || class == FooTests")
 
     def test_the_runs_after_a_crash_get_a_launch_of_their_own(self):
         output = self.run_tests({SUITE: "crash"}, *ALL, "--filter", "class == Foo", code=2)

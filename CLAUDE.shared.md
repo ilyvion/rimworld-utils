@@ -145,7 +145,10 @@ Run in-game tests with one foreground Bash call (`timeout: 600000`), which build
 
 ```
 scripts/run_tests.sh --filter 'class == FooTests || method == Bar' [<version>]
+scripts/run_tests.sh --changed [--dry-run] [--filter '<more tests>'] [<version>]
 ```
+
+`--changed` chooses the tests that cover the uncommitted changes, and prints why and which changes it isn't sure about or found no test for. Use it for the last run of a task, after a look at the choice with `--dry-run`, and add the tests it can't know of with `--filter`. While working on one test, use `--filter` alone.
 
 Join filter conditions with `||` or `&&`, never `or`/`and`. [running-tests.md](running-tests.md) has the other options (test plans, run seeds, timeouts), the exit codes, and what a RimTest Redux project needs, which has no filter. Read it when a run ends with an exit code other than 0 or 1, and before the first RimTest Redux, test plan or smoke run.
 

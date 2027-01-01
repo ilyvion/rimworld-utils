@@ -6,6 +6,7 @@
 # Usage: scripts/run_tests.sh [--filter EXPR] [[--suite] --plan NAME...] [--seed N] [--fail-fast]
 #                             [--timeout SECONDS] [--hang-timeout SECONDS] [--wait SECONDS]
 #                             [--keep-running] [VERSION]
+#        scripts/run_tests.sh --changed [--since COMMIT] [--dry-run] [--filter EXPR] [OPTION]... [VERSION]
 #        scripts/run_tests.sh --stop [VERSION]
 #        scripts/run_tests.sh --slowest [VERSION]
 #        scripts/run_tests.sh --flaky [VERSION]
@@ -13,6 +14,11 @@
 #   VERSION         The RimWorld version to build and launch; default RIMWORLD_VERSION from
 #                   .vscode/build_config.sh, else 1.7.
 #   --filter EXPR   DevTools filter expression (--where), e.g. 'class == FooTests || method == Bar'.
+#   --changed       DevTools only: run the unit tests whose fixtures cover what has changed in the working tree since
+#                   the last commit, together with those that --filter selects. First prints which were chosen and
+#                   why, and the changes that it found no test for. changed_tests.py says how it chooses.
+#   --since COMMIT  With --changed: what has changed since this commit.
+#   --dry-run       With --changed: only print the choice and the filter expression. Starts no game.
 #   --seed N        DevTools only: use run seed N (printed with a failed run's failures) instead of a
 #                   random one, to repeat a failure that depends on random rolls.
 #   --plan NAME     Run the DevTools test plan TestPlans/NAME.xml instead of the unit tests. Can be given
@@ -41,6 +47,7 @@
 #   --flaky         The same for the tests that both passed and failed with the same code.
 #
 # Exit codes are wait_for_test_runner.sh's, plus:
+#   2  also if --changed found no test to run; nothing started
 #   4  also if the version's ModsConfig.xml doesn't exist or doesn't list the mod; nothing started
 #   6  a game or launch for this project is already running (GABS-launched or not); nothing started
 #   7  another mod's game was still running after --wait; nothing started
@@ -68,6 +75,9 @@ source "$PROJECT_DIR/scripts/launch_lib.sh"
 require_rg
 
 FILTER=""
+CHANGED=false
+SINCE=""
+DRY_RUN=false
 PLANS=()
 SUITE=false
 SEED=""
@@ -83,6 +93,9 @@ VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --filter) require_value "$@"; FILTER="$2"; shift 2 ;;
+        --changed) CHANGED=true; shift ;;
+        --since) require_value "$@"; SINCE="$2"; shift 2 ;;
+        --dry-run) DRY_RUN=true; shift ;;
         --plan) require_value "$@"; PLANS+=("$2"); shift 2 ;;
         --suite) SUITE=true; shift ;;
         --fail-fast) FAIL_FAST=true; shift ;;
@@ -178,8 +191,12 @@ if [[ "$CONTINUE" == true ]] && ! load_unfinished; then
 fi
 HANG_TIMEOUT="${HANG_TIMEOUT:-$DEFAULT_HANG_TIMEOUT}"
 [[ ${#PLANS[@]} -gt 0 ]] || SUITE=true
-if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || ${#PLANS[@]} -gt 0 || -n "$SEED" || "$FAIL_FAST" == true ) ]]; then
-    echo "--filter, --plan, --seed and --fail-fast need a DevTools test project" >&2
+if [[ "$CHANGED" == false && ( -n "$SINCE" || "$DRY_RUN" == true ) ]]; then
+    echo "--since and --dry-run need --changed" >&2
+    exit 4
+fi
+if [[ "$FRAMEWORK" == RimTest && ( -n "$FILTER" || "$CHANGED" == true || ${#PLANS[@]} -gt 0 || -n "$SEED" || "$FAIL_FAST" == true ) ]]; then
+    echo "--filter, --changed, --plan, --seed and --fail-fast need a DevTools test project" >&2
     exit 4
 fi
 if [[ -n "$SEED" && ! "$SEED" =~ ^[0-9]+$ ]]; then
@@ -193,8 +210,8 @@ for option in "--wait $WAIT" "--timeout ${TIMEOUT:-0}" "--hang-timeout $HANG_TIM
     fi
 done
 # DevTools applies a plan run's --where to the plan's jobs, never to the tests the jobs' child games run.
-if [[ -n "$FILTER" && "$SUITE" == false ]]; then
-    echo "--filter can't be combined with --plan, except for the unit tests with --suite: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/${PLANS[0]}.xml" >&2
+if [[ ( -n "$FILTER" || "$CHANGED" == true ) && "$SUITE" == false ]]; then
+    echo "--filter and --changed can't be combined with --plan, except for the unit tests with --suite: a plan job's tests are chosen by the --where in its commandLineArgs in TestPlans/${PLANS[0]}.xml" >&2
     exit 4
 fi
 # DevTools refuses these too, but only once the game has started.
@@ -212,6 +229,23 @@ for plan in "${PLANS[@]}"; do
     fi
     plans_by_log[$log]="$plan"
 done
+
+if [[ "$CHANGED" == true ]]; then
+    args=(--since "${SINCE:-HEAD}" --mods-config "$SAVE_DIR/Config/ModsConfig.xml")
+    [[ -z "$FILTER" ]] || args+=(--filter "$FILTER")
+    status=0
+    choice="$("$PROJECT_DIR/scripts/changed_tests.py" "$PROJECT_DIR" "${args[@]}")" || status=$?
+    [[ -z "$choice" ]] || printf '%s\n\n' "$choice"
+    case "$status" in
+        0) FILTER="${choice##*$'\n'Filter: }" ;;
+        3)
+            echo "There is no in-game test to run for the changes; nothing was started."
+            exit 2
+            ;;
+        *) exit 4 ;;
+    esac
+    [[ "$DRY_RUN" == false ]] || exit 0
+fi
 
 if [[ "$CONTINUE" == false ]] && { game_running || launcher_running; }; then
     echo "A game or launch for this project is already running (started by GABS or run_tests.sh). Stop it with games_stop or $STOP_COMMAND first."

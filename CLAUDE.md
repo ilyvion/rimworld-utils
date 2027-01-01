@@ -58,6 +58,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/launch-game.sh`, `scripts/debug-launch.sh`, `scripts/hot-reload.sh`, `scripts/restore_config.sh` | `scripts/launch-tests/test_launch_commands.py` |
 | `scripts/smoke.sh`, `scripts/smoke_mods.py`, `SmokeTest/` | `scripts/smoke-tests/test_smoke.py`, for `smoke.sh` also `scripts/launch-tests/test_game_lock.py`, and for `SmokeTest/` also `dotnet test SmokeTest.Tests` and a `scripts/smoke.sh` run of one mod from its root |
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh`, `scripts/launch-tests/test_relaunch.py`, `scripts/launch-tests/test_defaults.sh` and `scripts/test-history-tests/test_test_history.py` |
+| `scripts/changed_tests.py` | `scripts/changed-tests-tests/test_changed_tests.py`, and run `scripts/run_tests.sh --changed --dry-run --since <commit>` in a mod, with a commit that changed code and its tests |
 | `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
 | `html_to_steam.py`, `json_to_md.py`, `fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
 | `scripts/generate_refs.sh`, `scripts/link_originals.sh`, `scripts/check_refs.sh` | The test script of the same name in `scripts/refs-tests/` |
@@ -69,7 +70,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `convert_tests.py`, `convert_rimtest_asserts.py` or `convert_langdata.py` in `.claude/skills/*/` | The `test_*.py` of the same name next to it |
-| `scripts/csharp_code.py` | The tests of all three scripts in the row above, which use it |
+| `scripts/csharp_code.py` | The tests of all three scripts in the row above and `scripts/changed-tests-tests/test_changed_tests.py`, which use it |
 | `.claude/skills/move-to-mods/move_entries.py`, or `~/.claude/scripts/report/` | `test_move_entries.py` next to it, which is skipped without `~/.claude/scripts/report/` |
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
