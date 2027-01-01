@@ -231,13 +231,14 @@ def build_sample():
     base = Path(folder.name).resolve()
     (base / "Sample.csproj").write_text(PROJECT, encoding="utf-8")
     (base / "Tests.cs").write_text(TESTS, encoding="utf-8")
-    projects = {base / "Sample.csproj": "tests", UTILS / "UnitTestRunner/UnitTestRunner.csproj": "runner"}
+    sample = ["dotnet", "build", base / "Sample.csproj", "--nologo", "--output", base / "tests"]
+    # Other scripts build the runner in the same folder.
+    runner = [
+        UTILS / "scripts/with_build_lock.sh",
+        *("dotnet", "build", UTILS / "UnitTestRunner/UnitTestRunner.csproj", "--nologo", "--output", base / "runner"),
+    ]
     with ThreadPoolExecutor() as pool:
-        builds = pool.map(
-            lambda project: run(["dotnet", "build", project, "--nologo", "--output", base / projects[project]]),
-            projects,
-        )
-        for result in builds:
+        for result in pool.map(run, (sample, runner)):
             if result.returncode != 0:
                 raise AssertionError(result.stdout)
     # As run_on_game_runtime.sh does: everything in one folder, without a list of what may be loaded.

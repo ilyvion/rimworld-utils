@@ -6,8 +6,9 @@ set -uo pipefail
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 base=$(mktemp -d -t test-tools-tests.XXXXXX)
 repo=$base/repo
-mkdir -p "$repo/scripts/a-tests" "$repo/.claude/skills/b" "$base/bin" "$base/mod"
-cp "$src/test_tools.sh" "$repo/scripts/"
+export LOCK=$base/home/.cache/rimworld-utils/build-lock
+mkdir -p "$repo/scripts/a-tests" "$repo/.claude/skills/b" "$base/bin" "$base/mod" "$(dirname "$LOCK")"
+cp "$src/test_tools.sh" "$src/build_lock_lib.sh" "$repo/scripts/"
 ln -s "$repo/scripts" "$base/mod/scripts"
 git -C "$repo" init -q
 
@@ -15,11 +16,13 @@ add_script() {
     printf '%s\n' '#!/usr/bin/env bash' "$2" >"$1"
     chmod +x "$1"
 }
-for command in dotnet uvx; do
-    # shellcheck disable=SC2016 # expanded by the fake command
-    add_script "$base/bin/$command" 'echo "$(basename "$0") $*" >>"$CALLS"; [[ " $* " != *" ${FAIL:-none} "* ]]'
-done
-export PATH="$base/bin:$PATH" CALLS="$base/calls"
+# shellcheck disable=SC2016 # expanded by the fake command
+add_script "$base/bin/uvx" 'echo "uvx $*" >>"$CALLS"; [[ " $* " != *" ${FAIL:-none} "* ]]'
+# Also records whether the build lock is held while it runs.
+# shellcheck disable=SC2016 # expanded by the fake command
+add_script "$base/bin/dotnet" 'lock=held; flock --nonblock "$LOCK" true && lock=free
+echo "dotnet $* (lock $lock)" >>"$CALLS"; [[ " $* " != *" ${FAIL:-none} "* ]]'
+export PATH="$base/bin:$PATH" CALLS="$base/calls" HOME="$base/home"
 # shellcheck disable=SC2016 # expanded by the fake script
 add_script "$repo/scripts/check_agent_docs.py" 'echo "agent-docs" >>"$CALLS"; [ "${FAIL:-}" != agent-docs ]'
 # shellcheck disable=SC2016 # expanded by the fake script
@@ -79,6 +82,17 @@ check "build_all.sh formats with that version too"
 run "$repo/scripts/test_tools.sh" scripts
 exited 0 && printed "passes.sh" && [ ! -s "$CALLS" ]
 check "only the named group runs"
+
+run "$repo/scripts/test_tools.sh" dotnet
+mapfile -t calls <"$CALLS"
+exited 0 && [[ ${#calls[@]} == 2 && "${calls[0]}" == "dotnet build "*" -warnaserror "*"(lock held)" ]]
+check "the dotnet group builds with the build lock, and with warnings as errors"
+[[ "${calls[1]:-}" == "dotnet test "*" --no-build "*"(lock free)" ]]
+check "the dotnet group's tests run without the build lock and build nothing"
+
+FAIL=build run "$repo/scripts/test_tools.sh" dotnet
+exited 1 && ! called "dotnet test"
+check "a failed build fails the dotnet group without running old tests"
 
 run "$repo/scripts/test_tools.sh" lore
 exited 0 && [ "$(<"$CALLS")" = lore-samples ]

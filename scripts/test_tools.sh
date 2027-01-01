@@ -4,7 +4,8 @@
 #
 # Usage: scripts/test_tools.sh [dotnet|scripts|lint|lore|testkit]...
 #
-#   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects
+#   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects.
+#            Building waits until no other script is compiling a mod (build_lock_lib.sh)
 #   scripts  the tests in scripts/*-tests/ and the skills' test_*.py; needs dotnet, PyYAML, uv
 #            and the steamdown checkout that steam_markup.sh describes
 #   lint     shellcheck (warnings and errors), ruff, actionlint and csharpier's format check, over
@@ -30,13 +31,15 @@ RUFF=ruff@0.17.8
 CSHARPIER=csharpier@1.3.0
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
+# shellcheck source=build_lock_lib.sh
+source scripts/build_lock_lib.sh
 
 groups=()
 for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint | lore | testkit) groups+=("$arg") ;;
         -h | --help)
-            sed -n '2,21s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,22s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -82,6 +85,12 @@ run_shellcheck() {
     uvx --from "$SHELLCHECK" shellcheck --severity=warning "${files[@]}"
 }
 
+# The tests run without the build lock, so that other builds only wait for this one's compiling.
+test_solution() {
+    with_build_lock dotnet build rimworld-utils.slnx -warnaserror --nologo \
+        && dotnet test rimworld-utils.slnx --no-build --nologo
+}
+
 # One after the other: both build ilyvion.Laboratory, whose builds unpack its last release into the same
 # folder.
 check_with_laboratory() {
@@ -92,7 +101,7 @@ check_with_laboratory() {
 }
 
 if selected dotnet; then
-    start "dotnet test" dotnet test rimworld-utils.slnx -warnaserror --nologo
+    start "dotnet test" test_solution
 fi
 if selected scripts; then
     shopt -s nullglob

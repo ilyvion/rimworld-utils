@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The lock that keeps the scripts from compiling mods at the same time. Sourced by build.sh,
-# run_unit_tests.sh, run_on_game_runtime.sh, check_testkit.sh and with_build_lock.sh, which runs a command
-# for Python scripts.
+# run_unit_tests.sh, run_on_game_runtime.sh, check_testkit.sh, test_tools.sh and with_build_lock.sh, which
+# runs a command for Python scripts.
 #
 # Builds of different mods write the same files: each compiles ilyvion.Laboratory and the analyzers in
 # rimworld-utils. Two at once can damage them.
