@@ -64,6 +64,9 @@ public sealed class PatchCheckTests : IDisposable
 
     private readonly string root = Directory.CreateTempSubdirectory("patch-check-tests").FullName;
 
+    /// <summary>What the debug symbols have before the name of a source file.</summary>
+    private string sourceFolder = "";
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     private string Compile(string name, string source, params string[] references)
@@ -81,13 +84,13 @@ public sealed class PatchCheckTests : IDisposable
         return path;
     }
 
-    private static CSharpCompilation Compilation(string name, string source, string[] references) =>
+    private CSharpCompilation Compilation(string name, string source, string[] references) =>
         CSharpCompilation.Create(
             name,
             [
                 CSharpSyntaxTree.ParseText(
                     source,
-                    path: name + ".cs",
+                    path: $"{sourceFolder}{name}.cs",
                     encoding: System.Text.Encoding.UTF8
                 ),
             ],
@@ -99,7 +102,12 @@ public sealed class PatchCheckTests : IDisposable
         );
 
     /// <summary>The report's lines about a mod, without the first, which counts.</summary>
-    private List<string> Check(string mod, out string count, string? game = null)
+    private List<string> Check(
+        string mod,
+        out string count,
+        string? game = null,
+        ExpectedMisses? expected = null
+    )
     {
         var harmony = typeof(Harmony).Assembly.Location;
         var gamePath = Compile("Game", Game);
@@ -119,7 +127,7 @@ public sealed class PatchCheckTests : IDisposable
             modPath,
             [gamePath, harmony, .. Framework.Select(reference => reference.Display!)]
         );
-        var passed = Program.Report(assembly.FindTargets(), lines.Add);
+        var passed = Program.Report(assembly.FindTargets(), lines.Add, expected);
         Assert.Equal(
             passed,
             !lines.Exists(line => line.Contains(": error: ", StringComparison.Ordinal))
@@ -356,6 +364,100 @@ public sealed class PatchCheckTests : IDisposable
             "Mod.cs(2): not checked: the method is only known at runtime",
             $"static class Lookup {{ static object? Get(string name, Type type) => {lookup}; }}"
         );
+
+    /// <summary>Checks a mod for 1.5 whose source is in a file.</summary>
+    private List<string> CheckWithComments(string mod, string folder)
+    {
+        sourceFolder = folder;
+        // Check adds a line at the top.
+        File.WriteAllText(Path.Combine(root, "Mod.cs"), $"\n{mod}");
+        return Check(mod, out _, expected: new ExpectedMisses("1.5", root));
+    }
+
+    private static string RenamedLookup(string above, string after = "") =>
+        $$"""
+            static class Fields
+            {
+                static object? Get()
+                {
+                    {{above}}
+                    return AccessTools.Method({{after}}
+                        typeof(Pawn), "Renamed");
+                }
+            }
+            """;
+
+    [Theory]
+    [InlineData("// PatchCheck: missing on 1.5", "")]
+    [InlineData("// PatchCheck: missing on 1.4, 1.5", "")]
+    [InlineData("// PatchCheck: missing on 1.5, where Tick does the same", "")]
+    [InlineData("// PatchCheck: missing on 1.5\n// Tick does the same there.", "")]
+    [InlineData("", "// PatchCheck: missing on 1.5")]
+    public void ACommentExceptsALookupOnTheVersionsItNames(string above, string after) =>
+        Assert.Contains(
+            ": expected: Game.Pawn.Renamed: there is no such method",
+            Assert.Single(CheckWithComments(RenamedLookup(above, after), "/_/")),
+            StringComparison.Ordinal
+        );
+
+    [Theory]
+    [InlineData("// PatchCheck: missing on 1.4, 1.6")]
+    [InlineData("// PatchCheck: missing on 11.5")]
+    [InlineData("// missing on 1.5")]
+    [InlineData("// PatchCheck: missing on 1.5\n")]
+    [InlineData("// PatchCheck: missing on 1.5\nConsole.WriteLine();")]
+    public void OtherCommentsExceptNothing(string above) =>
+        Assert.Contains(
+            ": error: Game.Pawn.Renamed",
+            Assert.Single(CheckWithComments(RenamedLookup(above), "/_/")),
+            StringComparison.Ordinal
+        );
+
+    [Fact]
+    public void FindsTheCommentsOfABuildWithUnmappedPaths() =>
+        Assert.Contains(
+            ": expected: ",
+            Assert.Single(
+                CheckWithComments(RenamedLookup("// PatchCheck: missing on 1.5"), $"{root}/")
+            ),
+            StringComparison.Ordinal
+        );
+
+    [Fact]
+    public void ACommentDoesNotExceptAPatch() =>
+        Assert.Contains(
+            ": error: ",
+            Assert.Single(
+                CheckWithComments(
+                    """
+                    static class Holder
+                    {
+                        [HarmonyPatch(typeof(Pawn), "Renamed")]
+                        static class Patch
+                        {
+                            static void Prefix()
+                            // PatchCheck: missing on 1.5
+                            {
+                            }
+                        }
+                    }
+                    """,
+                    "/_/"
+                )
+            ),
+            StringComparison.Ordinal
+        );
+
+    [Fact]
+    public void AMissingReferenceIsNotAProblemOfTheMod()
+    {
+        var mod = Compile("Mod", "class Empty { }");
+        var references = Path.Combine(root, "references.txt");
+        File.WriteAllLines(references, [Path.Combine(root, "Gone.dll")]);
+        Assert.Equal(2, Program.Main([mod, references]));
+        File.WriteAllLines(references, [mod]);
+        Assert.Equal(0, Program.Main([mod, references, "1.5", root]));
+    }
 
     /// <summary>A mod that was built against another version of the game than the one it is checked with.</summary>
     [Fact]

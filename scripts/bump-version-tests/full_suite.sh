@@ -45,7 +45,7 @@ run "$full_suite" plan
 exited 0 && logged "run all unit" && ! logged "run 1.7 suite"
 check "a mod with only unit tests has only that run"
 touch .rimbridge_run
-run scripts/bump_version.sh 1.1.0 --skip-harmony-check
+run scripts/bump_version.sh 1.1.0 --skip-harmony-check --skip-patch-check
 exited 1 && logged "/bump-check-full-suite" && ! tagged 1.1.0
 check "a release needs the marker when the mod only has unit tests"
 UNIT_TEST_RESULT=1 run "$full_suite" run all unit
@@ -65,7 +65,7 @@ run "$full_suite" status
 exited 1 && logged "passed on other code (rerun)"
 check "a result on other code doesn't count"
 rm Source/New.cs
-run scripts/bump_version.sh 1.1.0 --skip-harmony-check
+run scripts/bump_version.sh 1.1.0 --skip-harmony-check --skip-patch-check
 exited 0 && tagged 1.1.0 && [ ! -e .full_suite ]
 check "a release with the marker goes through"
 
@@ -367,7 +367,7 @@ run "$full_suite" plan
 exited 0 && logged "no test project"
 check "a mod without tests needs no check"
 touch .rimbridge_run
-run scripts/bump_version.sh 1.1.0 --skip-harmony-check
+run scripts/bump_version.sh 1.1.0 --skip-harmony-check --skip-patch-check
 exited 0 && tagged 1.1.0
 check "a mod without tests is released without the marker"
 
@@ -392,7 +392,7 @@ run "$full_suite" plan
 exited 0 && logged "run 1.4 smoke" && logged "run 1.5 smoke" && ! logged "1.7 smoke" && ! logged "1.7 suite"
 check "a mod without tests has a smoke run for each version before 1.6"
 touch .rimbridge_run
-run scripts/bump_version.sh 1.1.0 --skip-harmony-check
+run scripts/bump_version.sh 1.1.0 --skip-harmony-check --skip-patch-check
 exited 1 && logged "/bump-check-full-suite" && ! tagged 1.1.0
 check "a release needs the marker when the mod only has smoke runs"
 RUN_NAME=errors SMOKE_RESULT=1 run "$full_suite" run 1.5 smoke
@@ -426,7 +426,7 @@ RUN_NAME=good run "$full_suite" run 1.4 smoke
 run "$full_suite" finish
 exited 0 && [ -e .full_suite ]
 check "the marker is written once the smoke runs passed"
-run scripts/bump_version.sh 1.1.0 --skip-harmony-check
+run scripts/bump_version.sh 1.1.0 --skip-harmony-check --skip-patch-check
 exited 0 && tagged 1.1.0
 check "a release with passed smoke runs goes through"
 

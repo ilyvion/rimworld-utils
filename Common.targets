@@ -162,6 +162,18 @@
         </ItemGroup>
     </Target>
     <!--
+        For scripts/check_patches.sh: the path of the built assembly, and then those of its references.
+        The file's place doesn't depend on BaseIntermediateOutputPath, so it always describes the last build.
+    -->
+    <Target Name="ListReferencesForPatchCheck" AfterTargets="CopyFilesToOutputDirectory">
+        <WriteLinesToFile
+            File="$(MSBuildProjectDirectory)/obj/references/$(RimWorldVersion)/$(AssemblyName).txt"
+            Lines="$(TargetPath);@(ReferencePathWithRefAssemblies)"
+            Overwrite="true"
+            WriteOnlyWhenDifferent="true"
+        />
+    </Target>
+    <!--
         MSBuild doesn't compile an up-to-date project, so its warnings would be missing from the build's
         output. The compiler saves them next to the intermediate assembly, and a build that doesn't
         compile the project reports the saved ones, which needs python3.

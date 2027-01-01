@@ -75,18 +75,18 @@ check_harmony --list
 exited 4
 check "an unknown argument is a usage error"
 
-CHECK_CODE=1 bump_to 1.1.0
+CHECK_CODE=1 bump_to 1.1.0 --skip-patch-check
 exited 1 && logged "--skip-harmony-check" && ! tagged 1.1.0 && clean
 check "missing API stops a release"
-HARMONY_MOD_DIR=$base/none bump_to 1.1.0
+HARMONY_MOD_DIR=$base/none bump_to 1.1.0 --skip-patch-check
 exited 1 && logged "--skip-harmony-check" && ! tagged 1.1.0 && clean
 check "a missing Harmony mod stops a release"
-CHECK_CODE=1 bump_to 1.1.0 --skip-harmony-check
+CHECK_CODE=1 bump_to 1.1.0 --skip-patch-check --skip-harmony-check
 exited 0 && ! logged HarmonyCheck && tagged 1.1.0
 check "--skip-harmony-check releases without the check"
 
 setup_code gate 1.7
-bump_to 1.1.0
+bump_to 1.1.0 --skip-patch-check
 exited 0 && logged "HarmonyCheck" && tagged 1.1.0
 check "a release goes on after a passed check"
 

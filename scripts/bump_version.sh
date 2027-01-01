@@ -5,7 +5,7 @@
 #
 # Usage: scripts/bump_version.sh <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty]
 #                                [--skip-changelog-check] [--skip-headers-check] [--skip-refs-check]
-#                                [--skip-harmony-check] [--skip-release-checks]
+#                                [--skip-harmony-check] [--skip-patch-check] [--skip-release-checks]
 #                                [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]
 #        scripts/bump_version.sh -h|--help
 #
@@ -44,6 +44,7 @@ skip_changelog_check="false"
 skip_headers_check="false"
 skip_refs_check="false"
 skip_harmony_check="false"
+skip_patch_check="false"
 skip_release_checks="false"
 allow_version_mismatch="false"
 allow_recent_laboratory="false"
@@ -70,6 +71,8 @@ for arg in "$@"; do
         skip_refs_check="true"
     elif [[ "$arg" == "--skip-harmony-check" ]]; then
         skip_harmony_check="true"
+    elif [[ "$arg" == "--skip-patch-check" ]]; then
+        skip_patch_check="true"
     elif [[ "$arg" == "--skip-release-checks" ]]; then
         skip_release_checks="true"
     elif [[ "$arg" == "--allow-version-mismatch" ]]; then
@@ -131,7 +134,7 @@ fi
 
 # --- Require new version ---
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-headers-check] [--skip-refs-check] [--skip-harmony-check] [--skip-release-checks] [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]"
+    echo "Usage: $0 <new-version>|--next [--major] [--yes] [--allow-staged] [--allow-dirty] [--skip-changelog-check] [--skip-headers-check] [--skip-refs-check] [--skip-harmony-check] [--skip-patch-check] [--skip-release-checks] [--allow-version-mismatch] [--allow-recent-laboratory] [--dry-run]"
     if [[ "$first_release" == "true" ]]; then
         echo "No regular release has been tagged yet (in-project version is: $old_version)"
     else
@@ -410,6 +413,13 @@ fi
 # After the release checks, which build the current code; this reads the assemblies as last built.
 if [[ "$skip_harmony_check" != "true" ]] && ! scripts/check_harmony.sh; then
     echo "Aborting: the check of the mod's Harmony API failed (pass --skip-harmony-check to release anyway)."
+    exit 1
+fi
+
+# --- Check that the methods which the mod patches or looks up exist ---
+# This reads the assemblies as last built, too.
+if [[ "$skip_patch_check" != "true" ]] && ! scripts/check_patches.sh; then
+    echo "Aborting: the check of the mod's Harmony patches failed (pass --skip-patch-check to release anyway)."
     exit 1
 fi
 

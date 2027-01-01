@@ -43,11 +43,13 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_laboratory_release.py` | `scripts/bump-version-tests/laboratory.sh` |
 | `.claude/skills/release-mod/release.sh` | `scripts/bump-version-tests/release_mod.sh`, and run its `prepare` and `checks`, which change nothing, in one mod |
 | `scripts/check_harmony.sh`, or how `HarmonyCheck/` is run | `scripts/bump-version-tests/harmony.sh`, and run it in one mod |
+| `scripts/check_patches.sh`, or how `PatchCheck/` is run on a mod | `scripts/bump-version-tests/patches.sh`, and run it in one mod |
+| The `ListReferencesForPatchCheck` target in `Common.targets` | `scripts/build-tests/test_reference_list.py`, and the last row |
 | `scripts/release_preflight.sh`, `scripts/discord_release_notes.sh`, the build that `AssetPackBaker/Waylith/NOTICE.md` names, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `scripts/discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
 | `scripts/steam_workshop_update.py`, `scripts/steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script scripts/steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
 | A script that starts using `rg`, which has to call `require_rg` from `scripts/lib.sh` first, or a workflow that runs one, which has to install ripgrep | `scripts/launch-tests/test_defaults.sh` |
 | `scripts/lib.sh` | `scripts/launch-tests/test_defaults.sh`, `scripts/refs-tests/link_originals.sh`, `scripts/bump-version-tests/markers.sh`, `scripts/new-mod-tests/test_new_mod.py`, `scripts/steam-tools-tests/test_fetch_description.py`, and the checks for `scripts/build.sh`, `scripts/bump_check_lib.sh`, `scripts/launch_lib.sh` and `scripts/wait_for_test_runner.sh`, which source it. A new release marker goes in its `BUMP_CHECK_MARKERS` |
-| `scripts/build_lock_lib.sh`, `scripts/with_build_lock.sh` | `scripts/build-tests/test_build_lock.py`, and the checks for the scripts that use them: `scripts/build.sh`, `scripts/run_unit_tests.sh`, `scripts/run_on_game_runtime.sh`, `scripts/check_testkit.sh`, `scripts/test_tools.sh`, `scripts/check_lore_samples.py` and `convert_langdata.py` |
+| `scripts/build_lock_lib.sh`, `scripts/with_build_lock.sh` | `scripts/build-tests/test_build_lock.py`, and the checks for the scripts that use them: `scripts/build.sh`, `scripts/run_unit_tests.sh`, `scripts/run_on_game_runtime.sh`, `scripts/check_testkit.sh`, `scripts/check_patches.sh`, `scripts/test_tools.sh`, `scripts/check_lore_samples.py` and `convert_langdata.py` |
 | `scripts/build.sh`, `scripts/own_mods.py` (for its `plan_file`, also `scripts/launch-tests/test_relaunch.py`) | `test_about_files.sh`, `test_assembly_cleanup.sh`, `test_build_lock.py` and `test_install_state.py` in `scripts/build-tests/`, `scripts/launch-tests/test_install_lock.sh`, and build one mod from its root |
 | `scripts/build_all.sh` | `test_build_all.py` and `test_install_state.py` in `scripts/build-tests/`, and run it in one mod |
 | The version of csharpier, which `scripts/build_all.sh`, `scripts/test_tools.sh` and `.github/workflows/build_mod.yml` name | `scripts/test-tools-tests/test_tools.sh`, which checks that they agree, `scripts/doctor-tests/test_doctor.py` and `scripts/test_tools.sh lint` |
@@ -79,7 +81,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | `scripts/test_folder_lib.sh` | `scripts/test-folder-tests/test_new_test_folder.py`, `scripts/test-tools-tests/test_tools.sh`, and `scripts/test_tools.sh scripts`, whose tests source it |
 | A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` runs in its `testkit` group |
-| `scripts/check_lore_samples.py`, or how `PatchCheck/` is run | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
+| `scripts/check_lore_samples.py`, or how `PatchCheck/` is run on the samples | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/run_devtools_tests.sh` | `scripts/devtools-tests-tests/test_run_devtools_tests.py`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |

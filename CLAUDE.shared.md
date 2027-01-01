@@ -69,6 +69,8 @@ For `AccessTools` lookups, whose results are nullable on 1.7:
 - A method of the mod itself: get it from a delegate, which is never null: `((Func<Bill, bool>)OurMethod).Method`.
 - A member of the game or another mod: declare the field as `MethodInfo?`/`FieldInfo?` and report a null like any other patch target that wasn't found. Check for null before `instruction.Calls(...)`/`LoadsField(...)`, which throw on it.
 
+After adding or changing a Harmony patch or an `AccessTools` lookup, run `scripts/check_patches.sh` once every version is built: it reports targets that don't exist and patch parameters that don't fit. Above a lookup that is meant to find nothing on some versions, put `// PatchCheck: missing on 1.4, 1.5`.
+
 ### No destructive Harmony prefixes
 
 Avoid a Harmony prefix that always returns `false`: it silently disables the original's side effects and every other mod's transpilers on that method. Returning `false` only in specific, narrow circumstances is fine. To change part of what a method does, change only the call sites that need it with a transpiler: `lore/harmony.md`, "Change specific call sites with a transpiler".
