@@ -292,8 +292,7 @@ esac
 # are deleted with it. A parent folder not named Mods isn't the game's, and only $TARGET is cleaned.
 mkdir -p "$TARGET"
 [[ "$(basename "$CLEANUP_ROOT")" == Mods ]] || CLEANUP_ROOT="$TARGET"
-find "$CLEANUP_ROOT" \( -name 'DevTools.dll' -o -name 'DevTools.dll.hotswap' \
-    -o -name '*.Tests.dll' -o -name '*.Tests.dll.hotswap' \) -delete
+find "$CLEANUP_ROOT" \( -name 'DevTools.dll' -o -name '*.Tests.dll' \) -delete
 
 # copy mod files
 cp -R --preserve=timestamps "$RIMWORLD_VERSION" "$TARGET"
@@ -338,8 +337,6 @@ done
 # only installed for the version being built. The search is relative to the mod folder so that a
 # version number in $TARGET itself can't match.
 (cd "$TARGET" && find . -name '*.Tests.dll' -not -path "*/$RIMWORLD_VERSION/*" -delete)
-
-find "$TARGET" -iname '*.dll' -exec touch {}.hotswap \;
 
 # The pseudo-language is only for looking at the game, so it is made here and not in the repository.
 find "$TARGET" -path '*/Languages/Pseudo' -prune -exec rm -rf -- {} +

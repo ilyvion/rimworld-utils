@@ -27,7 +27,7 @@ setup() {
     ln -s "$src" scripts
     printf '%s\n' 'MOD_NAME=Mod' "TARGET='$installed/Mod'" "${@:3}" >.vscode/build_config.sh
     touch 1.7/Assemblies/{Mod,Mod.Tests,DevTools}.dll About/About.xml \
-        "$installed/Other/1.7"/{Other,Other.Tests,DevTools}.dll{,.hotswap}
+        "$installed/Other/1.7"/{Other,Other.Tests,DevTools}.dll
 }
 
 run() {
@@ -50,19 +50,21 @@ check() {
 
 setup mods-folder Mods
 run scripts/build.sh 1.7
-built && [ "$(cd "$installed/Other/1.7" && echo *)" = "Other.dll Other.dll.hotswap" ]
+built && [ "$(cd "$installed/Other/1.7" && echo *)" = "Other.dll" ]
 check "other mods' test assemblies are deleted from a Mods folder"
+[ "$(ls "$installed/Mod/1.7/Assemblies")" = "$(ls 1.7/Assemblies)" ]
+check "only the mod's own files are installed next to its assemblies"
 
 setup other-folder Projects
 run scripts/build.sh 1.7
-built && [ "$(cd "$installed/Other/1.7" && echo * | wc -w)" = 6 ]
+built && [ "$(cd "$installed/Other/1.7" && echo * | wc -w)" = 3 ]
 check "nothing next to TARGET is deleted when its parent isn't a Mods folder"
 
 setup kept-target Projects SKIP_MOD_FOLDER_REMOVAL=true
 mkdir -p "$installed/Mod/1.6"
-touch "$installed/Mod/1.6"/{Mod,Old.Tests,DevTools}.dll{,.hotswap}
+touch "$installed/Mod/1.6"/{Mod,Old.Tests,DevTools}.dll
 run scripts/build.sh 1.7
-built && [ "$(cd "$installed/Mod/1.6" && echo *)" = "Mod.dll Mod.dll.hotswap" ]
+built && [ "$(cd "$installed/Mod/1.6" && echo *)" = "Mod.dll" ]
 check "old test assemblies in TARGET itself are deleted wherever it is"
 
 setup new-target Projects SKIP_MOD_FOLDER_REMOVAL=true

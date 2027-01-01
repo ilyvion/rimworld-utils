@@ -165,7 +165,7 @@ Join filter conditions with `||` or `&&`, never `or`/`and`. [running-tests.md](d
 Launch and drive a live game with the `run` skill, only when asked to; running the test suite is always fine. Write and run the change's tests first: the in-game check confirms what they cover, and doesn't replace them.
 
 - **Versions:** check on 1.7 (1.6 if the mod doesn't support 1.7), and also on 1.6 when the change has code or files specific to it (`#if v1_6`, a version load folder). RimBridgeServer supports no older versions.
-- **After a code change,** stop the game with `games_stop` and launch it again; don't rely on the `ilyvion.hotswap` dev mod to pick up the rebuilt assembly. Stop the game as soon as it is no longer needed, since every other mod's runs wait for it.
+- **After a code change,** stop the game with `games_stop` and launch it again, since a running game doesn't pick up the rebuilt assembly. Stop the game as soon as it is no longer needed, since every other mod's runs wait for it.
 - **Notes for the release check:** `/bump-check-rimbridge` finds what to check in the changelog, commits and diff. If it should look at something that these don't show or that the tests can't tell, leave a note with `scripts/bump_check_note.sh add` (`--help` lists the other commands).
 - **`debug-assistance` MCP server:** the user's DebugAssistance mod (`../DebugAssistance`) serves it from inside a running game, for captured errors, method call probes, hot patches and decompiling. It is off by default, so a failed connection is normal: don't report or troubleshoot it. If a task needs its tools, ask the user to start a game with that mod and its 'Enable MCP server for AI agents' setting on.
 

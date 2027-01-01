@@ -93,7 +93,7 @@ The mod's `release.yml` runs `build_mod.yml`, which builds every supported versi
 5. Makes the item's version tags match `<supportedVersions>`, and updates its description if `SteamDescription.txt` changed since the last regular release.
 6. Posts the notes to Discord, if the repository has the `ANNOUNCEMENTS_WEBHOOK` secret.
 
-A mod without an `About/PublishedFileId.txt` skips the Steam steps. HotSwap has a release workflow of its own.
+A mod without an `About/PublishedFileId.txt` skips the Steam steps.
 
 **If it fails:** once the cause is fixed, run the failed jobs again on GitHub; if the fix is in one of `rimworld-utils`' workflow files, run all jobs again, since running only the failed ones keeps the workflow's old version. An existing GitHub release keeps its notes and gets the new zip. A re-run uses the tag's files, so a mistake in those needs a new version.
 
