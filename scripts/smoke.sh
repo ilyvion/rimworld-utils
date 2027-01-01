@@ -204,6 +204,12 @@ EOF
 # Prints a run's errors, without most of their stack traces, and returns the version's exit code.
 report() {
     local log="$SAVE_DIR/SmokeTest.log" about_errors
+    if [[ "$TIMED_OUT" == true && ! -f "$SAVE_DIR/Player.log" ]]; then
+        echo "Timed out after $TIMEOUT s, before the game wrote Player.log; stopped the game. The end of launcher.log:"
+        tail -n 20 "$SAVE_DIR/launcher.log"
+        echo "Logs: $SAVE_DIR"
+        return 124
+    fi
     if [[ -f "$SAVE_DIR/launch-failed" ]]; then
         echo "The build or launch failed:"
         tail -n 40 "$SAVE_DIR/launch-build.log" "$SAVE_DIR/launcher.log"

@@ -26,10 +26,14 @@ version = save.name
 with open(base / "launches", "a") as launches:
     launches.write(" ".join(args) + "\\n")
 shutil.copytree(base / "Mods", base / f"mods-seen-{version}", dirs_exist_ok=True)
+behavior = os.environ.get("FAKE_GAME", "pass")
+if behavior == "hang-before-log":
+    print("Waiting for something", flush=True)
+    (base / "game-pid").write_text(str(os.getpid()))
+    time.sleep(60)
 player_log = open(save / "Player.log", "w")
 player_log.write(os.environ.get("FAKE_PLAYER_LOG", ""))
 player_log.close()
-behavior = os.environ.get("FAKE_GAME", "pass")
 if behavior == f"crash-{version}":
     sys.exit(1)
 if behavior == "hang":
@@ -284,15 +288,30 @@ class Smoke(unittest.TestCase):
         self.assertIn("1.3: failed: the game exited early", result.stdout)
         self.assertIn("1.4: passed", result.stdout)
 
-    def test_a_game_that_hangs_is_stopped(self):
+    def smoke_hanging(self, behavior):
         for timeout in ("3", "15", "60"):
-            result = self.smoke("--timeout", timeout, "1.5", FAKE_GAME="hang")
+            result = self.smoke("--timeout", timeout, "1.5", FAKE_GAME=behavior)
             # On a slow computer, the timeout can end before the game writes the file.
             if (self.base / "game-pid").exists():
                 break
-        self.assert_exits(result, 124)
+        return result
+
+    def assert_game_was_stopped(self):
         with self.assertRaises(ProcessLookupError):
             os.kill(int((self.base / "game-pid").read_text()), 0)
+
+    def test_a_game_that_hangs_is_stopped(self):
+        self.assert_exits(self.smoke_hanging("hang"), 124)
+        self.assert_game_was_stopped()
+
+    def test_a_game_that_hangs_before_it_writes_its_log_is_a_timeout(self):
+        result = self.smoke_hanging("hang-before-log")
+        self.assert_exits(result, 124)
+        self.assertIn("Timed out after", result.stdout)
+        self.assertIn("1.5: failed: timed out", result.stdout)
+        self.assertIn("Waiting for something", result.stdout)
+        self.assertNotIn("never started", result.stdout)
+        self.assert_game_was_stopped()
 
     def test_the_build_does_not_count_towards_the_timeout(self):
         # The build takes longer than the timeout. A game that is too slow for it passes with a longer one.
