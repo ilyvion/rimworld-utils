@@ -21,7 +21,8 @@ the same name as FILE in its mod, or the one that --to names, and a part that st
 works on copies, and replaces the reports only when everything has succeeded. It writes the drafted entries
 to PLAN's folder, in <plan>-drafts/, and with --write the old reports to <plan>-backup/.
 
-The parser and the editing are those of ~/.claude/scripts/report/report.py, which this needs.
+The parser and the editing are those of ~/.claude/scripts/report/report.py, which this needs. A report that isn't
+in its format is refused: search and mods name it as an error and go on with the others.
 
 Exit codes: 0 success; 1 a problem with the plan or a report (no report is changed); 2 usage error,
 unreadable file or missing parser.
@@ -136,13 +137,24 @@ def plural(count, singular, several):
 
 
 def cmd_mods(args):
+    types, errors = lib.Types(), []
     for mod in find_mods(args.root):
-        reports = [
-            f"{Path(doc.path).name} ({sum(e.state == 'open' for e in doc.entries)} open)" for doc in mod.reports()
-        ]
+        reports = []
+        for doc in mod.reports():
+            count = f"{sum(e.state == 'open' for e in doc.entries)} open"
+            if refused := lib.format_errors(doc, types):
+                errors += refused
+                count = "not in the report format"
+            reports.append(f"{Path(doc.path).name} ({count})")
         name = f" '{mod.name}'" if mod.name != mod.id else ""
         print(f"{mod.id}{name}: {', '.join(mod.versions) or 'no versions'}; {', '.join(reports) or 'no reports'}")
-    return 0
+    return finish(errors)
+
+
+def finish(errors):
+    for message in errors:
+        print(f"error: {message}", file=sys.stderr)
+    return 1 if errors else 0
 
 
 # --- candidates, search --------------------------------------------------------------------------------
@@ -154,7 +166,8 @@ def field_of(doc, entry, types, name):
 
 
 def cmd_candidates(args):
-    types, doc = lib.Types(), lib.Document.read(args.file)
+    types = lib.Types()
+    doc = lib.read_report(args.file, types)
     own = Path(args.file).resolve().parent.name
     patterns = {mod.id: mod.pattern() for mod in find_mods(args.root) if mod.id != own}
     likely, named, general, rest = [], [], [], 0
@@ -189,9 +202,12 @@ def cmd_search(args):
     except re.error as error:
         print(f"error: not a regular expression: {error}", file=sys.stderr)
         return 2
-    total = 0
+    types, total, errors = lib.Types(), 0, []
     for mod in find_mods(args.root):
         for doc in mod.reports():
+            if refused := lib.format_errors(doc, types):
+                errors += refused
+                continue
             for entry in doc.entries:
                 if args.state != "all" and not entry.unfinished:
                     continue
@@ -205,7 +221,7 @@ def cmd_search(args):
                 if match.start() >= len(doc.lines[entry.start]):
                     print(f"      {lib.excerpt(text, match)}")
     print(plural(total, "entry", "entries"))
-    return 0
+    return finish(errors)
 
 
 # --- apply ---------------------------------------------------------------------------------------------
@@ -342,8 +358,8 @@ def cmd_apply(args):
         fail(f"--to needs a file name without a folder, not '{file_name}'")
     folders = {mod.id: mod.folder for mod in find_mods(args.root)}
     folders |= {UTILS: args.root / UTILS, own: source.parent}
-    source_doc = lib.Document.read(source)
     types = lib.Types()
+    source_doc = lib.read_report(source, types)
     drafts, problems = draft_entries(plan)
 
     # Everything that can be wrong with the plan
@@ -355,7 +371,7 @@ def cmd_apply(args):
     named_mods = {*drafts, *(mod for item in plan["covered"] for mod in item["mods"])}
     problems += [f"{mod} isn't a mod next to {UTILS}" for mod in sorted(named_mods - folders.keys())]
     targets = {mod: source if mod == own else folders[mod] / file_name for mod in named_mods & folders.keys()}
-    docs = {mod: lib.Document.read(path) for mod, path in targets.items() if path.exists()}
+    docs = {mod: lib.read_report(path, types) for mod, path in targets.items() if path.exists()}
     for mod in sorted(targets.keys() - docs.keys()):
         if mod in drafts and not args.create:
             problems.append(f"{mod} has no {file_name}; --create makes one")

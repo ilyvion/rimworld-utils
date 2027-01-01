@@ -197,6 +197,23 @@ class MoveEntries(unittest.TestCase):
         self.assertIn("OPP-008 (completed)", self.run_script(0, "search", "that", "--state", "all"))
         self.run_script(2, "search", "(")
 
+    def test_reports_that_are_not_in_the_format_are_refused(self):
+        broken = MOD_REPORT.replace("- **Effort:** S\n", "")
+        self.power_diode.write_text(broken)
+        refused = "PowerDiode/OPPORTUNITIES.md isn't in the report format"
+        out = self.run_script(1, "search", "that")
+        self.assertIn(refused, out)
+        self.assertIn("TaskList/OPPORTUNITIES.md OPP-007", out)
+        self.assertNotIn("PowerDiode/OPPORTUNITIES.md OPP-007", out)
+        out = self.run_script(1, "mods")
+        self.assertIn("OPPORTUNITIES.md (not in the report format)", out)
+        self.assertIn("TaskList 'Task List': 1.5; OPPORTUNITIES.md (1 open)", out)
+        self.assertIn(refused, self.apply(1, "--write"))
+        self.assertIn(refused, self.run_script(1, "candidates", self.power_diode))
+        self.assertEqual(self.power_diode.read_text(), broken)
+        self.assertEqual(self.source.read_text(), SOURCE)
+        self.assertEqual(self.task_list.read_text(), MOD_REPORT)
+
     def test_apply_shows_the_result_without_changing_a_report(self):
         out = self.apply(0)
         self.assert_unchanged()
