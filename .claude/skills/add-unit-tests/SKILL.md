@@ -94,7 +94,7 @@ If a test fails only on Mono for another reason, find the cause before changing 
 1. Delete the moved tests from `<Mod>.Tests`. Delete files that end up empty with `gio trash` and their full names; a hook can refuse `rm` with a variable in the path. Every test is in exactly one project: compare the names of the test methods and the number of cases with step 0. Account for each difference. Then search the mod's and rimworld-utils' Markdown files for paths to the moved files, and correct them.
 2. `OBJ_DIR=obj/agent scripts/build_all.sh --format`: 0 warnings, 0 errors on every version.
 3. `OBJ_DIR=obj/agent scripts/run_unit_tests.sh`: passes on every version, and for 1.7 on both runtimes.
-4. `scripts/run_tests.sh --filter '…'` for the in-game fixtures you split or whose code you changed.
+4. `scripts/run_tests.sh --changed`, which chooses the in-game fixtures you split or whose code you changed. Look at its choice with `--dry-run` first, and add the fixtures it can't know of with `--filter '…'`. It finds no test for the `InternalsVisibleTo` line and the project files, which need none.
 5. The release split, in a clone of the mod in the scratchpad next to clones of its sibling repositories, since it needs a Release build: run `scripts/build.sh --release <version>` there for each version, check that `<version>/Assemblies` has no `UnitTests` or `xunit` file, then run `scripts/run_unit_tests.sh --configuration Release --no-dependencies`, as CI does.
 
 Mono 6.12 is close to Unity's fork but not the same, so a pass on 1.3-1.6 doesn't prove that every API used exists in the game. The build against `Krafs.Rimworld.Ref` checks that part.
