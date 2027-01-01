@@ -54,6 +54,14 @@ namespace LoreSamples.InjectedFields
 }
 #endif
 
+namespace LoreSamples.Localization.TranslateVerbatim
+{
+    static class Sample
+    {
+        // sample: localization.md: `.Translate(args)` changes names and error messages
+    }
+}
+
 namespace LoreSamples.Pawns.SendAway
 {
     using RimWorld.Planet;
