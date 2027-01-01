@@ -54,7 +54,10 @@ Failed line shape (fixture line and each failing test line):
 [Failed]    {Label} ({ms} ms)  {TestContext}  {FailLabel}  {FailMessage}
 {Exception.ToString()}                      <- only when an exception was thrown
 {StackTrace}                                <- Exception.StackTrace, else the assertion-site StackTrace
+Also failed in {method}:  {TestContext}  {FailLabel}  {FailMessage}   <- only when a tear-down failed after an earlier failure
+{StackTrace}
 ```
+- The `Also failed in` lines are below the test's line for a `[TearDown]` and below the fixture's for a `[OneTimeTearDown]`: one for each method that failed, with its first failure. They are only in `Test.log`, not in the result stream, the markdown report or the Test Explorer.
 - `TestContext` is the assertion name (`AreEqual`, `IsTrue`, `Throws`, ...), `Test.Fail`'s context (`Test.Fail`, `Exception thrown!`, ...); `FailLabel` is your `message` argument; `FailMessage` from `MessageBuilder`, e.g.
   - `AreEqual(5, 4)`: `Assertion failure. Values are not equal.` + newline + `Expected: Expected 5 == 4`
   - `IsTrue(false)`: `Assertion failure. Value was False` + newline + `Expected: True`

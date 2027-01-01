@@ -168,7 +168,7 @@ check always "Steam Linux Runtime 4.0" "launching RimWorld 1.7" \
     "install it in Steam, where it is listed under Tools" has_steam_runtime 1.7
 check always "the Harmony mod" "running mods in the game, check_harmony.sh, run_on_game_runtime.sh, run_unit_tests.sh" \
     "subscribe to https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077" test -d "$harmony_mod"
-check always "the DevTools checkout" "building mods with in-game tests, check_testkit.sh" \
+check always "the DevTools checkout" "building mods with in-game tests, check_testkit.sh, run_devtools_tests.sh" \
     "clone https://github.com/ilyvion/SmashPhil-DevTools to $checkouts/Third-Party/DevTools" \
     test -f "$checkouts/Third-Party/DevTools/DevTools/DevTools.csproj"
 

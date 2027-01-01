@@ -75,6 +75,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` runs in its `testkit` group |
 | `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
+| `scripts/run_devtools_tests.sh` | `scripts/devtools-tests-tests/test_run_devtools_tests.py`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |
 | `scripts/setup_savedata.sh` | `scripts/setup-savedata-tests/setup_savedata.sh` and `scripts/new-mod-tests/test_new_mod.py` |
 | `scripts/new_mod.sh`, or a change to what a mod consists of, such as a new shared file or workflow, which `new_mod.sh` and `README.md` have to follow | `scripts/new-mod-tests/test_new_mod.py`. For a change to the files that take part in the build, also run it in a new folder next to this repository, with `TARGET` in the new `build_config.sh` outside the game's `Mods`, build it with `scripts/build_all.sh`, and delete the folder |

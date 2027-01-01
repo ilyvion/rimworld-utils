@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # How a mod project's game is started: which install a RimWorld version comes from, and the flatpak
 # command that runs it, and the lock that keeps agents' games from running at the same time. Sourced by
-# gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh, restore_config.sh, run_tests.sh,
-# smoke.sh, wait_for_game.sh and wait_for_test_runner.sh.
+# gabs-launch.sh, debug-launch.sh, hot-reload.sh, launch-game.sh, restore_config.sh,
+# run_devtools_tests.sh, run_tests.sh, smoke.sh, wait_for_game.sh and wait_for_test_runner.sh.
 #
 # Every version runs inside Steam's Flatpak sandbox and the Steam Linux Runtime Steam itself launches
 # it in: 1.7 and later in Steam Linux Runtime 4.0, 1.6 and earlier in 2.0 (soldier) with 1.0 (scout)
