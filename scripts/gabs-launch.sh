@@ -75,7 +75,7 @@
 #   }
 #
 # and start the game via the MCP `games_start` tool with `launchInputs: {"runTests": true}`. When `--test` is
-# among the forwarded arguments, this script adds `--pid <packageId from About/About.xml>` and
+# among the forwarded arguments, this script fails if the save folder's ModsConfig.xml lacks the mod, adds `--pid <packageId from About/About.xml>` and
 # writes Configs/UnitTestConfig.xml into the installed mod folder (the project's own
 # Configs/UnitTestConfig.xml, if any, plus a <log> element), and likewise TestPlanConfig.xml for
 # `--test-plan` and SmokeTestConfig.xml for `--smoke-test`, so DevTools writes its Test.log to
@@ -195,6 +195,20 @@ for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
 done
 TEST_PLAN="$(printf '%s\n' "${TEST_RUNS[@]}" | rg . || true)"
 
+# The mod whose tests DevTools runs.
+HAS_PID=false
+TESTED_MOD="$(mod_package_id)"
+for ((i = 0; i < ${#FORWARDED_ARGS[@]}; i++)); do
+    if [[ "${FORWARDED_ARGS[i]}" == --pid ]]; then
+        HAS_PID=true
+        TESTED_MOD="${FORWARDED_ARGS[i + 1]:-}"
+    fi
+done
+if [[ ${#TEST_RUNS[@]} -gt 0 ]] && ! check_mod_is_active "$SAVE_DIR" "$TESTED_MOD" 2>"$SAVE_DIR/launch-build.log"; then
+    cat "$SAVE_DIR/launch-build.log" >&2
+    exit 1
+fi
+
 # Before the build, so that the test history names the code that was built. Git may leave a process
 # running (fsmonitor).
 if [[ -z "${SMOKE_SAVE_DIR:-}" ]]; then
@@ -222,7 +236,6 @@ fi
 RUNNING_TESTS=false
 # A test plan's child process runs unit tests, so UnitTestConfig is always written.
 CONFIG_NAMES=(UnitTestConfig)
-HAS_PID=false
 HIDDEN_STATUS=""
 LAUNCH_ENV=()
 # Makes 1.7 and later use X11 instead of Wayland. On Wayland, a hidden window renders no frames and so
@@ -235,14 +248,10 @@ for arg in "${FORWARDED_ARGS[@]}"; do
         --test-plan|-p) RUNNING_TESTS=true; CONFIG_NAMES+=(TestPlanConfig) ;;
         --smoke-test|-s) RUNNING_TESTS=true; CONFIG_NAMES+=(SmokeTestConfig) ;;
     esac
-    [[ "$arg" == "--pid" ]] && HAS_PID=true
 done
 
 if [[ "$RUNNING_TESTS" == true ]]; then
-    if [[ "$HAS_PID" == false ]]; then
-        PACKAGE_ID="$(sed -n 's:.*<packageId>\(.*\)</packageId>.*:\1:p' "$PROJECT_DIR/About/About.xml" | head -1)"
-        FORWARDED_ARGS=(--pid "$PACKAGE_ID" "${FORWARDED_ARGS[@]}")
-    fi
+    [[ "$HAS_PID" == true ]] || FORWARDED_ARGS=(--pid "$TESTED_MOD" "${FORWARDED_ARGS[@]}")
     HIDE_WINDOW=true
     # build.sh deletes Configs from the mod folder, so the config is written after it. Test.log is truncated
     # by DevTools at the start of each run; remove it too so a stale one can't be read.

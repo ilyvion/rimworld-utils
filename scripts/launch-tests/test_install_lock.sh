@@ -87,6 +87,8 @@ setup() {
         printf '%s\n' "MOD_NAME=$mod" "TARGET='$SCENARIO/Mods/$mod'" \
             >"$SCENARIO/$mod/.vscode/build_config.sh"
         printf '<packageId>test.%s</packageId>\n' "$mod" >"$SCENARIO/$mod/About/About.xml"
+        mkdir -p "$SCENARIO/$mod/.savedatafolder/1.7/Config"
+        echo "<li>test.$mod</li>" >"$SCENARIO/$mod/.savedatafolder/1.7/Config/ModsConfig.xml"
         local dll
         for dll in "$mod" "$mod.Tests" DevTools; do
             echo dll >"$SCENARIO/$mod/1.7/Assemblies/$dll.dll"

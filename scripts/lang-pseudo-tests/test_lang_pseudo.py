@@ -97,6 +97,7 @@ class Install(unittest.TestCase):
         )
         self.installed = self.common / "RimWorld/Mods/Mod"
         self.prefs = self.mod / ".savedatafolder/1.7/Config/Prefs.xml"
+        self.write(self.prefs.with_name("ModsConfig.xml"), "<li>test.mod</li>")
         for name, text in FAKES.items():
             self.write(self.base / "bin" / name, text).chmod(0o755)
         self.write(self.common / "RimWorld/Version.txt", "1.7.5041 rev1065\n")

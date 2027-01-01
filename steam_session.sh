@@ -17,13 +17,18 @@
 #   STEAM_SESSION_STATE                             directory where restore records what save compares against
 #
 # Neither command fails the release: problems are reported as workflow warnings, and the release then logs in with
-# the credentials.
+# the credentials. Exit codes: 1 ripgrep is missing or something else failed, 4 usage error or a missing variable.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-: "${STEAM_SESSION_REPO:?}" "${GH_TOKEN:?}" "${STEAM_USERNAME:?}" "${STEAM_PASSWORD:?}" "${STEAM_TFASEED:?}"
-: "${STEAM_SCRIPT_SESSION:?}" "${STEAM_SESSION_STATE:?}"
+for variable in STEAM_SESSION_REPO GH_TOKEN STEAM_USERNAME STEAM_PASSWORD STEAM_TFASEED STEAM_SCRIPT_SESSION \
+    STEAM_SESSION_STATE; do
+    if [[ -z "${!variable:-}" ]]; then
+        echo "$variable must be set." >&2
+        exit 4
+    fi
+done
 
 SESSIONS=(
     "steamcmd/config.vdf.gpg|$HOME/Steam/config/config.vdf"
@@ -144,7 +149,7 @@ restore) restore ;;
 save) save ;;
 *)
     echo "Usage: $0 restore|save" >&2
-    exit 2
+    exit 4
     ;;
 esac
 exit

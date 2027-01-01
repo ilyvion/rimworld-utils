@@ -442,8 +442,12 @@ case "$command" in
         ;;
     run | wait)
         require_tests
-        version="${1:?usage: $command <version> <run>... [--timeout SECONDS]}"
-        run="${2:?usage: $command <version> <run>... [--timeout SECONDS]}"
+        if [[ -z "${1:-}" || -z "${2:-}" ]]; then
+            echo "usage: $command <version> <run>... [--timeout SECONDS]" >&2
+            exit 4
+        fi
+        version="$1"
+        run="$2"
         shift
         requested=()
         while [[ $# -gt 0 && "$1" != -* ]]; do
@@ -499,9 +503,13 @@ case "$command" in
         ;;
     skip)
         require_tests
-        version="${1:?usage: skip <version> <run> <reason>}"
-        run="${2:?usage: skip <version> <run> <reason>}"
-        reason="${3:?usage: skip <version> <run> <reason>}"
+        if [[ -z "${1:-}" || -z "${2:-}" || -z "${3:-}" ]]; then
+            echo "usage: skip <version> <run> <reason>" >&2
+            exit 4
+        fi
+        version="$1"
+        run="$2"
+        reason="$3"
         valid_run "$version" "$run"
         record "$version" "$run" skipped "$reason"
         echo "Recorded $version $run as skipped: $reason"

@@ -63,6 +63,15 @@ scripts/setup_savedata.sh --size 800x600 1.6 1.5 >/dev/null
 [[ "$(field .savedatafolder/1.5/Config/Prefs.xml screenWidth)" == 800 ]] || fail "ignored --size"
 [[ ! -e .savedatafolder/1.3 ]] || fail "set up a version that wasn't named"
 
+new_mod OneLine
+for about in '<supportedVersions><li>1.5</li><li>1.6</li><li>1.7</li></supportedVersions>' \
+    $'<supportedVersions>\n<li>1.5</li><li>1.6</li>\n<li> 1.7 </li></supportedVersions>'; do
+    printf '<ModMetaData>%s<loadBefore><li>1.4</li></loadBefore></ModMetaData>\n' "$about" >About/About.xml
+    scripts/setup_savedata.sh >/dev/null
+    [[ "$(cd .savedatafolder && echo *)" == "1.5 1.6 1.7" ]] || fail "from '$about', set up: $(ls .savedatafolder)"
+    rm -r .savedatafolder
+done
+
 new_mod Usage
 for arguments in "--size" "--size 0x0" "--size big" "--oops" "latest"; do
     status=0

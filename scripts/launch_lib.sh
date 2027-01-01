@@ -178,6 +178,27 @@ find_game_pid() {
     return 1
 }
 
+# Prints the package ID of the mod in PROJECT_DIR.
+mod_package_id() {
+    sed -n 's:.*<packageId>\(.*\)</packageId>.*:\1:p' "$PROJECT_DIR/About/About.xml" | head -1
+}
+
+# Fails with a message unless the mod list in the save data folder $1 has the mod with the package ID $2. A test
+# run needs that, since the game otherwise stays at the main menu without running a test. So does a test plan,
+# whose own mod lists are for the games that its jobs start.
+check_mod_is_active() {
+    local mods_config="$1/Config/ModsConfig.xml" problem
+    if [[ ! -f "$mods_config" ]]; then
+        problem="$mods_config doesn't exist"
+    elif ! rg -qi "<li>\s*${2//./\\.}\s*</li>" "$mods_config"; then
+        problem="$mods_config doesn't list $2"
+    else
+        return 0
+    fi
+    echo "$problem, so the game would start without the mod and run no tests. Add $2 to its <activeMods>, with Harmony, the official content and the mod's dependencies before it." >&2
+    return 1
+}
+
 # What wait_for_test_runner.sh writes to game-exited instead of an exit code when the launcher was killed
 # before it could write it.
 # shellcheck disable=SC2034 # used by the scripts that source this file

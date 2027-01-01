@@ -99,6 +99,7 @@ class GameLock(unittest.TestCase):
             self.write(mod / f"Source/{name}.Tests/{name}.Tests.csproj", "DevTools.csproj")
             for version in ("1.4", "1.5", "1.7"):
                 self.write(mod / version / f"Assemblies/{name}.dll", "")
+            self.write(mod / ".savedatafolder/1.7/Config/ModsConfig.xml", f"<li>test.{name}</li>")
             (mod / "scripts").symlink_to(SCRIPTS)
 
     def stop_everything(self):

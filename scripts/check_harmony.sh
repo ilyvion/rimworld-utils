@@ -66,7 +66,7 @@ if [[ ! -d "$harmony_mod" ]]; then
     exit 2
 fi
 
-mapfile -t versions < <(bump_check_supported_versions | sort -V)
+mapfile -t versions < <(bump_check_supported_versions)
 if [[ ${#versions[@]} -eq 0 ]]; then
     echo "Can't check: no versions found in About/About.xml's <supportedVersions>." >&2
     exit 2

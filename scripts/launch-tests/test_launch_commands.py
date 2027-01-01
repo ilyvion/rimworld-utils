@@ -431,6 +431,41 @@ class LaunchCommands(unittest.TestCase):
                 self.assertEqual(result.returncode, 4)
                 self.assertIn(f"<mod>/scripts/{script}", result.stderr)
 
+    def test_launch_game_needs_a_version(self):
+        for args in ((), ("--shared-saves",), ("",)):
+            with self.subTest(args=args):
+                result, started = self.run_command("scripts/launch-game.sh", *args)
+                self.assertEqual(started, [])
+                self.assertEqual(result.returncode, 4)
+                self.assertIn("Usage: launch-game.sh", result.stderr)
+
+    def launch_tests(self, *args):
+        return self.run_command("scripts/gabs-launch.sh", "--rimworld-version", "1.7", *args)
+
+    def test_a_test_launch_needs_the_mod_in_the_mod_list(self):
+        save_dir = self.mod / ".savedatafolder/1.7"
+        mods_config = save_dir / "Config/ModsConfig.xml"
+        for mods in (None, "<li>test.mod.other</li>"):
+            for args in (("--test",), ("--test-plan", "Some"), ("--smoke-test",)):
+                with self.subTest(mods=mods, args=args):
+                    if mods:
+                        self.write(mods_config, mods)
+                    result, started = self.launch_tests(*args)
+                    self.assertEqual(started, [])
+                    self.assertEqual(result.returncode, 1)
+                    for output in (result.stderr, (save_dir / "launch-build.log").read_text()):
+                        self.assertIn(str(mods_config), output)
+                        self.assertIn("test.mod", output)
+                    self.assertTrue((save_dir / "launch-failed").exists())
+        self.assertTrue(self.launch_tests()[1], "a launch without tests needs no mod list")
+        self.write(mods_config, "<li>test.mod</li>")
+        self.assertTrue(self.launch_tests("--test")[1])
+
+    def test_a_test_launch_for_another_mod_needs_that_one_in_the_mod_list(self):
+        self.write(self.mod / ".savedatafolder/1.7/Config/ModsConfig.xml", "<li>test.other</li>")
+        self.assertTrue(self.launch_tests("--pid", "test.other", "--test")[1])
+        self.assertEqual(self.launch_tests("--pid", "test.mod", "--test")[1], [])
+
     def test_without_steam_nothing_starts(self):
         for launch in (self.gabs, self.debug, self.hot_reload, self.vscode_17):
             with self.subTest(launch=launch.__name__):

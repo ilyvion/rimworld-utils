@@ -160,6 +160,9 @@ exit
 
 ALL = ("--suite", "--plan", "One", "--plan", "Two")
 SUITE, ONE, TWO = "unit tests", "test plan One", "test plan Two"
+# Mod lists, as far as the scripts read them.
+OWN_MODS = "<li>test.mod</li>"
+EDITED_MODS = "<li>test.mod</li><li>test.added</li>"
 
 
 class Relaunch(unittest.TestCase):
@@ -183,6 +186,7 @@ class Relaunch(unittest.TestCase):
         self.write(self.mod / ".vscode/build_config.sh", "MOD_NAME=Mod\n")
         self.write(self.mod / "Source/Mod.Tests/Mod.Tests.csproj", "DevTools.csproj")
         self.write(self.mod / "1.7/Assemblies/Mod.dll", "")
+        self.write(self.mods_config, OWN_MODS)
         (self.mod / "scripts").symlink_to(SCRIPTS)
 
     def write(self, path, text):
@@ -613,7 +617,7 @@ class Relaunch(unittest.TestCase):
 
     def start_a_plan_that_changes_the_config(self, script, *args):
         """Starts a test plan whose game waits once it has changed the config."""
-        self.write(self.mods_config, "own mods")
+        self.write(self.mods_config, OWN_MODS)
         self.write(self.prefs, "<runInBackground>False</runInBackground>")
         self.write(self.base / "behavior", json.dumps({ONE: "wait", "mods of plans": "the plan's mods"}))
         process = self.start(script, *args)
@@ -638,9 +642,9 @@ class Relaunch(unittest.TestCase):
         self.assertIn("True", self.prefs.read_text())
 
     def assert_config_was_restored(self):
-        self.assertEqual((self.base / "mods at start").read_text(), "own mods")
+        self.assertEqual((self.base / "mods at start").read_text(), OWN_MODS)
         self.assertFalse((self.save_dir / "restore-config").exists())
-        self.assertEqual(self.mods_config.read_text(), "own mods")
+        self.assertEqual(self.mods_config.read_text(), OWN_MODS)
         self.assertEqual(self.prefs.read_text(), "<runInBackground>False</runInBackground>")
 
     def test_the_next_test_run_restores_the_config_that_a_killed_launch_left(self):
@@ -705,15 +709,15 @@ class Relaunch(unittest.TestCase):
         self.assert_config_was_restored()
 
     def test_a_config_edited_after_a_launch_that_ended_stays(self):
-        self.write(self.mods_config, "own mods")
+        self.write(self.mods_config, OWN_MODS)
         self.write(self.prefs, "<runInBackground>False</runInBackground>")
         self.run_tests({"mods of plans": "the plan's mods"}, "--plan", "One", code=0)
         self.assert_config_was_restored()
-        self.write(self.mods_config, "edited mods")
+        self.write(self.mods_config, EDITED_MODS)
         self.write(self.prefs, "<runInBackground>True</runInBackground>")
         self.run_tests({}, code=0)
-        self.assertEqual((self.base / "mods at start").read_text(), "edited mods")
-        self.assertEqual(self.mods_config.read_text(), "edited mods")
+        self.assertEqual((self.base / "mods at start").read_text(), EDITED_MODS)
+        self.assertEqual(self.mods_config.read_text(), EDITED_MODS)
         self.assertIn("True", self.prefs.read_text())
 
     def test_a_launch_through_gabs_ends_when_everything_was_killed(self):
@@ -803,7 +807,36 @@ class Relaunch(unittest.TestCase):
                 output = self.run_tests({}, *plans, code=4)
                 self.assertIn(message, output)
                 self.assertEqual(self.launches(), [])
-                self.assertFalse(self.save_dir.exists())
+                self.assertEqual(os.listdir(self.save_dir), ["Config"])
+
+    def test_a_mod_that_is_not_in_the_mod_list_starts_nothing(self):
+        # With _steam, the game would load the Workshop's copy, which has no tests.
+        for mods in (None, "<li>test.mod.other</li><li>a.test.mod</li><li>testXmod</li>", "<li>test.mod_steam</li>"):
+            for framework in ("DevTools", "RimTestRedux"):
+                with self.subTest(mods=mods, framework=framework):
+                    self.write(self.mod / "Source/Mod.Tests/Mod.Tests.csproj", f"{framework}.csproj")
+                    self.mods_config.unlink(missing_ok=True)
+                    if mods:
+                        self.write(self.mods_config, mods)
+                    output = self.run_tests({}, "--timeout", "5", code=4)
+                    self.assertIn(str(self.mods_config), output)
+                    self.assertIn("test.mod", output)
+                    self.assertEqual(self.launches(), [])
+                    self.assertEqual(os.listdir(self.save_dir), ["Config"])
+
+    def test_a_test_plan_needs_the_mod_in_the_mod_list_of_the_game_that_starts_it(self):
+        self.plan("One", 900)
+        self.write(self.mods_config, "<li>test.other</li>")
+        self.run_tests({}, "--plan", "One", code=4)
+        self.assertEqual(self.launches(), [])
+        # The plan's own list is for the games of its jobs.
+        self.write(self.mods_config, OWN_MODS)
+        self.run_tests({"mods of plans": "the plan's mods"}, "--plan", "One", "--plan", "Two", code=0)
+        self.assertEqual(self.launches(), [[ONE, TWO]])
+
+    def test_the_mod_list_can_have_the_mods_id_in_another_case(self):
+        self.write(self.mods_config, "<activeMods>\n    <li>Test.Mod</li>\n</activeMods>")
+        self.run_tests({}, code=0)
 
     def test_plans_whose_logs_have_different_names_run_together(self):
         names = ("My plan", "My-plan", "My.plan", "Myplan", "My plan 2")

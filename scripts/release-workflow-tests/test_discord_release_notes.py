@@ -171,7 +171,7 @@ class Splitting(DiscordTestCase):
 class Arguments(DiscordTestCase):
     def check(self, message, *args, **variables):
         result = self.run_script(*args, **variables)
-        self.assertEqual((result.returncode, result.stdout), (2, ""), result.stderr)
+        self.assertEqual((result.returncode, result.stdout), (4, ""), result.stderr)
         self.assertEqual(result.stderr, message + "\n")
         self.assertEqual(self.lines("urls"), [])
 

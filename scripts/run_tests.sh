@@ -41,6 +41,7 @@
 #   --flaky         The same for the tests that both passed and failed with the same code.
 #
 # Exit codes are wait_for_test_runner.sh's, plus:
+#   4  also if the version's ModsConfig.xml doesn't exist or doesn't list the mod; nothing started
 #   6  a game or launch for this project is already running (GABS-launched or not); nothing started
 #   7  another mod's game was still running after --wait; nothing started
 #
@@ -81,18 +82,18 @@ REPORT=""
 VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --filter) FILTER="${2:?--filter needs a value}"; shift 2 ;;
-        --plan) PLANS+=("${2:?--plan needs a value}"); shift 2 ;;
+        --filter) require_value "$@"; FILTER="$2"; shift 2 ;;
+        --plan) require_value "$@"; PLANS+=("$2"); shift 2 ;;
         --suite) SUITE=true; shift ;;
         --fail-fast) FAIL_FAST=true; shift ;;
-        --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        --hang-timeout) HANG_TIMEOUT="${2:?--hang-timeout needs a value}"; shift 2 ;;
-        --wait) WAIT="${2:?--wait needs a value}"; shift 2 ;;
+        --timeout) require_value "$@"; TIMEOUT="$2"; shift 2 ;;
+        --hang-timeout) require_value "$@"; HANG_TIMEOUT="$2"; shift 2 ;;
+        --wait) require_value "$@"; WAIT="$2"; shift 2 ;;
         --continue) CONTINUE=true; shift ;;
         --keep-running) KEEP_RUNNING=true; shift ;;
         --stop) STOP=true; shift ;;
         --slowest|--flaky) REPORT="${1#--}"; shift ;;
-        --seed) SEED="${2:?--seed needs a value}"; shift 2 ;;
+        --seed) require_value "$@"; SEED="$2"; shift 2 ;;
         -h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$SCRIPT"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;
@@ -215,6 +216,12 @@ done
 if [[ "$CONTINUE" == false ]] && { game_running || launcher_running; }; then
     echo "A game or launch for this project is already running (started by GABS or run_tests.sh). Stop it with games_stop or $STOP_COMMAND first."
     exit 6
+fi
+
+if [[ "$CONTINUE" == false ]]; then
+    # A test plan that was killed can have left its job's mod list.
+    restore_killed_launch_config_if_unused "$SAVE_DIR"
+    check_mod_is_active "$SAVE_DIR" "$(mod_package_id)" || exit 4
 fi
 
 VARS="$(build_config_vars STEAM_COMMON)"

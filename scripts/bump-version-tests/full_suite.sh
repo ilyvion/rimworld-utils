@@ -235,6 +235,12 @@ check "a failed launch fails all of its runs"
 run "$full_suite" run 1.7 suite plan:Missing
 exited 4 && logged "Unknown run '1.7 plan:Missing'"
 check "an unknown run among several is refused"
+for arguments in run "run 1.7" "wait 1.7" skip "skip 1.7" "skip 1.7 suite"; do
+    # shellcheck disable=SC2086 # several arguments
+    run "$full_suite" $arguments
+    exited 4 && logged "usage: ${arguments%% *} <version>"
+    check "missing arguments are a usage error ($arguments)"
+done
 
 OLD_VERSIONS=1.6 setup_mod similar_plans game
 mkdir TestPlans

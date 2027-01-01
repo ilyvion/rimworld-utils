@@ -70,6 +70,7 @@ class TestHistory(unittest.TestCase):
         self.write(self.mod / ".vscode/build_config.sh", "MOD_NAME=Mod\n")
         self.write(self.mod / "Source/Mod.Tests/Mod.Tests.csproj", "DevTools.csproj")
         self.write(self.mod / "1.7/Assemblies/Mod.dll", "")
+        self.write_mod_list("test.mod")
         (self.mod / "scripts").symlink_to(SCRIPTS)
 
     def write(self, path, text):
@@ -200,7 +201,7 @@ class TestHistory(unittest.TestCase):
         self.write(self.mod / "About/About.xml", about.format("test.mod", needed))
         self.write(
             self.save_dir / "Config/ModsConfig.xml",
-            "<ModsConfigData><activeMods><li>test.listed</li></activeMods></ModsConfigData>",
+            "<ModsConfigData><activeMods><li>test.listed</li><li>test.mod</li></activeMods></ModsConfigData>",
         )
         self.write(
             self.mod / "TestPlans/Other.xml",
@@ -256,6 +257,7 @@ class TestHistory(unittest.TestCase):
 
     def test_the_fingerprint_changes_with_the_game_and_the_mod_list(self):
         self.commit_all(self.mod)
+        (self.save_dir / "Config/ModsConfig.xml").unlink()
         fingerprints = [self.fingerprint()]
         self.write(self.game / "Version.txt", "1.7.2 rev1\n")
         fingerprints.append(self.fingerprint())
@@ -485,7 +487,7 @@ class TestHistory(unittest.TestCase):
         return [line.split(maxsplit=4) for line in result.stdout.splitlines()[2:]]
 
     def test_the_slowest_tests_come_first(self):
-        self.save_dir.mkdir(parents=True)
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         self.add("Spike", 5, 900, 5)
         self.add("Slow", 100, 120, 110)
         self.add("FasterNow", *[5000] * 10, *[7] * 10)
@@ -505,7 +507,7 @@ class TestHistory(unittest.TestCase):
         )
 
     def test_only_the_20_slowest_are_listed(self):
-        self.save_dir.mkdir(parents=True)
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         for ms in range(1, 31):
             self.add(f"T{ms}", ms)
         self.assertEqual([row[0] for row in self.slowest()], [str(ms) for ms in range(30, 10, -1)])
@@ -539,7 +541,7 @@ class TestHistory(unittest.TestCase):
         return result.stdout
 
     def test_only_tests_with_both_outcomes_for_the_same_code_are_flaky(self):
-        self.save_dir.mkdir(parents=True)
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         self.add_runs("Fixed", "FF", code="broken")
         self.add_runs("Fixed", "PP", code="fixed")
         self.add_runs("BeforeFingerprints", "PF", code="unrecorded")
@@ -562,7 +564,7 @@ class TestHistory(unittest.TestCase):
         )
 
     def test_a_fixture_that_sometimes_fails_outside_its_tests_is_flaky(self):
-        self.save_dir.mkdir(parents=True)
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         self.add_runs("A", "PSP")
         self.add_runs(None, "SFS", same_runs=True)
         self.assertEqual(
@@ -571,14 +573,14 @@ class TestHistory(unittest.TestCase):
         )
 
     def test_tests_with_the_same_name_in_one_run_are_not_flaky(self):
-        self.save_dir.mkdir(parents=True)
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         for _ in range(2):
             self.add_runs("A", "PP")
             self.add_runs("A", "FF", same_runs=True)
         self.flaky(code=1)
 
     def test_only_the_newest_runs_of_each_test_are_kept(self):
-        self.save_dir.mkdir(parents=True)
+        self.save_dir.mkdir(parents=True, exist_ok=True)
         self.add_runs("Often", "P" * 25)
         # In the first of those runs, so that one is still needed.
         self.add_runs("Seldom", "F", same_runs=True)

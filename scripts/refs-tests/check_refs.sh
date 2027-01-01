@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests how check_refs.sh handles its arguments, in a throwaway mod folder.
+# Tests how check_refs.sh handles its arguments and a mod without refs, in a throwaway mod folder, and how
+# check_all_refs.sh handles an unknown option.
 #
 # Usage: scripts/refs-tests/check_refs.sh
 set -uo pipefail
@@ -27,6 +28,20 @@ check() {
 
 check 4 "Usage: " --unknown
 check 0 "No tracked refs in " --list
+rmdir "$base/.deps"
+for arguments in "" --list --update; do
+    # shellcheck disable=SC2086 # no argument at all for the empty one
+    check 0 "No tracked refs in $base/.deps/refs." $arguments
+done
+
+output=$("$src/../check_all_refs.sh" --unknown 2>&1)
+code=$?
+if [[ "$code" = 4 && "$output" == "Usage: "* ]]; then
+    echo "ok    check_all_refs.sh refuses an unknown option"
+else
+    echo "FAIL  check_all_refs.sh --unknown (exit code $code): $output"
+    failed=1
+fi
 
 if [ "$failed" = 0 ]; then
     rm -rf "$base"

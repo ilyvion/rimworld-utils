@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests which RimWorld version and test framework run_tests.sh and wait_for_test_runner.sh find for a mod,
-# in throwaway folders. No game is started.
+# Tests which RimWorld version and test framework run_tests.sh and wait_for_test_runner.sh find for a mod, and
+# what they do with an option that lacks its value, in throwaway folders. No game is started.
 #
 # Usage: scripts/launch-tests/test_defaults.sh
 set -uo pipefail
@@ -70,6 +70,19 @@ run scripts/run_tests.sh --stop
 [ "$code" = 4 ] && [[ "$output" == *build_config.sh* ]] && run scripts/wait_for_test_runner.sh --timeout 0 \
     && [ "$code" = 4 ] && [[ "$output" == *build_config.sh* ]]
 check "a config that fails to load is named, and isn't reported as failed tests"
+
+setup no-value DevTools.csproj <<<'MOD_NAME=Mod'
+for option in --filter --plan --timeout --hang-timeout --wait --seed; do
+    run scripts/run_tests.sh "$option"
+    [ "$code" = 4 ] && [[ "$output" == "$option needs a value" ]] && run scripts/run_tests.sh "$option" "" \
+        && [ "$code" = 4 ] && [[ "$output" == "$option needs a value" ]]
+    check "run_tests.sh $option without a value isn't reported as failed tests"
+done
+for option in --timeout --hang-timeout; do
+    run scripts/wait_for_test_runner.sh "$option"
+    [ "$code" = 4 ] && [[ "$output" == "$option needs a value" ]]
+    check "wait_for_test_runner.sh $option without a value isn't reported as failed tests"
+done
 
 setup rimtest '..\RimTestRedux.csproj' <<<''
 run scripts/run_tests.sh --filter x

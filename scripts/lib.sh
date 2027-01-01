@@ -15,6 +15,13 @@ require_rg() {
     exit "${1:-4}"
 }
 
+# Stops the script with the exit code 4 if the option $1 has no value after it: require_value "$@"
+require_value() {
+    [[ -z "${2:-}" ]] || return 0
+    echo "$1 needs a value" >&2
+    exit 4
+}
+
 # Changes to the root of the mod $1 and sets PROJECT_DIR to it. A script passes the folder that its link
 # is in, so that it works on that mod whatever the current folder is:
 #   enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -74,6 +81,16 @@ default_rimworld_version() {
     vars="$(config_vars "$1/.vscode/build_config.sh" RIMWORLD_VERSION)" || return 1
     eval "$vars"
     echo "${RIMWORLD_VERSION:-1.7}"
+}
+
+# Prints the RimWorld versions in <supportedVersions> of the About.xml $1, one per line, oldest first. Several can
+# be on the same line of the file.
+supported_versions() {
+    tr '\n' ' ' <"$1" \
+        | sed -n 's:.*<supportedVersions>\(.*\)</supportedVersions>.*:\1:p' \
+        | sed 's:<li>:\n&:g' \
+        | sed -n 's:^<li>\s*\([0-9.]*\)\s*</li>.*:\1:p' \
+        | sort -V
 }
 
 # Prints the framework of the in-game tests of the mod in folder $1 (DevTools or RimTest), or nothing if

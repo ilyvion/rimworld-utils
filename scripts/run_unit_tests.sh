@@ -99,10 +99,7 @@ if [[ ${#projects[@]} -eq 0 ]]; then
 fi
 
 if [[ ${#versions[@]} -eq 0 ]]; then
-    mapfile -t versions < <(
-        sed -n '/<supportedVersions>/,/<\/supportedVersions>/s:.*<li>\s*\([0-9.]*\)\s*</li>.*:\1:p' About/About.xml |
-            sort -V
-    )
+    mapfile -t versions < <(supported_versions About/About.xml)
 fi
 if [[ ${#versions[@]} -eq 0 ]]; then
     echo "No versions found in About/About.xml <supportedVersions>." >&2

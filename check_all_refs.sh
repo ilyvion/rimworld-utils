@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 projects_dir="$(dirname "$SCRIPT_DIR")"
 # shellcheck source=scripts/lib.sh
 source "$SCRIPT_DIR/scripts/lib.sh"
-require_rg 2
+require_rg
 
 args=()
 case "${1:-}" in
@@ -23,7 +23,7 @@ case "${1:-}" in
     --list) args=(--list) ;;
     *)
         echo "Usage: $0 [--list]" >&2
-        exit 2
+        exit 4
         ;;
 esac
 

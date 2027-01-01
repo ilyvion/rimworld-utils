@@ -9,7 +9,7 @@
 #   --shared-saves  Use the saves and config of games started from Steam, not .savedatafolder/<version>
 #
 # The game's output goes to .savedatafolder/<version>/Player.log, and for 1.7 and later to the
-# terminal too. The exit code is the game's.
+# terminal too. The exit code is the game's, or 4 for a usage error.
 #
 # STEAM_COMMON, GAMES_DIR and RIMWORLD_EXECUTABLE in .vscode/build_config.sh are described in
 # launch_lib.sh.
@@ -28,7 +28,11 @@ if [[ "${1:-}" == --shared-saves ]]; then
     SHARED_SAVES=true
     shift
 fi
-RIMWORLD_VERSION="${1:?usage: launch-game.sh [--shared-saves] <version> [<RimWorld arguments>]}"
+if [[ -z "${1:-}" ]]; then
+    echo "Usage: launch-game.sh [--shared-saves] <version> [<RimWorld arguments>]" >&2
+    exit 4
+fi
+RIMWORLD_VERSION="$1"
 shift
 
 SAVE_DIR="$PROJECT_DIR/.savedatafolder/$RIMWORLD_VERSION"

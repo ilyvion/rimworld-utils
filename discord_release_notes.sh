@@ -31,7 +31,7 @@ while [ "$#" -gt 0 ]; do
     --title | --subheader | --pre-header)
       if [ "$#" -lt 2 ]; then
         echo "$1 needs a value." >&2
-        exit 2
+        exit 4
       fi
       ;;&
     --title)
@@ -52,7 +52,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     *)
       echo "Unknown argument: $1" >&2
-      exit 2
+      exit 4
       ;;
   esac
 done
@@ -60,12 +60,12 @@ done
 for variable in VERSION CHANGELOG_CONTENT; do
   if [ -z "${!variable:-}" ]; then
     echo "$variable must be set." >&2
-    exit 2
+    exit 4
   fi
 done
 if [ "$post" = true ] && [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
   echo "--post requires DISCORD_WEBHOOK_URL to be set." >&2
-  exit 2
+  exit 4
 fi
 
 header="**${title} $(date +%Y-%m-%d)** (${VERSION})"

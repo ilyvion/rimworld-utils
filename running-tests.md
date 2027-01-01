@@ -38,7 +38,7 @@ For test runs in a game that GABS started (`games_start`), `scripts/wait_for_tes
 | 1 | At least one test failed |
 | 2 | The game exited without finishing the run, or one of several (crash, hang, killed together with its launcher, a filter that doesn't parse; it prints the end of `Player.log`), or the filter matched no test (check its spelling, and whether the fixture is gated on a mod or DLC that isn't in `ModsConfig.xml`) |
 | 3 | The build failed, or the game never started (e.g. Steam isn't running); it prints the errors |
-| 4 | Usage error, or the mod has no `<ModName>.Tests` project |
+| 4 | Usage error, or the mod has no `<ModName>.Tests` project, or the version's `ModsConfig.xml` doesn't exist or doesn't list the mod (also needed for a test plan, whose own lists are for its jobs) |
 | 5 | DevTools failed to start; it prints the load errors (often a Workshop mod not installed for this version) and stops the game |
 | 6 | A game for this project is already running; stop it with `scripts/run_tests.sh --stop <version>`, or `games_stop` for a live session the `run` skill started |
 | 7 | Another mod's game was still running after `--wait`; it is named, and nothing was started |

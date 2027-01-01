@@ -95,10 +95,7 @@ if [[ ! -f About/About.xml || ! -f .vscode/build_config.sh ]]; then
     exit 4
 fi
 if [[ ${#VERSIONS[@]} -eq 0 ]]; then
-    mapfile -t VERSIONS < <(
-        sed -n '/<supportedVersions>/,/<\/supportedVersions>/s:.*<li>\s*\(1\.[3-5]\)\s*</li>.*:\1:p' About/About.xml |
-            sort -V
-    )
+    mapfile -t VERSIONS < <(supported_versions About/About.xml | rg -x "1\.[3-5]")
     if [[ ${#VERSIONS[@]} -eq 0 ]]; then
         echo "The mod supports no version before 1.6, so there is nothing to smoke-test."
         exit 0

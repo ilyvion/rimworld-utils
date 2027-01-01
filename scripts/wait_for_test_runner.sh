@@ -63,8 +63,8 @@ VERSION=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --plan) PLAN=true; shift ;;
-        --timeout) TIMEOUT="${2:?--timeout needs a value}"; shift 2 ;;
-        --hang-timeout) HANG_TIMEOUT="${2:?--hang-timeout needs a value}"; shift 2 ;;
+        --timeout) require_value "$@"; TIMEOUT="$2"; shift 2 ;;
+        --hang-timeout) require_value "$@"; HANG_TIMEOUT="$2"; shift 2 ;;
         -h|--help) sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 4 ;;
         *) VERSION="$1"; shift ;;

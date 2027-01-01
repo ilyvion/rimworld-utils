@@ -95,9 +95,7 @@ bump_check_marker_state() {
 
 # The versions in About/About.xml's <supportedVersions>, one per line.
 bump_check_supported_versions() {
-    tr '\n' ' ' <About/About.xml \
-        | rg -oP '<supportedVersions>.*?</supportedVersions>' \
-        | rg -oP '(?<=<li>)\s*[^<]+?(?=\s*</li>)' | tr -d ' \t' || true
+    supported_versions About/About.xml
 }
 
 # Those of the given versions that are in About/About.xml's <supportedVersions>.

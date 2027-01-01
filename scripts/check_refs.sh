@@ -40,6 +40,10 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$repo_root/scripts/lib.sh"
 require_rg
 deps_dir="$repo_root/.deps"
+if [[ ! -d "$deps_dir" ]]; then
+    echo "No tracked refs in $deps_dir/refs."
+    exit 0
+fi
 cd "$deps_dir"
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/check_refs.XXXXXX")"

@@ -19,6 +19,8 @@ set -euo pipefail
 
 # Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=lib.sh
+source scripts/lib.sh
 
 size=1720x1371
 versions=()
@@ -48,10 +50,7 @@ if [[ ! -f About/About.xml ]]; then
     exit 1
 fi
 if [[ ${#versions[@]} -eq 0 ]]; then
-    mapfile -t versions < <(
-        sed -n '/<supportedVersions>/,/<\/supportedVersions>/s:.*<li>\s*\([0-9.]*\)\s*</li>.*:\1:p' About/About.xml |
-            sort -V
-    )
+    mapfile -t versions < <(supported_versions About/About.xml)
 fi
 if [[ ${#versions[@]} -eq 0 ]]; then
     echo "No versions found in About/About.xml <supportedVersions>." >&2
