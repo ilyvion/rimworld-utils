@@ -4,8 +4,8 @@
 namespace PatchCheck;
 
 /// <summary>
-/// Checks that the methods which an assembly's Harmony patches and <c>AccessTools</c> lookups name exist in
-/// its references, and that the patches' parameters fit them. <c>scripts/check_patches.sh</c> runs it on a
+/// Checks that the methods, fields and properties which an assembly's Harmony patches and
+/// <c>AccessTools</c> lookups name exist in its references, and that the patches fit their originals. <c>scripts/check_patches.sh</c> runs it on a
 /// mod, and <c>scripts/check_lore_samples.py</c> on the samples in <c>lore/</c>.
 /// </summary>
 internal static class Program
@@ -48,7 +48,7 @@ internal static class Program
     {
         var all = targets.ToList();
         var unknown = all.Where(use => use.Resolution.Unknown != null).ToList();
-        print($"{all.Count - unknown.Count} patch targets and method lookups checked");
+        print($"{all.Count - unknown.Count} patch targets and lookups checked");
         foreach (var use in unknown)
         {
             print(

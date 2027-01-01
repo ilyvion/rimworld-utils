@@ -6,7 +6,7 @@ using Mono.Cecil.Cil;
 
 namespace PatchCheck;
 
-/// <summary>A call of an <c>AccessTools</c> method that finds a method.</summary>
+/// <summary>A call of an <c>AccessTools</c> method that finds a method, field or property.</summary>
 /// <param name="Call">The call.</param>
 /// <param name="Target">What it looks for, or null if that is only known at runtime.</param>
 internal sealed record MethodLookup(Instruction Call, MethodTarget? Target);
@@ -33,6 +33,10 @@ internal sealed class MethodLookups
         ["DeclaredPropertyGetter"] = ("Getter", false),
         ["PropertySetter"] = ("Setter", true),
         ["DeclaredPropertySetter"] = ("Setter", false),
+        ["Field"] = (MethodTarget.Field, true),
+        ["DeclaredField"] = (MethodTarget.Field, false),
+        ["Property"] = (MethodTarget.Property, true),
+        ["DeclaredProperty"] = (MethodTarget.Property, false),
     };
 
     private readonly MethodBody body;

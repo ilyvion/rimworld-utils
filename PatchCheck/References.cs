@@ -38,6 +38,18 @@ internal sealed class References : IAssemblyResolver
         }
     }
 
+    /// <summary>
+    /// The name of the assembly that defines a type, if it is a reference assembly such as the framework's,
+    /// which can lack private members. The game's assemblies have them.
+    /// </summary>
+    public static string? ReferenceAssembly(TypeReference type) =>
+        Definition(type)?.Module.Assembly is { } assembly
+        && assembly.CustomAttributes.Any(attribute =>
+            attribute.AttributeType.Name == "ReferenceAssemblyAttribute"
+        )
+            ? assembly.Name.Name
+            : null;
+
     /// <summary>Whether the assembly that a type should be in is among the files.</summary>
     public bool HasAssemblyOf(TypeReference type) =>
         type.GetElementType().Scope is not AssemblyNameReference name

@@ -5,7 +5,9 @@ using Mono.Cecil;
 
 namespace PatchCheck;
 
-/// <summary>Finds the methods that Harmony would, by the rules of its <c>AccessTools</c>.</summary>
+/// <summary>
+/// Finds the methods, fields and properties that Harmony would, by the rules of its <c>AccessTools</c>.
+/// </summary>
 /// <remarks>
 /// One rule is stricter: a number type that is only converted to the parameter's, such as <c>int</c> for
 /// <c>float</c>, doesn't match.
@@ -41,8 +43,10 @@ internal static class TargetResolver
             ),
             "StaticConstructor" => Found(type.Methods.FirstOrDefault(m => m.Name == ".cctor")),
             "Finalizer" => Found(type.Methods.FirstOrDefault(m => m.Name == "Finalize")),
-            "Getter" => FindAccessor(target, property => property.GetMethod),
-            "Setter" => FindAccessor(target, property => property.SetMethod),
+            "Getter" => FindProperty(target, property => property.GetMethod),
+            "Setter" => FindProperty(target, property => property.SetMethod),
+            MethodTarget.Field => FindField(target),
+            MethodTarget.Property => FindProperty(target, property => property),
             "EventAdd" => Found(type.Events.FirstOrDefault(e => e.Name == target.Name)?.AddMethod),
             "EventRemove" => Found(
                 type.Events.FirstOrDefault(e => e.Name == target.Name)?.RemoveMethod
@@ -55,6 +59,47 @@ internal static class TargetResolver
 
     private static Resolution Found(MethodDefinition? method) =>
         method == null ? new(Problem: "there is no such method") : new(method);
+
+    /// <summary>The result for a member that none of the searched types has.</summary>
+    private static Resolution Missing(string problem, IEnumerable<TypeReference> searched) =>
+        searched
+            .Where(type => type.FullName != "System.Object")
+            .Select(References.ReferenceAssembly)
+            .FirstOrDefault(name => name != null)
+            is { } assembly
+            ? new(Unknown: $"{assembly} is a reference assembly, which can lack private members")
+            : new(Problem: problem);
+
+    /// <summary>
+    /// The result for a field or property that none of the searched types has. A lookup that leaves out the
+    /// base types may have missed it there.
+    /// </summary>
+    private static Resolution MissingLookup(
+        MethodTarget target,
+        string problem,
+        Func<TypeDefinition, bool> hasMember
+    ) =>
+        TypeNames
+            .Hierarchy(target.Type!)
+            .Skip(1)
+            .FirstOrDefault(parent => References.Definition(parent) is { } type && hasMember(type))
+            is { } declaring
+            ? new(Problem: $"the type only inherits it: look it up on {TypeNames.Of(declaring)}")
+            : Missing(problem, Levels(target));
+
+    private static Resolution FindField(MethodTarget target) =>
+        Levels(target)
+            .Select(level =>
+                References.Definition(level)?.Fields.FirstOrDefault(f => f.Name == target.Name)
+            )
+            .FirstOrDefault(field => field != null)
+            is { } found
+            ? new(found)
+            : MissingLookup(
+                target,
+                "there is no such field",
+                type => type.Fields.Any(field => field.Name == target.Name)
+            );
 
     private static Resolution FindMethod(MethodTarget target, string? name)
     {
@@ -110,7 +155,7 @@ internal static class TargetResolver
 
         if (named.Count > 0)
         {
-            return new(Problem: $"no overload has these parameters{Overloads(named)}");
+            return Missing($"no overload has these parameters{Overloads(named)}", Levels(target));
         }
         var declaring =
             target.Inherited || name == ".ctor"
@@ -119,11 +164,9 @@ internal static class TargetResolver
                     .Hierarchy(target.Type!)
                     .Skip(1)
                     .FirstOrDefault(parent => Candidates(parent, name, inherited: false).Any());
-        return new(
-            Problem: declaring == null
-                ? "there is no such method"
-                : $"the type only inherits it: patch it on {TypeNames.Of(declaring)}"
-        );
+        return declaring == null
+            ? Missing("there is no such method", Levels(target))
+            : new(Problem: $"the type only inherits it: patch it on {TypeNames.Of(declaring)}");
     }
 
     private static IEnumerable<TypeReference> Levels(MethodTarget target) =>
@@ -165,9 +208,10 @@ internal static class TargetResolver
         }
     }
 
-    private static Resolution FindAccessor(
+    /// <summary>Finds a property, and returns it or one of its accessors.</summary>
+    private static Resolution FindProperty(
         MethodTarget target,
-        Func<PropertyDefinition, MethodDefinition?> accessor
+        Func<PropertyDefinition, IMemberDefinition?> select
     )
     {
         foreach (var level in Levels(target))
@@ -199,14 +243,22 @@ internal static class TargetResolver
             }
             if (properties.Count == 1)
             {
-                return accessor(properties[0]) is { } method
-                    ? new(method)
-                    : new(
-                        Problem: $"the property has no {(target.Kind == "Getter" ? "getter" : "setter")}"
+                return select(properties[0]) is { } member
+                    ? new(member)
+                    : Missing(
+                        $"the property has no {(target.Kind == "Getter" ? "getter" : "setter")}",
+                        [level]
                     );
             }
         }
-        return new(Problem: "there is no such property");
+        const string Problem = "there is no such property";
+        return target.Kind == MethodTarget.Property
+            ? MissingLookup(
+                target,
+                Problem,
+                type => type.Properties.Any(property => property.Name == target.Name)
+            )
+            : Missing(Problem, Levels(target));
     }
 
     /// <summary>Finds the compiler's <c>MoveNext</c> method for an iterator or an async method.</summary>

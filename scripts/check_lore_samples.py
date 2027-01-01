@@ -20,9 +20,9 @@ obj/lore-samples-check/, in folders of its own for each variant, so a run with t
 overlap. With the option, compiling waits until no other script is compiling a mod (build_lock_lib.sh). The
 compiler's warnings are errors, and errors name the line in lore/. Analyzers don't run.
 
-PatchCheck then looks for the methods that the compiled samples patch or look up with AccessTools in the
-reference assemblies, and compares the patches' parameter names with theirs. It runs no sample, and lists
-the targets that are only known at runtime as 'not checked'.
+PatchCheck then looks for the methods, fields and properties that the compiled samples patch or look up with
+AccessTools in the reference assemblies, and compares the patches' parameter names with theirs. It runs no
+sample, and lists the targets that are only known at runtime as 'not checked'.
 
 Exit codes: 0 every sample compiled and its patches fit; 1 a sample didn't compile, has a wrong patch or
 isn't used exactly once, or PatchCheck failed; 2 usage error or a missing checkout.

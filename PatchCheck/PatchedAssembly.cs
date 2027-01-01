@@ -9,9 +9,9 @@ namespace PatchCheck;
 /// <summary>A line of a source file, by the path in the debug symbols.</summary>
 internal sealed record SourceLine(string File, int Line);
 
-/// <summary>A place in an assembly that names a method to patch or to look up.</summary>
+/// <summary>A place in an assembly that names a method to patch, or a member to look up.</summary>
 /// <param name="Location">The source file and line, or the type's name if the line isn't known.</param>
-/// <param name="Target">The method it names, or null if that is only known at runtime.</param>
+/// <param name="Target">What it names, or null if that is only known at runtime.</param>
 /// <param name="Resolution">What looking for the target gave.</param>
 /// <param name="Patch">The patch method that Harmony would apply to the target, if there is one.</param>
 /// <param name="Role">What kind of patch that is, such as <c>Prefix</c>.</param>
@@ -28,9 +28,11 @@ internal sealed record TargetUse(
     /// <summary>What would fail when the patch is applied or the lookup runs.</summary>
     public IEnumerable<string> Problems =>
         Resolution.Problem is { } problem ? [$"{Target}: {problem}"]
-        : Patch == null
-        || Role is not ("Prefix" or "Postfix" or "Finalizer")
-        || Resolution.Method is not { } original
+        : Patch == null || Resolution.Method is not { } original ? []
+        // Harmony applies a reverse patch of an abstract method without an error.
+        : original.IsAbstract && Role != "ReversePatch"
+            ? [$"{Role} of {Target}: the original is abstract, so it has no body to patch"]
+        : Role is not ("Prefix" or "Postfix" or "Finalizer")
         // The parameters of an infix belong to a call inside the original.
         || HarmonyAttributes.Has(Patch, "HarmonyInfix")
             ? []
@@ -40,8 +42,8 @@ internal sealed record TargetUse(
 }
 
 /// <summary>
-/// The Harmony patch targets and <c>AccessTools</c> method lookups in a built assembly, resolved against
-/// its references. Nothing in the assembly is run.
+/// The Harmony patch targets and <c>AccessTools</c> lookups in a built assembly, resolved against its
+/// references. Nothing in the assembly is run.
 /// </summary>
 internal sealed class PatchedAssembly : IDisposable
 {
@@ -159,7 +161,7 @@ internal sealed class PatchedAssembly : IDisposable
 
     private Resolution Resolve(MethodTarget? target) =>
         target == null
-            ? new(Unknown: "the method is only known at runtime")
+            ? new(Unknown: "the target is only known at runtime")
             : TargetResolver.Resolve(target, references);
 
     private static string? RoleOf(MethodDefinition method) =>

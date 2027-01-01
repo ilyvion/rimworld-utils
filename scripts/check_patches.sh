@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# Checks that the methods which this mod patches with Harmony or looks up with AccessTools exist, and that
-# the patches' parameters fit them. A wrong one compiles, and then fails in the game. It finds the project
-# from its own path, so call it through the project's scripts symlink (scripts/check_patches.sh).
+# Checks that the methods, fields and properties which this mod patches with Harmony or looks up with
+# AccessTools exist, and that the patches fit their originals. A wrong one compiles, and then fails in the
+# game. It finds the project from its own path, so call it through the project's scripts symlink
+# (scripts/check_patches.sh).
 #
 # Usage: scripts/check_patches.sh [version...]
 #
 # For each given RimWorld version, or else each supported one, it reads the assemblies in
 # <version>/Assemblies and Integrations/*/<version>/Assemblies as last built, without the test assemblies,
 # and looks in the references that they were built with. It prints for each assembly:
-# - 'error': a method that doesn't exist, or a patch parameter that the original method lacks.
-# - 'not checked': a target that is only known at runtime, or in an assembly that isn't a reference of the
-#   project. It doesn't fail the check.
+# - 'error': a method, field or property that doesn't exist, a patch of an abstract method, or a patch
+#   parameter that the original method lacks.
+# - 'not checked': a target that is only known at runtime, that is in an assembly that isn't a reference of
+#   the project, or that wasn't found in a reference assembly such as the framework's on 1.7, which can lack
+#   private members. It doesn't fail the check.
 # - 'expected': a lookup that finds nothing, as a comment says. It doesn't fail the check.
 #
 # For a lookup that is meant to find nothing on some versions, name them in a comment on the line above the
@@ -121,7 +124,7 @@ for version in "${versions[@]}"; do
 done
 
 if $has_errors; then
-    echo "A patch or lookup names something that doesn't exist. Correct it, or if the lookup is meant to find nothing on some versions, say so in a comment (scripts/check_patches.sh --help)." >&2
+    echo "A patch or lookup has an error. Correct it, or if a lookup is meant to find nothing on some versions, say so in a comment (scripts/check_patches.sh --help)." >&2
     exit 1
 fi
 if $is_incomplete; then

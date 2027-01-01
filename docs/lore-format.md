@@ -44,7 +44,7 @@ Agents copy samples, so a sample follows the rules for mod code in `CLAUDE.share
 - Say which game versions a sample is for if it doesn't work on all supported ones.
 - Make it compile on 1.6 and 1.7. The only placeholder in code is `{ ... }` for a body that is left out; use a comment elsewhere. Give types and the statements that use them a block each.
 
-`scripts/check_lore_samples.py` compiles every C# block on 1.6 and 1.7, and checks that the methods in `[HarmonyPatch]` and `AccessTools` lookups exist and that the patches' parameters have the originals' names. It can't check a target that is only known at runtime, and lists those as 'not checked'. For a new one, add a `// sample: <file>.md: <part of the heading>` line to a file in `LoreSamples.Check/Samples/`, inside the class or method that the block belongs in, with stand-ins for what it uses but doesn't show. After changing a heading, correct the line that names it.
+`scripts/check_lore_samples.py` compiles every C# block on 1.6 and 1.7, and checks that the methods, fields and properties in `[HarmonyPatch]` and `AccessTools` lookups exist, that no patch is on an abstract method, and that the patches' parameters have the originals' names. It can't check a target that is only known at runtime, and lists those as 'not checked'. For a new one, add a `// sample: <file>.md: <part of the heading>` line to a file in `LoreSamples.Check/Samples/`, inside the class or method that the block belongs in, with stand-ins for what it uses but doesn't show. After changing a heading, correct the line that names it.
 
 ## When to add an entry
 

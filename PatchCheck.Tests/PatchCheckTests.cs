@@ -43,6 +43,17 @@ public sealed class PatchCheckTests : IDisposable
                 public void Put(T item, List<T> others) { }
             }
             public class PawnBox : Box<Pawn> { }
+            public abstract class Worker
+            {
+                public abstract int Cost { get; }
+                public abstract void Work(int time);
+            }
+            public class Digger : Worker
+            {
+                public override int Cost => 1;
+                public override void Work(int time) { }
+            }
+            public interface IWorker { void Work(); }
             public static class Widgets
             {
                 public static bool Button(string label) => true;
@@ -139,7 +150,7 @@ public sealed class PatchCheckTests : IDisposable
     private void Passes(string mod, int targets = 1)
     {
         Assert.Empty(Check(mod, out var count));
-        Assert.Equal($"{targets} patch targets and method lookups checked", count);
+        Assert.Equal($"{targets} patch targets and lookups checked", count);
     }
 
     private void Reports(string expected, string mod) =>
@@ -279,8 +290,17 @@ public sealed class PatchCheckTests : IDisposable
     [InlineData(
         "AccessTools.Method(typeof(Widgets), \"Recruit\", [typeof(Pawn), typeof(string).MakeByRefType(), typeof(int).MakeByRefType()])"
     )]
-    public void FindsALookedUpMethod(string lookup) =>
-        Passes($"static class Fields {{ static readonly object? Method = {lookup}; }}");
+    [InlineData("AccessTools.Method(typeof(Worker), \"Work\")")]
+    [InlineData("AccessTools.Field(typeof(Thing), \"hidden\")")]
+    [InlineData("AccessTools.Field(typeof(Pawn), \"hidden\")")]
+    [InlineData("AccessTools.Field(\"Game.Pawn:hidden\")")]
+    [InlineData("AccessTools.DeclaredField(typeof(Thing), \"hidden\")")]
+    [InlineData("AccessTools.Property(typeof(Pawn), \"Size\")")]
+    [InlineData("AccessTools.Property(typeof(Digger), \"Cost\")")]
+    [InlineData("AccessTools.Property(\"Game.Pawn:ReadOnly\")")]
+    [InlineData("AccessTools.DeclaredProperty(typeof(Thing), \"Size\")")]
+    public void FindsALookedUpMember(string lookup) =>
+        Passes($"static class Fields {{ static readonly object? Member = {lookup}; }}");
 
     [Theory]
     [InlineData("AccessTools.Method(typeof(Pawn), \"Renamed\")", "there is no such method")]
@@ -289,11 +309,92 @@ public sealed class PatchCheckTests : IDisposable
     [InlineData("AccessTools.DeclaredMethod(typeof(Pawn), \"Label\")", "only inherits it")]
     [InlineData("AccessTools.Constructor(typeof(Thing), [typeof(int)])", "no overload")]
     [InlineData("AccessTools.PropertySetter(typeof(Thing), \"ReadOnly\")", "no setter")]
+    [InlineData(
+        "AccessTools.Field(typeof(Pawn), \"renamed\")",
+        "error: Game.Pawn.renamed [Field]: there is no such field"
+    )]
+    [InlineData("AccessTools.Field(typeof(Thing), \"Size\")", "there is no such field")]
+    [InlineData("AccessTools.Field(\"Game.Pawn:renamed\")", "there is no such field")]
+    [InlineData(
+        "AccessTools.DeclaredField(typeof(Pawn), \"hidden\")",
+        "the type only inherits it: look it up on Game.Thing"
+    )]
+    [InlineData(
+        "AccessTools.Property(typeof(Pawn), \"Renamed\")",
+        "error: Game.Pawn.Renamed [Property]: there is no such property"
+    )]
+    [InlineData("AccessTools.Property(typeof(Thing), \"hidden\")", "there is no such property")]
+    [InlineData(
+        "AccessTools.DeclaredProperty(typeof(Pawn), \"Size\")",
+        "the type only inherits it: look it up on Game.Thing"
+    )]
     public void ReportsALookupThatFindsNothingAtItsLine(string lookup, string problem) =>
         Reports(
             problem,
             $"static class Fields\n{{\n    static object? Get(bool a) =>\n        a ? null : {lookup};\n}}"
         );
+
+    [Theory]
+    [InlineData("typeof(Worker), \"Work\"", "static void Prefix() { }")]
+    [InlineData("typeof(Worker), \"Work\"", "static void Postfix(int time) { }")]
+    [InlineData("typeof(Worker), \"Work\"", "static void Finalizer() { }")]
+    [InlineData(
+        "typeof(Worker), \"Work\"",
+        "static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code) => code;"
+    )]
+    [InlineData("typeof(Worker), \"Cost\", MethodType.Getter", "static void Prefix() { }")]
+    [InlineData("typeof(IWorker), \"Work\"", "static void Prefix() { }")]
+    public void ReportsAPatchOfAnAbstractMethod(string attribute, string patch) =>
+        Reports(
+            "the original is abstract, so it has no body to patch",
+            $"[HarmonyPatch({attribute})] static class Patch {{ {patch} }}"
+        );
+
+    [Fact]
+    public void ReportsAPatchOfAnAbstractMethodThatTargetMethodReturns()
+    {
+        const string Patch =
+            "[HarmonyPatch] static class Patch {{ static MethodBase TargetMethod() => AccessTools.Method(typeof({0}), \"Work\"); static void Prefix() {{ }} }}";
+        Reports(
+            "Prefix of Game.Worker.Work: the original is abstract",
+            string.Format(null, Patch, "Worker")
+        );
+        Passes(string.Format(null, Patch, "Digger"), targets: 2);
+    }
+
+    /// <summary>Harmony applies these without an error.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("[HarmonyReversePatch] static void Stub(Worker worker, int time) { }")]
+    public void AcceptsAnAbstractMethodThatNoPatchChanges(string members) =>
+        Passes($"[HarmonyPatch(typeof(Worker), \"Work\")] static class Patch {{ {members} }}");
+
+    /// <summary>The framework's reference assemblies, unlike the game's, lack most private members.</summary>
+    [Theory]
+    [InlineData("Field", "hidden")]
+    [InlineData("Property", "Hidden")]
+    [InlineData("Method", "Hidden")]
+    public void CannotTellWhetherAReferenceAssemblysMemberIsMissing(string lookup, string name)
+    {
+        const string Marker = "[assembly: System.Runtime.CompilerServices.ReferenceAssembly]";
+        const string Stripped =
+            "namespace Game { public class Thing { } public class Pawn : Thing { } }";
+        var mod =
+            $"static class Lookup {{ static object? Get() => AccessTools.{lookup}(typeof(Pawn), \"{name}\"); }}";
+        Assert.Contains(
+            "not checked: Game.Pawn."
+                + name
+                + (lookup == "Method" ? "" : $" [{lookup}]")
+                + ": Game is a reference assembly",
+            Assert.Single(Check(mod, out _, game: $"{Marker} {Stripped}")),
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            $"error: ",
+            Assert.Single(Check(mod, out _, game: Stripped)),
+            StringComparison.Ordinal
+        );
+    }
 
     [Fact]
     public void NamesTheLineOfALookupAndOfAPatch()
@@ -348,7 +449,7 @@ public sealed class PatchCheckTests : IDisposable
             )
         );
         Assert.Contains(
-            "not checked: the method is only known at runtime",
+            "not checked: the target is only known at runtime",
             line,
             StringComparison.Ordinal
         );
@@ -358,10 +459,13 @@ public sealed class PatchCheckTests : IDisposable
     [Theory]
     [InlineData("AccessTools.Method(AccessTools.TypeByName(\"Other.Type\"), \"Run\")")]
     [InlineData("AccessTools.Method(typeof(Thing), name)")]
+    [InlineData("AccessTools.Field(typeof(Thing), name)")]
+    [InlineData("AccessTools.Property(type, \"Size\")")]
+    [InlineData("AccessTools.Field(\"Other.Type:field\")")]
     [InlineData("AccessTools.Method(typeof(Thing), \"Label\", [type])")]
     public void SaysWhichLookupsAreOnlyKnownAtRuntime(string lookup) =>
         Reports(
-            "Mod.cs(2): not checked: the method is only known at runtime",
+            "Mod.cs(2): not checked: the target is only known at runtime",
             $"static class Lookup {{ static object? Get(string name, Type type) => {lookup}; }}"
         );
 
