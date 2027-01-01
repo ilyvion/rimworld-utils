@@ -40,7 +40,8 @@
 #   --continue      DevTools only: go on with the run for VERSION whose run_tests.sh timed out or was killed,
 #                   instead of starting one. wait_for_test_runner.sh calls this, so use that script. Of the
 #                   other options, only --timeout and --hang-timeout count.
-#   --keep-running  RimTest Redux only: leave the game running at the main menu after the run.
+#   --keep-running  RimTest Redux only: leave the game running at the main menu after the run. The game then
+#                   plays sound, which it doesn't in any other test run.
 #   --stop          Stop this project's game for VERSION, as games_stop would, and exit.
 #   --slowest       DevTools only: list the slowest tests of the runs recorded for VERSION, and exit (with
 #                   1 if there are none). Starts no game.
@@ -319,6 +320,8 @@ launch() {
         for plan in "${PLANS[@]}"; do
             args+=(--test-plan "$plan")
         done
+    elif [[ "$KEEP_RUNNING" == false ]]; then
+        args+=(--no-sound)
     fi
     # Mark the launch as pending before the launcher starts, so the wait can't read the previous run's
     # game-exited/launch-failed. If the launcher dies before its own exit trap is set up, the wrapper

@@ -21,11 +21,11 @@
 # - GABS_LAUNCH_ARGS: Array of extra RimWorld command-line arguments
 # - MOD_NAME / TARGET: Where build.sh installs the mod (only needed for DevTools test runs)
 #
-# DevTools test runs, and launches with --hidden-window, show no window: 1.7 and later use -NoWindow,
-# 1.6 and earlier run on a hidden display made by gamescope (with a visible window if gamescope isn't
-# installed). The game still renders, so tools can take screenshots and click in it.
-# With --hidden-window, the game also has no sound output, whether or not the mod uses DevTools. DevTools
-# mutes its test runs itself.
+# DevTools test runs, smoke runs, and launches with --hidden-window show no window: 1.7 and later use
+# -NoWindow, 1.6 and earlier run on a hidden display made by gamescope (with a visible window if gamescope
+# isn't installed). The game still renders, so tools can take screenshots and click in it. These launches
+# also have no sound output. --no-sound takes only the sound output away, which run_tests.sh uses for
+# RimTest Redux runs.
 #
 # On 1.7 and later, every launch uses X11 (through Xwayland) instead of Wayland; see LAUNCH_ENV below.
 #
@@ -41,7 +41,7 @@
 #
 # Arguments GABS passes to this script (its `args`, profile args and launch inputs) are forwarded
 # to RimWorld, except `--rimworld-version <version>`, which overrides RIMWORLD_VERSION for this
-# launch, and `--hidden-window`. gabs-entry.json in rimworld-utils has the launch inputs of the GABS entries,
+# launch, `--hidden-window` and `--no-sound`. gabs-entry.json in rimworld-utils has the launch inputs of the GABS entries,
 # which pass these and DevTools' arguments for test runs (see devtools/results.md), such as `runTests` in a
 # call of the MCP `games_start` tool with `launchInputs: {"runTests": true}`. When `--test` is
 # among the forwarded arguments, this script fails if the save folder's ModsConfig.xml lacks the mod, adds `--pid <packageId from About/About.xml>` and
@@ -89,7 +89,6 @@ eval "$VARS"
 
 FORWARDED_ARGS=()
 HIDE_WINDOW=false
-# shellcheck disable=SC2034 # set_game_command uses it
 NO_SOUND=false
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == "--rimworld-version" && $# -ge 2 ]]; then
@@ -97,6 +96,8 @@ while [[ $# -gt 0 ]]; do
         shift 2
     elif [[ "$1" == "--hidden-window" ]]; then
         HIDE_WINDOW=true
+        shift
+    elif [[ "$1" == "--no-sound" ]]; then
         NO_SOUND=true
         shift
     else
@@ -307,6 +308,8 @@ if [[ -n "${GABP_SERVER_PORT:-}" ]]; then
         GABS_GAME_ID="${GABS_GAME_ID:-rimworld}"
     )
 fi
+# shellcheck disable=SC2034 # set_game_command uses it
+[[ "$HIDE_WINDOW" == false ]] || NO_SOUND=true
 set_game_command "${GABS_LAUNCH_ARGS[@]}" "${FORWARDED_ARGS[@]}"
 
 # Whether the game still needs its mod's installed files to stay as they are.

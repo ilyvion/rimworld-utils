@@ -265,19 +265,41 @@ class LaunchCommands(unittest.TestCase):
                 self.assertEqual(display.exists(), hidden and version == "1.6")
                 self.assertNotIn("--hidden-window", args)
 
-    def test_only_a_live_session_with_a_hidden_window_has_no_sound(self):
+    def test_every_launch_with_a_hidden_window_and_no_other_has_no_sound(self):
         self.write(self.base / "bin/gamescope", '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\n"$@"\n')
-        for version in ("1.7", "1.6"):
+        smoke = {"SMOKE_SAVE_DIR": str(self.mod / ".savedatafolder/smoke/1.6")}
+        for version, arguments, env, silent in (
+            *((version, ("--hidden-window",), {}, True) for version in ("1.7", "1.6")),
+            *((version, ("--test",), {}, True) for version in ("1.7", "1.6")),
+            *((version, ("--test-plan", "Some"), {}, True) for version in ("1.7", "1.6")),
+            *((version, ("--smoke-test",), {}, True) for version in ("1.7", "1.6")),
+            ("1.6", (), smoke, True),
+            *((version, (), {}, False) for version in ("1.7", "1.6")),
+        ):
             self.write(self.mod / f".savedatafolder/{version}/Config/ModsConfig.xml", "<li>test.mod</li>")
-            for arguments, silent in ((("--hidden-window",), True), ((), False), (("--test",), False)):
-                with self.subTest(version=version, arguments=arguments):
-                    _, args = self.run_command(
-                        "scripts/gabs-launch.sh", "--rimworld-version", version, *arguments
-                    )
-                    # What comes after it is for the game, not for Flatpak.
-                    options = args[: args.index("com.valvesoftware.Steam")]
-                    self.assertEqual("--nosocket=pulseaudio" in options, silent)
-                    self.assertEqual("--env=ALSA_CONFIG_PATH=/dev/null" in options, silent)
+            with self.subTest(version=version, arguments=arguments, env=env):
+                _, args = self.run_command(
+                    "scripts/gabs-launch.sh", "--rimworld-version", version, *arguments, **env
+                )
+                # What comes after it is for the game, not for Flatpak.
+                options = args[: args.index("com.valvesoftware.Steam")]
+                self.assertEqual("--nosocket=pulseaudio" in options, silent)
+                self.assertEqual("--env=ALSA_CONFIG_PATH=/dev/null" in options, silent)
+
+    def test_a_test_run_has_no_sound_unless_its_game_is_kept_for_the_user(self):
+        self.write(self.mod / ".savedatafolder/1.7/Config/ModsConfig.xml", "<li>test.mod</li>")
+        for framework, arguments, silent in (
+            ("DevTools", (), True),
+            ("RimTestRedux", (), True),
+            ("RimTestRedux", ("--keep-running",), False),
+        ):
+            with self.subTest(framework=framework, arguments=arguments):
+                self.write(self.mod / "Source/Mod.Tests/Mod.Tests.csproj", f"{framework}.csproj")
+                result, args = self.run_command("scripts/run_tests.sh", *arguments, "1.7")
+                self.assertTrue(args, result.stdout + result.stderr)
+                options = args[: args.index("com.valvesoftware.Steam")]
+                self.assertEqual("--nosocket=pulseaudio" in options, silent)
+                self.assertNotIn("--no-sound", args)
 
     def test_only_the_rimworld_config_uses_the_games_own_saves(self):
         _, args = self.vscode("Rimworld", "1.6")
