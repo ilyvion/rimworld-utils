@@ -75,7 +75,7 @@ The companion is one more project in the mod's solution, built like the test pro
 
     `ExcludeAssets="runtime"` keeps `RimBridgeServer.Sdk.dll` out of the output. The output holds `<Mod>.BridgeTools.dll`, `.pdb` and `.xml`, and no copy of the mod's DLL.
 
-2. **The `.sln`**: add the project by hand, as the `add-devtools-tests` skill's "Solution" step does for the test project: a `Project(...)`/`EndProject` pair with a fresh GUID, and `Debug|Any CPU.ActiveCfg`, `Debug|Any CPU.Build.0` and `Release|Any CPU.ActiveCfg` lines but **no** `Release|Any CPU.Build.0`. Release builds, which CI releases from, then skip it. Check with a Release build of the `.sln` that `<version>/BridgeTools` isn't recreated.
+2. **The solution**: add the project by hand and turned off for Release, as [tests.md](tests.md), "The in-game test project", describes for the test project. Release builds, which CI releases from, then skip it. Check with a Release build of the solution that `<version>/BridgeTools` isn't recreated.
 
 3. **`.gitignore`**: add `/*/BridgeTools/`, so the built DLL is never committed.
 

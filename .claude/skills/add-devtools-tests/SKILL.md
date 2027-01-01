@@ -1,14 +1,14 @@
 ---
 name: add-devtools-tests
 disable-model-invocation: true
-description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, .sln entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, the scripts symlink. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
+description: "Add a DevTools (SmashPhil) test project to an existing RimWorld mod that has no tests yet: <Mod>.Tests csproj, solution entry with the Release-build exclusion, InternalsVisibleTo, multi-version build and release-split verification, the scripts symlink. Sets up the infrastructure only; writes no tests. Use when asked to add testing/tests/a test project to a mod that doesn't have one."
 ---
 
 # Adding a DevTools test project to an existing mod
 
 Sets up an empty, buildable `<Mod>.Tests` project run in-game by DevTools. Writes no test fixtures and changes no mod behavior. Read `devtools/overview.md` and `devtools/project-setup.md` first. They sit in the shared directory that the top of `CLAUDE.md` names.
 
-**Reference project:** `../RealisticOrbitalTrade` (`Source/RealisticOrbitalTrade.Tests/RealisticOrbitalTrade.Tests.csproj` and `RealisticOrbitalTrade.sln`).
+**Reference project:** `../RealisticOrbitalTrade` (`Source/RealisticOrbitalTrade.Tests/RealisticOrbitalTrade.Tests.csproj`, and the solution in its root).
 
 Ask the user (AskUserQuestion) whenever something is unclear; don't guess. Do not commit unless told to.
 
@@ -34,16 +34,13 @@ Create `Source/<Mod>.Tests/<Mod>.Tests.csproj` by copying RealisticOrbitalTrade'
 - **Mod-specific content:** remove RealisticOrbitalTrade's own `Publicize` items (`TradeShip` fields). Keep `<UseLaboratory>true</UseLaboratory>` only if the main project uses it.
 - **Version conditions:** keep the DevTools `ProjectReference` group conditioned on the DevTools versions. If only one of 1.6/1.7 is supported, drop the other from the condition.
 - **Groups for the other versions:** keep the `<Compile Remove="**/*.cs" />` group, conditioned on the other versions, or delete it and its comment if there are none. Leave out the `CS0436` `NoWarn` group and its comment, if the copied project has them: `.editorconfig` turns that warning off.
-- **Comments:** make them describe this mod's actual setup (its `.sln` name, the versions it builds tests for), with no RealisticOrbitalTrade-specific or historical narration.
+- **Comments:** make them describe this mod's actual setup (its solution's file name, the versions it builds tests for), with no RealisticOrbitalTrade-specific or historical narration.
 - **ILRepack:** if the main project ILRepacks dependencies, the 1.7 test build needs the main project to set `<ProduceReferenceAssembly>false</ProduceReferenceAssembly>` (see `devtools/project-setup.md`).
 - **Integration projects:** if the mod has them (`Source/<Mod>.<Integration>`), ask whether they should get their own test projects. Those keep their `Integrations/<X>/<version>/Assemblies` output (`devtools/project-setup.md`, last bullet).
 
 ## 2. Solution
 
-Add the project to `<Mod>.sln` by hand, not with `dotnet sln add`, because that one adds a `Release|Any CPU.Build.0` line.
-
-- Add a `Project(...)` / `EndProject` pair, using the same project type GUID as the main project and a fresh uppercase GUID from `uuidgen`.
-- In `ProjectConfigurationPlatforms`, add `Debug|Any CPU.ActiveCfg`, `Debug|Any CPU.Build.0` and `Release|Any CPU.ActiveCfg`, but **no** `Release|Any CPU.Build.0`. That missing line is what keeps the test assembly and DevTools out of Release/CI builds.
+Add the project to `<Mod>.slnx`, or `<Mod>.sln` if there is none, by hand and turned off for Release, as `docs/tests.md`, "The in-game test project", describes. Don't use `dotnet sln add`, which leaves it on for Release. Being off is what keeps the test assembly and DevTools out of Release/CI builds.
 
 ## 3. Internals access
 

@@ -6,7 +6,7 @@
 #
 # Tests: scripts/build-tests/test_build_config_example.py
 
-# The name of the .sln file, of the main project (Source/<name>/<name>.csproj) and of the installed folder.
+# The name of the .slnx or .sln file, of the main project (Source/<name>/<name>.csproj) and of the installed folder.
 MOD_NAME="MyNewMod"
 
 # --- What build.sh installs ---

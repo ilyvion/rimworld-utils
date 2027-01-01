@@ -23,7 +23,7 @@ Ask the user (AskUserQuestion) when what a tool should do is unclear; don't gues
 
 ## 2. Project (skip if `Source/<Mod>.BridgeTools` exists)
 
-Follow `docs/bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry without `Release|Any CPU.Build.0`, `/*/BridgeTools/` in `.gitignore`, and `InternalsVisibleTo` if the tools need internals.
+Follow `docs/bridge-tools.md`, "Project setup": the `.csproj`, the solution entry that is turned off for Release, `/*/BridgeTools/` in `.gitignore`, and `InternalsVisibleTo` if the tools need internals.
 
 ## 3. Tools
 

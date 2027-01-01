@@ -6,8 +6,8 @@
         Unity's fork of it. CI only has the game's reference assemblies, which can't be used at run
         time, so a test that needs a game type goes in __MOD__.Tests.
 
-        __SLN__.sln deliberately omits a Release|Any CPU.Build.0 line for this project's GUID, so a
-        Release build of the solution skips it.
+        __SLN__ deliberately turns this project off for Release, so a Release build of the solution
+        skips it.
     -->
     <PropertyGroup>
         <RootNamespace>__MOD__.UnitTests</RootNamespace>

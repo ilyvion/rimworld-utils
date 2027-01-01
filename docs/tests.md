@@ -19,7 +19,14 @@ Tests must never depend on the current value of any mod setting (this mod's or a
 
 The `<ModName>.Tests` project is a sibling of the mod's own (e.g. `Source/ColonyManagerRedux.Tests`). It is dev-only:
 
-- It should be listed in the mod's `.sln` so it always builds locally (default `Debug` config), but the `.sln`'s `ProjectConfigurationPlatforms` section should deliberately omit a `Release|Any CPU.Build.0` line for its GUID, so a `Release` build (what CI/release always uses) skips it entirely and its output never ships. Don't "fix" this by adding the missing line.
+- It is listed in the mod's solution, so it always builds locally (default `Debug` config), but turned off for `Release`, so a `Release` build (what CI/release always uses) skips it entirely and its output never ships. Don't "fix" this.
+    - In a `.slnx`, its `Project` element has a `Build` element for that. `dotnet sln add` doesn't write it, so add the project by hand:
+      ```xml
+      <Project Path="Source/<ModName>.Tests/<ModName>.Tests.csproj">
+        <Build Solution="Release|*" Project="false" />
+      </Project>
+      ```
+    - In a `.sln`, the project's GUID has `Debug|Any CPU.ActiveCfg`, `Debug|Any CPU.Build.0` and `Release|Any CPU.ActiveCfg` lines in `ProjectConfigurationPlatforms`, but **no** `Release|Any CPU.Build.0`, which `dotnet sln add` would write. A project added by hand also needs a `Project(...)`/`EndProject` pair, with the main project's type GUID and a new uppercase GUID from `uuidgen`.
 - **Only after adding or moving projects/references**, verify the split still holds: delete the built `<ModName>.Tests.dll`, build `Release` and confirm it stays absent, then rebuild `Debug` to restore normal dev state.
 
 The rest of a DevTools project's setup is in [devtools/project-setup.md](../devtools/project-setup.md).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests which versions of a mod build.sh keeps installed, and which of the user's other mods it
-installs with it, on throwaway mods with a fake dotnet command.
+"""Tests which solution file build.sh builds, which versions of a mod it keeps installed, and which of the
+user's other mods it installs with it, on throwaway mods with a fake dotnet command.
 
 Usage: scripts/build-tests/test_install_state.py
 """
@@ -22,6 +22,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 FAKE_DOTNET = """#!/usr/bin/env bash
 version=$(printf '%s\\n' "$@" | sed -n 's/^RimWorldVersion=//p')
 echo "$(basename "$PWD") $version" >>"$FAKE_BASE/builds"
+echo "${!#}" >"$FAKE_BASE/solution"
 [[ ! -e broken ]] || exit 1
 if [[ -n "${EDIT_SCRIPT:-}" ]]; then
     text=$(cat "$EDIT_SCRIPT")
@@ -114,6 +115,20 @@ class InstallState(unittest.TestCase):
     def test_an_unknown_option_is_a_usage_error(self):
         self.assertEqual(self.build("--unknown", code=4), [])
         self.assertEqual(self.output, "Unknown option: --unknown\n")
+
+    def test_the_slnx_is_built_if_there_is_one_and_else_the_sln(self):
+        for files, built in (
+            (["Library.sln"], "Library.sln"),
+            (["Library.sln", "Library.slnx"], "Library.slnx"),
+            (["Library.slnx"], "Library.slnx"),
+        ):
+            with self.subTest(files=files):
+                for name in files:
+                    self.write(f"Library/{name}", "")
+                self.build("1.7", mod="Library")
+                self.assertEqual((self.base / "solution").read_text(), f"{built}\n")
+                for name in files:
+                    (self.base / "Library" / name).unlink()
 
     def test_a_build_keeps_other_versions_that_match_the_source(self):
         self.build("1.6", mod="Library")

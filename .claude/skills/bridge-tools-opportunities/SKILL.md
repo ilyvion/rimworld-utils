@@ -21,7 +21,7 @@ A tool earns its place when an agent checking the mod in a live game would other
 
 ## 1. What exists
 
-- The mod's projects under `Source/` (from the `.sln`), and the existing companion, `Source/<Mod>.BridgeTools`, if any: list its tools so you don't propose them again.
+- The mod's projects under `Source/` (from the solution), and the existing companion, `Source/<Mod>.BridgeTools`, if any: list its tools so you don't propose them again.
 - The mod's tests (`Source/*.Tests`): what they assert needs no tool.
 - The built-in tools: `../Third-Party/RimBridgeServer/docs/tool-reference.md` (headings: `rg -n '^### ' ...`). Don't propose what one built-in call already does.
 

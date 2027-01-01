@@ -184,20 +184,10 @@ EOF
 </Project>
 EOF
 
-    cat >"$MOD_NAME.sln" <<'EOF'
-
-Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DevTools.Tests", "Source\DevTools.Tests\DevTools.Tests.csproj", "{6C1F4B0E-52B4-4C0B-9C55-0B7E1D5B7A11}"
-EndProject
-Global
-	GlobalSection(SolutionConfigurationPlatforms) = preSolution
-		Debug|Any CPU = Debug|Any CPU
-	EndGlobalSection
-	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{6C1F4B0E-52B4-4C0B-9C55-0B7E1D5B7A11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{6C1F4B0E-52B4-4C0B-9C55-0B7E1D5B7A11}.Debug|Any CPU.Build.0 = Debug|Any CPU
-	EndGlobalSection
-EndGlobal
+    cat >"$MOD_NAME.slnx" <<'EOF'
+<Solution>
+  <Project Path="Source/DevTools.Tests/DevTools.Tests.csproj" />
+</Solution>
 EOF
 
     scripts/setup_savedata.sh "${VERSIONS[@]}" >/dev/null || return 1

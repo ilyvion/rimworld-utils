@@ -27,13 +27,13 @@ Record the starting point, to compare with in step 5: the number of test methods
 
 In the mod's root:
 
-1. Copy `${CLAUDE_SKILL_DIR}/UnitTests.csproj.template` to `Source/<Mod>.UnitTests/<Mod>.UnitTests.csproj`. Replace `__MOD__` with the project's name and `__SLN__` with the solution's.
+1. Copy `${CLAUDE_SKILL_DIR}/UnitTests.csproj.template` to `Source/<Mod>.UnitTests/<Mod>.UnitTests.csproj`. Replace `__MOD__` with the project's name and `__SLN__` with the solution's file name, such as `<Mod>.slnx`.
    - Keep the reasons in its comments; each setting there prevents a specific failure.
    - Delete the `ilyvion.Laboratory` reference `Update` if the mod doesn't set `UseLaboratory`.
 2. Add `AssemblyInfo.cs` with `[assembly: CollectionBehavior(DisableTestParallelization = true)]`, and a comment saying why, if any test replaces static state. DevTools runs tests one at a time, so keep it unless you checked them all.
 3. Add `[assembly: InternalsVisibleTo("<Mod>.UnitTests")]` next to the one for `<Mod>.Tests`.
 4. Add `/Source/*.UnitTests/bin` to `.gitignore`.
-5. Add the project to the `.sln` by hand, with a new GUID from `uuidgen`: `Debug|Any CPU.ActiveCfg`, `Debug|Any CPU.Build.0` and `Release|Any CPU.ActiveCfg`, but **no** `Release|Any CPU.Build.0`. Keep the file's line endings.
+5. Add the project to the solution by hand, turned off for Release like `<Mod>.Tests` (`docs/tests.md`, "The in-game test project"). Keep the file's line endings.
 
 ## 2. Find what can move
 

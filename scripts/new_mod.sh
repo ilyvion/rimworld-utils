@@ -68,7 +68,7 @@ laboratory_version="$(sed -n 's:.*<modVersion[^>]*>\([0-9]*\.[0-9]*\)\..*:\1:p' 
 existing=()
 for path in About Source Common 1.6 1.7 .vscode .github .claude .savedatafolder LoadFolders.xml \
     Directory.Build.props Directory.Build.targets README.md CHANGELOG.md LICENSE LICENSE.Apache-2.0 \
-    LICENSE.MIT .gitignore .editorconfig .mcp.json CLAUDE.md scripts "$mod.sln" "$mod.code-workspace"; do
+    LICENSE.MIT .gitignore .editorconfig .mcp.json CLAUDE.md scripts "$mod.slnx" "$mod.code-workspace"; do
     if [[ -e "$path" || -L "$path" ]]; then
         existing+=("$path")
     fi
@@ -165,8 +165,8 @@ cat >"Source/$mod.Tests/$mod.Tests.csproj" <<EOF
         <version>/Assemblies folder as the mod assembly, next to the DevTools.dll that the
         DevTools reference below also builds into that folder.
 
-        $mod.sln has no Release|Any CPU.Build.0 line for this project, so a Release build,
-        which CI and releases use, skips it and DevTools, and neither DLL ships.
+        $mod.slnx turns this project off for Release, so a Release build, which CI and
+        releases use, skips it and DevTools, and neither DLL ships.
     -->
     <ItemGroup>
         <ProjectReference Include="..\\$mod\\$mod.csproj">
@@ -184,46 +184,13 @@ cat >"Source/$mod.Tests/$mod.Tests.csproj" <<EOF
 </Project>
 EOF
 
-new_guid() {
-    local guid
-    guid="$(</proc/sys/kernel/random/uuid)"
-    echo "{${guid^^}}"
-}
-project_type="{9A19103F-16F7-4668-BE54-9A1E7A4F7556}"
-main_guid="$(new_guid)"
-tests_guid="$(new_guid)"
-
-cat >"$mod.sln" <<EOF
-
-Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.5.002.0
-MinimumVisualStudioVersion = 10.0.40219.1
-Project("$project_type") = "$mod", "Source\\$mod\\$mod.csproj", "$main_guid"
-EndProject
-Project("$project_type") = "$mod.Tests", "Source\\$mod.Tests\\$mod.Tests.csproj", "$tests_guid"
-EndProject
-Global
-	GlobalSection(SolutionConfigurationPlatforms) = preSolution
-		Debug|Any CPU = Debug|Any CPU
-		Release|Any CPU = Release|Any CPU
-	EndGlobalSection
-	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		$main_guid.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		$main_guid.Debug|Any CPU.Build.0 = Debug|Any CPU
-		$main_guid.Release|Any CPU.ActiveCfg = Release|Any CPU
-		$main_guid.Release|Any CPU.Build.0 = Release|Any CPU
-		$tests_guid.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		$tests_guid.Debug|Any CPU.Build.0 = Debug|Any CPU
-		$tests_guid.Release|Any CPU.ActiveCfg = Release|Any CPU
-	EndGlobalSection
-	GlobalSection(SolutionProperties) = preSolution
-		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(ExtensibilityGlobals) = postSolution
-		SolutionGuid = $(new_guid)
-	EndGlobalSection
-EndGlobal
+cat >"$mod.slnx" <<EOF
+<Solution>
+  <Project Path="Source/$mod.Tests/$mod.Tests.csproj">
+    <Build Solution="Release|*" Project="false" />
+  </Project>
+  <Project Path="Source/$mod/$mod.csproj" />
+</Solution>
 EOF
 
 # --- C# ---

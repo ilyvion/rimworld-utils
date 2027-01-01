@@ -34,8 +34,9 @@ def step(name):
     return found
 
 
-def run_step(name, dotnet_status=0, **inputs):
-    """Runs a step's script; returns its exit code and the arguments of each dotnet call."""
+def run_step(name, dotnet_status=0, files=None, **inputs):
+    """Runs a step's script, in a mod with only the given files if there are any; returns its exit code and
+    the arguments of each dotnet call."""
     values = {f"inputs.{key}": spec.get("default", "") for key, spec in INPUTS.items()}
     values["inputs.mod_name"] = "Mod"
     values["steps.supported_versions.outputs.versions"] = VERSIONS
@@ -54,10 +55,18 @@ def run_step(name, dotnet_status=0, **inputs):
             f"exit {dotnet_status}\n"
         )
         dotnet.chmod(0o755)
+        mod = None
+        if files:
+            mod = Path(folder, "mod")
+            mod.mkdir()
+            for file in files:
+                Path(mod, file).touch()
+            Path(folder, "rimworld-utils").symlink_to(ROOT)
         env = {key: expand(value) for key, value in step(name).get("env", {}).items()}
         status = subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
             + [expand(step(name)["run"])],
+            cwd=mod,
             # The steps leave the temporary files they make to GitHub to delete.
             env={**os.environ, **env, "PATH": f"{folder}:{os.environ['PATH']}", "TMPDIR": folder},
             stdout=subprocess.DEVNULL,
@@ -92,6 +101,20 @@ class BuildMod(unittest.TestCase):
     def test_failed_build_fails_the_step(self):
         status, _ = run_step("Build Mod", dotnet_status=1)
         self.assertNotEqual(status, 0)
+
+
+class SolutionFile(unittest.TestCase):
+    def test_the_slnx_is_used_if_there_is_one_and_else_the_sln(self):
+        for name in ("Find ilyvion.Laboratory Location", "Build Mod"):
+            for files, used in (
+                (["Mod.sln"], "Mod.sln"),
+                (["Mod.sln", "Mod.slnx"], "Mod.slnx"),
+                (["Mod.slnx"], "Mod.slnx"),
+            ):
+                with self.subTest(step=name, files=files):
+                    status, calls = run_step(name, files=files)
+                    self.assertEqual(status, 0)
+                    self.assertEqual([call[-1] for call in calls], [used, used])
 
 
 class InputsInScripts(unittest.TestCase):

@@ -15,7 +15,7 @@ If `--file <filename>` is present, extract the filename that follows it and stor
 
 ## Context
 
-This is a RimWorld mod. It may be organized as a single source project or split across several (e.g. a core project plus separate projects for individual features or integrations with other mods). Discover the actual project layout under `Source/` (or wherever the `.sln` points) before searching — don't assume names or a specific count of projects.
+This is a RimWorld mod. It may be organized as a single source project or split across several (e.g. a core project plus separate projects for individual features or integrations with other mods). Discover the actual project layout under `Source/` (or wherever the solution points) before searching — don't assume names or a specific count of projects.
 
 A dev-only test project (conventionally `<ModName>.Tests`) may already exist, run in-process/in-game via the sibling **RimTest Redux** mod or via **DevTools** (SmashPhil). `docs/tests.md`, in the shared directory that the top of `CLAUDE.md` names, says how to tell which, and documents the test-writing mechanics (the Debug-only build split, `InternalsVisibleTo` and extraction patterns, etc.). **Read it before doing anything else** — it's required background, not optional reading.
 

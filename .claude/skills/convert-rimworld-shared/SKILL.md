@@ -34,7 +34,7 @@ Project" launch configuration in VS Code must be able to launch the game against
 
 Determine, from the current `.csproj`/`Directory.Build.props`/source files:
 
-- **Mod name** — matches the `.sln` file name and the main `AssemblyName`.
+- **Mod name** — matches the solution's file name (`.slnx` or `.sln`) and the main `AssemblyName`.
 - **Supported RimWorld versions** — look for per-version folders (`1.3/`, `1.4/`, `1.5/`,
   `1.6/`, `1.7/`, ...) and/or `Krafs.Rimworld.Ref` version conditions in the `.csproj`(s).
 - **Sub-projects** — a main project plus any interop/integration projects (e.g.
@@ -131,7 +131,8 @@ EXTRA_RW_1_6_FILES=(...)
 EXTRA_RW_1_5_FILES=(...)
 ```
 
-`MOD_NAME` must match the `.sln` name. Only include `EXTRA_*` arrays this project actually
+`MOD_NAME` must match the solution's name. If that is a `.sln`, convert it with
+`dotnet sln <ModName>.sln migrate`, and delete the `.sln`. Only include `EXTRA_*` arrays this project actually
 needs. `../rimworld-utils/build_config.example.sh` describes every variable. A named file that
 doesn't exist gives a warning, not an error.
 
@@ -269,7 +270,7 @@ inputs). Also add the `steam-description.yml` and `withdraw-release.yml` that
 
 The workflows read the RimWorld versions to build and ship from `About/About.xml`'s
 `<supportedVersions>`. Don't pass `rw_versions`; it is deprecated and makes the workflows emit a
-warning. `build_mod.yml` builds `<mod_name>.sln` on Ubuntu (not Windows) with the .NET SDK it
+warning. `build_mod.yml` builds `<mod_name>.slnx` on Ubuntu (not Windows) with the .NET SDK it
 sets up, and uploads only the version folders, the fixed files listed in step 1, `extra_files`
 and `license_files`.
 
@@ -403,7 +404,7 @@ frontend, generating files) goes into a composite action in the matching hook:
   version: the default is 1.7 unless `.vscode/build_config.sh` sets another, even when the mod
   doesn't support 1.7 yet (`/update-rimworld-version`, which only the user can start, adds 1.7 support).
 - If this project has a `<ModName>.Tests` project (RimTest Redux- or DevTools-based), confirm that the
-  `.sln` still has no `Release|Any CPU.Build.0` line for it, which keeps it out of releases.
+  solution has `<Build Solution="Release|*" Project="false" />` for it, which keeps it out of releases.
 
 Do not commit anything, here or in step 8. Summarize the changes, for the user to review and commit.
 

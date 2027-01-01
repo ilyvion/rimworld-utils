@@ -94,7 +94,7 @@ class NewMod(unittest.TestCase):
             with self.subTest(file=str(path.relative_to(self.mod))):
                 text = path.read_text("utf-8")
                 self.assertNotIn("RealisticOrbitalTrade", text)
-                if path.suffix in (".xml", ".csproj", ".props", ".targets"):
+                if path.suffix in (".xml", ".csproj", ".props", ".slnx", ".targets"):
                     ET.fromstring(text.encode("utf-8"))
         about = ET.fromstring(self.read("About/About.xml").encode("utf-8"))
         self.assertEqual(about.findtext("packageId"), f"ilyvion.{NAME}")
@@ -108,7 +108,7 @@ class NewMod(unittest.TestCase):
         check = ET.fromstring(self.read("Common/Defs/VersionCheck.xml").encode("utf-8"))[0]
         self.assertEqual(check.findtext("modName"), "Chain of 2nd Command")
         self.assertTrue(self.read("README.md").startswith("# Chain of 2nd Command\n"))
-        self.assertTrue((self.mod / "ChainOf2ndCommand.sln").is_file())
+        self.assertTrue((self.mod / "ChainOf2ndCommand.slnx").is_file())
         self.assertIn("https://github.com/ilyvion/chain-of-2nd-command", output)
         self.assertEqual([path for path in self.mod.rglob("* *") if not path.is_symlink()], [])
 
@@ -123,21 +123,36 @@ class NewMod(unittest.TestCase):
 
     def test_the_projects_that_the_solution_names_exist(self):
         self.run_script(NAME)
-        projects = re.findall(
-            r'^Project\(.*?\) = ".*?", "(.*?)", "(\{.*?\})"$', self.read(f"{NAME}.sln"), re.M
+        projects = [project.get("Path") for project in ET.fromstring(self.read(f"{NAME}.slnx"))]
+        self.assertEqual(len(set(projects)), 2)
+        for project in projects:
+            self.assertTrue((self.mod / project).is_file(), project)
+
+    def built_projects(self, configuration):
+        """The projects that MSBuild runs a target in for a configuration of the solution."""
+        names = self.base / f"built-{configuration}"
+        targets = self.base / "report.targets"
+        targets.write_text(
+            '<Project><Target Name="Report"><WriteLinesToFile '
+            f'File="{names}" Lines="$(MSBuildProjectName)" /></Target></Project>',
+            "utf-8",
         )
-        self.assertEqual(len(projects), 2)
-        for project, _ in projects:
-            self.assertTrue((self.mod / project.replace("\\", "/")).is_file(), project)
-        self.assertNotEqual(projects[0][1], projects[1][1])
+        result = subprocess.run(
+            [
+                "dotnet", "msbuild", f"{NAME}.slnx", "-target:Report", f"-p:Configuration={configuration}",
+                f"-p:CustomAfterMicrosoftCommonTargets={targets}", "-p:RimWorldVersion=1.7",
+            ],
+            cwd=self.mod,
+            capture_output=True,
+            text=True,
+        )  # fmt: skip
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return set(names.read_text("utf-8").split())
 
     def test_a_release_build_skips_the_tests(self):
         self.run_script(NAME)
-        solution = self.read(f"{NAME}.sln")
-        guids = dict(re.findall(r'^Project\(.*?\) = "(.*?)", ".*?", "(.*?)"$', solution, re.M))
-        self.assertIn(f"{guids[NAME]}.Release|Any CPU.Build.0", solution)
-        self.assertIn(f"{guids[NAME + '.Tests']}.Debug|Any CPU.Build.0", solution)
-        self.assertNotIn(f"{guids[NAME + '.Tests']}.Release|Any CPU.Build.0", solution)
+        self.assertEqual(self.built_projects("Debug"), {NAME, f"{NAME}.Tests"})
+        self.assertEqual(self.built_projects("Release"), {NAME})
 
     def test_paths_in_the_test_project_are_complete(self):
         self.run_script(NAME)

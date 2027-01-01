@@ -16,7 +16,10 @@ echo "<Project><Import Project=\"$root/Common.props\" /></Project>" >"$base/Dire
 echo "<Project><Import Project=\"$root/Common.targets\" /></Project>" >"$base/Directory.Build.targets"
 echo '<Project Sdk="Microsoft.NET.Sdk" />' >"$base/Source/Mod/Mod.csproj"
 cd "$base/Source/Mod" || exit 1
-(cd "$base" && dotnet new sln --name Mod --format sln && dotnet sln add Source/Mod) >/dev/null || exit 1
+for format in sln slnx; do
+    (cd "$base" && dotnet new sln --name Mod --format "$format" && dotnet sln "Mod.$format" add Source/Mod) \
+        >/dev/null || exit 1
+done
 
 failed=0
 # Reports whether the command before it succeeded.
@@ -42,8 +45,10 @@ refused() { rg -q "error RWVERSION: .*RimWorld $1" <<<"$output" && ! rg -q 'erro
 for version in 1.2 1.8 1.10; do
     ! target Mod.csproj Restore "$version" && refused "$version"
     check "restoring a project for $version fails and names the version"
-    ! target "$base/Mod.sln" Restore "$version" && refused "$version"
-    check "restoring a solution for $version fails and names the version"
+    for format in sln slnx; do
+        ! target "$base/Mod.$format" Restore "$version" && refused "$version"
+        check "restoring a .$format for $version fails and names the version"
+    done
     ! target Mod.csproj Build "$version" && refused "$version"
     check "building for $version fails and names the version"
 done

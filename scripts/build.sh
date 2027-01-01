@@ -21,7 +21,7 @@
 #
 # Configuration is loaded from .vscode/build_config.sh.
 # The script expects the following variables to be set:
-# - MOD_NAME: Name of the mod (required)
+# - MOD_NAME: Name of the mod (required). $MOD_NAME.slnx is built, or $MOD_NAME.sln if there is none.
 # - CONFIGURATION: Build configuration (optional, default: Debug)
 # - TARGET: Mod folder to install into (optional, default: Mods/$MOD_NAME in the Flatpak Steam RimWorld install)
 # - RIMWORLD_VERSION: Version of RimWorld (optional, default: 1.7; the first command line argument, when given, takes precedence)
@@ -238,10 +238,12 @@ build_solution() {
                 ! -path '*/PublicizedAssemblies/*' ! -path './.git/*' -print -delete
             ;;
     esac
+    local solution="$MOD_NAME.slnx"
+    [[ -e "$solution" ]] || solution="$MOD_NAME.sln"
     dotnet build --configuration "$CONFIGURATION" \
         --property "RimWorldVersion=$RIMWORLD_VERSION" \
         "${OBJ_DIR_PROPERTY[@]}" \
-        "$MOD_NAME.sln"
+        "$solution"
 }
 with_build_lock build_solution
 [[ "$MODE" != release ]] || exit 0

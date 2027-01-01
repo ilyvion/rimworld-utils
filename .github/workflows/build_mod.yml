@@ -6,7 +6,7 @@ on:
         inputs:
             mod_name:
                 type: "string"
-                description: "Name of the mod (used for solution and artifact names)"
+                description: "Name of the mod (used for the artifact name, and the solution's, which is <mod_name>.slnx, or <mod_name>.sln if there is none)"
                 required: true
             rw_versions:
                 type: "string"
@@ -177,6 +177,8 @@ jobs:
                   PROJECT_DEPENDENCIES_BASE_PATH: ${{ inputs.project_dependencies_base_path }}
                   STEAM_WORKSHOP_FOLDER_PATH: ${{ inputs.steam_workshop_folder_path }}
               run: |
+                  solution="$MOD_NAME.slnx"
+                  [ -e "$solution" ] || solution="$MOD_NAME.sln"
                   references_file=$(mktemp)
                   mapfile -t rw_versions <<< "$SUPPORTED_VERSIONS"
                   for rw_version in "${rw_versions[@]}"; do
@@ -190,7 +192,7 @@ jobs:
                     --property "ProjectDependenciesBasePath=$PROJECT_DEPENDENCIES_BASE_PATH"\
                     --property "RimWorldSteamWorkshopFolderPath=$STEAM_WORKSHOP_FOLDER_PATH"\
                     --property "Configuration=$SOLUTION_CONFIGURATION" \
-                    "$MOD_NAME.sln"
+                    "$solution"
                   done
 
                   # <repo>/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj -> <repo>
@@ -246,6 +248,8 @@ jobs:
                   PROJECT_DEPENDENCIES_BASE_PATH: ${{ inputs.project_dependencies_base_path }}
                   STEAM_WORKSHOP_FOLDER_PATH: ${{ inputs.steam_workshop_folder_path }}
               run: |
+                  solution="$MOD_NAME.slnx"
+                  [ -e "$solution" ] || solution="$MOD_NAME.sln"
                   options=()
                   if [ "$WARNINGS_AS_ERRORS" = "true" ]; then
                     options+=(-warnaserror)
@@ -259,7 +263,7 @@ jobs:
                     --property "RimWorldSteamWorkshopFolderPath=$STEAM_WORKSHOP_FOLDER_PATH"\
                     --property "BuiltModPath=$PWD" \
                     --configuration "$SOLUTION_CONFIGURATION" \
-                    "$MOD_NAME.sln"
+                    "$solution"
                   done
 
             - name: Post-Build Mod Hook

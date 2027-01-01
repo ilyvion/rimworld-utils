@@ -49,7 +49,7 @@ Files of its own:
 
 | File | Purpose |
 | --- | --- |
-| `<ModName>.sln` | What the scripts and workflows build. A `.Tests` project has no `Release\|Any CPU.Build.0` line, so releases don't contain it. |
+| `<ModName>.slnx`, or `<ModName>.sln` if there is none | What the scripts and workflows build. It turns a `.Tests` project off for Release, as [tests.md](docs/tests.md#the-in-game-test-project) describes, so releases don't contain it. |
 | `Directory.Build.props` | Imports `Common.props`, and sets the options below and the version |
 | `Directory.Build.targets` | Imports `Common.targets` |
 | `.vscode/build_config.sh` | Settings for the scripts. [build_config.example.sh](build_config.example.sh) describes all of them; only `MOD_NAME` is required. |

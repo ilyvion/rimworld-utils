@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 UTILS = Path(__file__).resolve().parents[2]
@@ -179,6 +180,12 @@ class RunDevToolsTests(unittest.TestCase):
     def test_only_the_named_version_runs(self):
         self.run_script("1.6")
         self.assertEqual(self.events(), ["building 1.6", "started 1.6", "exited 1.6"])
+
+    def test_the_solution_has_the_test_project(self):
+        self.run_script("1.7")
+        solution = self.base / f"built-1.7/{MOD}.slnx"
+        [project] = ET.fromstring(solution.read_text("utf-8"))
+        self.assertTrue((solution.parent / project.get("Path")).is_file())
 
     def test_the_project_compiles_the_tests_with_what_they_need(self):
         self.run_script()
