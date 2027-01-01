@@ -1,1 +1,22 @@
 a77122be5a41077ee8be45ac383f0c962170e9f8
+
+# csharpier formatting of the TaggedUnions projects: only line breaks, indentation and blank lines
+67894e5e7e8a6c31394339d8a21356c3a52d4f1b
+
+# Changes the list marker that link_originals.sh writes to a README, which is its output and not its
+# layout
+# 93861a18a3aebd96cc273e23d0ab289c2293e5bf
+
+# Lint fixes for actionlint and shellcheck in the mod workflows, without a change in what they do
+278f1184fd7868209d66eb9302ab4f3d2223ee15
+
+# Mostly moves scripts to scripts/, but also changes how they find the project and which mods they
+# check
+# 29e6a9179a3f784abaf1b475dc773915e89aa9bc
+
+# Moves shared code to scripts/lib.sh, replaces grep with rg and changes how release markers and
+# configs are read
+# 85c52edfc848ce4269a57755336439b4413c84e7
+
+# Moves the guides to docs/ and updates the paths that name them
+ce4fe56895b2abd95b25269a9fd400c709558811
