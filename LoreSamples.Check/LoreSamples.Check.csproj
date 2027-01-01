@@ -20,4 +20,12 @@
         <Compile Include="$(LoreSamplesFolder)*.cs" />
     </ItemGroup>
     <Import Project="$(LoreSamplesFolder)Publicize.props" />
+    <!-- For PatchCheck, which looks for the samples' patch targets in them -->
+    <Target Name="ListReferences" AfterTargets="Build">
+        <WriteLinesToFile
+            File="$(OutDir)references.txt"
+            Lines="@(ReferencePathWithRefAssemblies)"
+            Overwrite="true"
+        />
+    </Target>
 </Project>

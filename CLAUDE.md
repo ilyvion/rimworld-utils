@@ -31,12 +31,12 @@ Run only what covers the change, and run independent checks at the same time. `s
 
 | Changed | Check |
 | --- | --- |
-| `AssetPackBaker/`, `HarmonyCheck/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `TaggedUnions/` | `dotnet test <Name>.Tests`; for `EquatableArray.cs` and `IsExternalInit.cs` in `LanguageDataGenerator/` and `IncrementalCaching.cs` in its tests, also `dotnet test TaggedUnions.Tests`, which compiles them too |
+| `AssetPackBaker/`, `HarmonyCheck/`, `LaboratoryVersionAnalyzer/`, `LanguageDataGenerator/`, `PatchCheck/`, `TaggedUnions/` | `dotnet test <Name>.Tests`; for `EquatableArray.cs` and `IsExternalInit.cs` in `LanguageDataGenerator/` and `IncrementalCaching.cs` in its tests, also `dotnet test TaggedUnions.Tests`, which compiles them too |
 | `AssetPackBaker/`, `AssetPackBaker.GameCheck/`, or an update of the installed game | `scripts/check_asset_pack_baker.sh`, which compares AssetPackBaker's packs with the installed game's, and `dotnet test AssetPackBaker.Tests` |
 | `scripts/check_asset_pack_baker.sh` | `scripts/asset-pack-baker-tests/test_check_asset_pack_baker.py`, and run it |
 | `scripts/run_on_game_runtime.sh`, `GameRuntime/`, or an update of the installed game or Harmony mod | `scripts/game-runtime-tests/test_run_on_game_runtime.py`, on a computer with the game: without it, the test that uses the game's runtime is skipped. For a change to the script or `GameRuntime/`, also the row below, whose script uses them |
 | `scripts/run_unit_tests.sh`, `UnitTestRunner/`, or the version of xunit in `UnitTests.csproj.template` | `scripts/unit-tests-tests/test_run_unit_tests.py` (the tests on the game's runtime are skipped without the game), `scripts/build-tests/test_build_lock.py`, `scripts/bump-version-tests/full_suite.sh`, and run `scripts/run_unit_tests.sh` in a mod with a `UnitTests` project, such as PowerDiode |
-| `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all seven |
+| `Directory.Build.props` (shared settings of the `*.Tests` projects) | `dotnet test <Name>.Tests` for all of them, which `scripts/test_tools.sh dotnet` runs |
 | `TestKit/`, `TestKit.Check/`, or the `UseTestKit` items in `Common.props` | `scripts/check_testkit.sh`, which builds the kit for 1.6 and 1.7 with and without the Laboratory, and `dotnet test TestKit.Tests`, which runs the parts that need no game. For a change to what a scene does in the game, also a filtered test run of a mod that covers it, from its root (PowerDiode's `TestSceneDisposeTests`, the Laboratory's `SettingsInSceneTests`) |
 | `scripts/bump_version.sh`, `scripts/bump_reminder.sh`, `scripts/bump_check_note.sh`, `scripts/bump_check_lib.sh`, `.claude/skills/bump-check-rimbridge/rimbridge.sh` | Every test script in `scripts/bump-version-tests/` except `common.sh`, which they source |
 | `.claude/skills/bump-check-full-suite/full_suite.sh` | `scripts/bump-version-tests/full_suite.sh`, and run its `plan`, which changes nothing, in one mod |
@@ -78,7 +78,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_devtools_docs.py` | `scripts/devtools-docs-tests/test_check_devtools_docs.py` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` runs in its `testkit` group |
-| `scripts/check_lore_samples.py` | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
+| `scripts/check_lore_samples.py`, or how `PatchCheck/` is run | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
 | `scripts/run_devtools_tests.sh` | `scripts/devtools-tests-tests/test_run_devtools_tests.py`, and run it |
 | `scripts/setup_games.py` | `scripts/setup-games-tests/test_setup_games.py` |

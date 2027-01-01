@@ -89,8 +89,12 @@ class CheckLoreSamplesTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def read_builds(self):
+    def read_calls(self):
         return (self.base / "calls").read_text().splitlines()
+
+    def read_builds(self):
+        """The builds of the samples, without the calls for PatchCheck."""
+        return [line for line in self.read_calls() if "LoreSamples.Check.csproj" in line]
 
     def run_check(self, *args, **options):
         process = self.start_check(*args, **options)
@@ -166,6 +170,46 @@ if (x)
             with self.subTest(version):
                 self.assertEqual(1, self.run_check(FAIL=f"RimWorldVersion={version}").returncode)
                 self.assertEqual(2, len(self.builds))
+
+    def patch_checks(self):
+        return [line for line in self.read_calls() if "PatchCheck.dll" in line]
+
+    def test_the_patches_of_both_versions_are_checked_against_their_own_references(self):
+        self.assertEqual(0, self.run_check().returncode)
+        tool = self.repo / "PatchCheck/bin/lore-samples-check/without-laboratory/PatchCheck.dll"
+        samples = self.repo / "LoreSamples.Check/bin/without-laboratory"
+        self.assertEqual(
+            [
+                f"{tool} {samples}/{version}/LoreSamples.Check.dll {samples}/{version}/references.txt"
+                for version in ("1.6", "1.7")
+            ],
+            self.patch_checks(),
+        )
+
+    def test_a_wrong_patch_fails_the_run_and_the_other_version_is_still_checked(self):
+        for version in ("1.6", "1.7"):
+            with self.subTest(version):
+                self.assertEqual(1, self.run_check(FAIL=f"{version}/references.txt").returncode)
+                self.assertEqual(2, len(self.patch_checks()))
+
+    def test_only_versions_that_compiled_have_their_patches_checked(self):
+        self.run_check(FAIL="RimWorldVersion=1.6")
+        (check,) = self.patch_checks()
+        self.assertIn("/1.7/references.txt", check)
+
+    def test_a_failed_build_of_patch_check_fails_the_run(self):
+        result = self.run_check(FAIL="PatchCheck.csproj")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("PatchCheck doesn't build", result.stderr)
+        self.assertEqual([], self.patch_checks())
+
+    def test_each_variant_builds_patch_check_in_folders_of_its_own(self):
+        self.write("ilyvion.Laboratory/Source/ilyvion.Laboratory/ilyvion.Laboratory.csproj", "")
+        for variant, args in (("without-laboratory", ()), ("with-laboratory", ("--with-laboratory",))):
+            self.run_check(*args)
+            (build,) = (line for line in self.read_calls() if "PatchCheck.csproj" in line)
+            self.assertIn(f"BaseIntermediateOutputPath=obj/lore-samples-check/{variant}/", build)
+            self.assertIn(f"OutDir={self.repo}/PatchCheck/bin/lore-samples-check/{variant}/", build)
 
     def test_with_laboratory_needs_its_checkout(self):
         result = self.run_check("--with-laboratory")

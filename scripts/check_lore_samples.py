@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compiles the C# samples in rimworld-utils' lore/ for RimWorld 1.6 and 1.7.
+"""Compiles the C# samples in rimworld-utils' lore/ for RimWorld 1.6 and 1.7, and checks their Harmony patches.
 
 Usage: scripts/check_lore_samples.py [--with-laboratory]
 
@@ -15,13 +15,17 @@ contain are used in the build.
 
 A sample that needs ilyvion's Laboratory stands in '#if USE_LABORATORY' and is only compiled with
 --with-laboratory, which needs the checkout in ../ilyvion.Laboratory. All output goes to
-LoreSamples.Check/bin/, LoreSamples.Check/obj/samples/ and the projects' obj/lore-samples-check/, in folders
-of its own for each variant, so a run with the option and one without can overlap. With the option, compiling waits
-until no other script is compiling a mod (build_lock_lib.sh). The compiler's warnings are errors, and errors
-name the line in lore/. Analyzers don't run.
+LoreSamples.Check/bin/, LoreSamples.Check/obj/samples/, PatchCheck/bin/lore-samples-check/ and the projects'
+obj/lore-samples-check/, in folders of its own for each variant, so a run with the option and one without can
+overlap. With the option, compiling waits until no other script is compiling a mod (build_lock_lib.sh). The
+compiler's warnings are errors, and errors name the line in lore/. Analyzers don't run.
 
-Exit codes: 0 every sample compiled; 1 a sample didn't compile, or isn't used exactly once; 2 usage error
-or a missing checkout.
+PatchCheck then looks for the methods that the compiled samples patch or look up with AccessTools in the
+reference assemblies, and compares the patches' parameter names with theirs. It runs no sample, and lists
+the targets that are only known at runtime as 'not checked'.
+
+Exit codes: 0 every sample compiled and its patches fit; 1 a sample didn't compile, has a wrong patch or
+isn't used exactly once, or PatchCheck failed; 2 usage error or a missing checkout.
 """
 
 import re
@@ -169,10 +173,45 @@ def build(root, variant):
     # Both builds of ilyvion.Laboratory unpack its last release into the same folder.
     with ThreadPoolExecutor(max_workers=1 if with_laboratory else len(VERSIONS)) as pool:
         results = list(pool.map(build_version, VERSIONS))
+    compiled = []
     for version, result in zip(VERSIONS, results, strict=True):
         print(f"== Samples in lore/ for RimWorld {version}, {variant}")
+        print(result.stdout, end="", flush=True)
+        if result.returncode == 0:
+            compiled.append(version)
+    return compiled
+
+
+def check_patches(root, variant, versions):
+    """Returns whether the Harmony patches in the samples compiled for these versions fit the game."""
+    output = root / "PatchCheck" / "bin" / "lore-samples-check" / variant
+    result = subprocess.run(
+        [
+            "dotnet",
+            "build",
+            root / "PatchCheck" / "PatchCheck.csproj",
+            "--nologo",
+            "--property",
+            f"BaseIntermediateOutputPath=obj/lore-samples-check/{variant}/",
+            "--property",
+            f"OutDir={output}/",
+        ],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+        check=False,
+    )
+    if result.returncode != 0:
         print(result.stdout, end="")
-    return all(result.returncode == 0 for result in results)
+        print("PatchCheck doesn't build, so the samples' patches weren't checked.", file=sys.stderr)
+        return False
+    fits = True
+    for version in versions:
+        samples = root / "LoreSamples.Check" / "bin" / variant / version
+        print(f"== Patches in the samples for RimWorld {version}, {variant}", flush=True)
+        command = ["dotnet", output / "PatchCheck.dll", samples / "LoreSamples.Check.dll", samples / "references.txt"]
+        fits &= subprocess.run(command, cwd=root, check=False).returncode == 0
+    return fits
 
 
 def main(args):
@@ -192,7 +231,9 @@ def main(args):
     generator.generate(root / "LoreSamples.Check" / "obj" / "samples" / variant)
     for problem in generator.problems:
         print(problem, file=sys.stderr)
-    return 0 if build(root, variant) and not generator.problems else 1
+    compiled = build(root, variant)
+    fits = not compiled or check_patches(root, variant, compiled)
+    return 0 if len(compiled) == len(VERSIONS) and fits and not generator.problems else 1
 
 
 if __name__ == "__main__":
