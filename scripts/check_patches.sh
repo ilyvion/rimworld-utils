@@ -19,6 +19,8 @@
 # For a lookup that is meant to find nothing on some versions, name them in a comment on the line above the
 # statement: // PatchCheck: missing on 1.4, 1.5
 #
+# Compiling PatchCheck waits until no other script is compiling a mod (build_lock_lib.sh).
+#
 # Exit codes:
 #   0  no errors, or the mod has no code
 #   1  there are errors
@@ -65,9 +67,7 @@ if [[ ${#versions[@]} -eq 0 ]]; then
     exit 2
 fi
 
-project="$UTILS_DIR/PatchCheck/PatchCheck.csproj"
-if ! build_output="$(with_build_lock dotnet build "$project" --configuration Release -nologo 2>&1)"; then
-    echo "$build_output" >&2
+if ! build_tool "$UTILS_DIR/PatchCheck/PatchCheck.csproj"; then
     echo "Can't check: PatchCheck doesn't build." >&2
     exit 2
 fi

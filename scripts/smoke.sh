@@ -14,7 +14,7 @@
 #   VERSION     1.3 to 1.6; default: the versions before 1.6 in About/About.xml's <supportedVersions>.
 #               For 1.7 and later, use DevTools (run_tests.sh).
 #   --timeout   How long each version's game may run (default 240). The build, which waits while
-#               another mod is being installed or started, doesn't count.
+#               another mod is being compiled, installed or started, doesn't count.
 #   --wait      How long to wait, before the first version, while another mod's game is running
 #               (default 240; 0: not at all). Other mods' games then wait until the last version is done.
 #
@@ -50,6 +50,8 @@ PROJECT_DIR="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "$SCRIPT")")")"
 # shellcheck source=launch_lib.sh
 source "$UTILS_DIR/scripts/launch_lib.sh"
+# shellcheck source=build_lock_lib.sh
+source "$UTILS_DIR/scripts/build_lock_lib.sh"
 require_rg
 
 TIMEOUT=240
@@ -144,6 +146,15 @@ clean_up() {
 trap clean_up EXIT
 trap 'exit 130' INT TERM
 
+# Builds the helper mod's assembly for the version in $1. Only the build's own output goes to the log, so
+# that with_build_lock's message about waiting is shown.
+build_helper() {
+    dotnet build "$UTILS_DIR/SmokeTest/SmokeTest.csproj" --configuration Release --nologo \
+        --verbosity quiet --property "RimWorldVersion=$1" \
+        --property "BaseIntermediateOutputPath=obj/$1/" \
+        --output "$HELPER_MOD/Assemblies" >"$SAVE_DIR/helper-build.log" 2>&1
+}
+
 # Makes the save data folder in SAVE_DIR and installs the helper mod, for the version in $1.
 prepare() {
     local version=$1
@@ -182,10 +193,7 @@ EOF
     HELPER_MOD="$mods_dir/$MOD_NAME.SmokeTest"
     rm -rf -- "$HELPER_MOD"
     mkdir -p "$HELPER_MOD/About" "$HELPER_MOD/Assemblies"
-    if ! without_game_lock dotnet build "$UTILS_DIR/SmokeTest/SmokeTest.csproj" --configuration Release --nologo \
-        --verbosity quiet --property "RimWorldVersion=$version" \
-        --property "BaseIntermediateOutputPath=obj/$version/" \
-        --output "$HELPER_MOD/Assemblies" >"$SAVE_DIR/helper-build.log" 2>&1; then
+    if ! without_game_lock with_build_lock build_helper "$version"; then
         cat "$SAVE_DIR/helper-build.log" >&2
         return 1
     fi

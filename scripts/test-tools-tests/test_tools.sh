@@ -92,6 +92,21 @@ check "the dotnet group builds with the build lock, and with warnings as errors"
 [[ "${calls[1]:-}" == "dotnet test "*" --no-build "*"(lock free)" ]]
 check "the dotnet group's tests run without the build lock and build nothing"
 
+mkdir "$repo/Some.Tests"
+touch "$repo/Some.Tests/Some.Tests.csproj"
+run "$repo/scripts/test_tools.sh" Some.Tests
+mapfile -t calls <"$CALLS"
+exited 0 && [[ ${#calls[@]} == 2 && "${calls[0]}" == "dotnet build Some.Tests/"*" -warnaserror "*"(lock held)" \
+    && "${calls[1]}" == "dotnet test Some.Tests/"*" --no-build "*"(lock free)" ]]
+check "a named test project is the only thing that is built, with the build lock, and tested"
+FAIL="test" run "$repo/scripts/test_tools.sh" Some.Tests
+exited 1 && printed "FAIL  "
+check "a failed test of a named test project fails the run"
+run "$repo/scripts/test_tools.sh" Other.Tests
+exited 4 && printed "Other.Tests" && [ ! -s "$CALLS" ]
+check "a test project that doesn't exist is a usage error"
+rm -r "$repo/Some.Tests"
+
 FAIL=build run "$repo/scripts/test_tools.sh" dotnet
 exited 1 && ! called "dotnet test"
 check "a failed build fails the dotnet group without running old tests"

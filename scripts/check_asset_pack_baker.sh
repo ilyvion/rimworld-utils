@@ -14,6 +14,8 @@
 # The game encodes textures on the GPU if it has one, and the packs are compared with what it bakes without
 # one. .psd and .obj files are left out, since their bake is known to differ.
 #
+# Compiling waits until no other script is compiling a mod (build_lock_lib.sh).
+#
 # STEAM_COMMON in the environment is the Steam install's steamapps/common folder (default: the Flatpak
 # Steam's).
 #
@@ -37,6 +39,8 @@ case "${1:-}" in
 esac
 
 utils="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)" || exit 2
+# shellcheck source=scripts/build_lock_lib.sh
+source "$utils/scripts/build_lock_lib.sh" || exit 2
 game="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}/RimWorld"
 if [[ ! -f "$game/Waylith.dll" || ! -f "$game/Version.txt" ]]; then
     echo "Can't compare: RimWorld 1.7 isn't installed in $game." >&2
@@ -44,9 +48,7 @@ if [[ ! -f "$game/Waylith.dll" || ! -f "$game/Version.txt" ]]; then
 fi
 version="$(tr -d '\357\273\277\r\n' <"$game/Version.txt")"
 
-if ! build_output="$(dotnet build "$utils/AssetPackBaker.GameCheck/AssetPackBaker.GameCheck.csproj" \
-    --configuration Release -nologo 2>&1)"; then
-    echo "$build_output" >&2
+if ! build_tool "$utils/AssetPackBaker.GameCheck/AssetPackBaker.GameCheck.csproj"; then
     echo "Can't compare: AssetPackBaker.GameCheck doesn't build." >&2
     exit 2
 fi

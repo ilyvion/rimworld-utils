@@ -29,8 +29,8 @@ If they differ, find the cause in the game's code (decompiler aliases `waylith17
 | Header, or the order of the blocks' bytes | `Waylith.Graphics.Textures.DdsFile`, `Waylith.Graphics.Textures.BlockCompression.Bc7StreamSplit` | `../DdsWriter.cs`, `Bc7StreamSplit.cs` |
 
 To replace a file in this folder, decompile the type, move it into the `AssetPackBaker.Waylith` namespace and
-make it internal. Then format it, build with no warnings, and run the script and `dotnet test
-AssetPackBaker.Tests`. If the game credits other sources for its encoders by then, update the notices below.
+make it internal. Then format it, build with no warnings, and run the script and
+`scripts/test_tools.sh AssetPackBaker.Tests`. If the game credits other sources for its encoders by then, update the notices below.
 
 ## Basis Universal (Apache License 2.0)
 

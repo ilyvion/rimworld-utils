@@ -4,10 +4,13 @@
 Usage: scripts/smoke-tests/test_smoke.py
 """
 
+import fcntl
 import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -321,6 +324,31 @@ class Smoke(unittest.TestCase):
             if result.returncode == 0:
                 break
         self.assert_exits(result, 0)
+
+    def test_the_helper_mods_build_waits_for_another_build_and_says_so(self):
+        lock_file = self.write(self.base / "home/.cache/rimworld-utils/build-lock", "/another/mod\n")
+        log = self.mod / ".savedatafolder/smoke/1.5/helper-build.log"
+        helper = self.mods / "Mod.SmokeTest/Assemblies"
+        built_early = []
+
+        def release_later(lock):
+            deadline = time.monotonic() + 60
+            while not helper.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            time.sleep(1)  # Time for a build that doesn't wait.
+            built_early.append((helper / "SmokeTest.dll").exists())
+            lock.close()
+
+        lock = open(lock_file, "a")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        releaser = threading.Thread(target=release_later, args=(lock,))
+        releaser.start()
+        result = self.smoke("1.5")
+        releaser.join()
+        self.assert_exits(result, 0)
+        self.assertEqual(built_early, [False])
+        self.assertIn("Waiting for another build to finish: /another/mod\n", result.stderr)
+        self.assertEqual(log.read_text(), "")
 
     def test_nothing_starts_when_something_is_missing(self):
         self.write(self.mod / "broken", "")

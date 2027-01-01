@@ -30,7 +30,8 @@ class CheckAssetPackBakerTests(unittest.TestCase):
         self.write("bin/dotnet", FAKE_DOTNET)
         (self.base / "bin/dotnet").chmod(0o755)
         (self.repo / "scripts").mkdir()
-        shutil.copy(SCRIPT, self.repo / "scripts")
+        for script in (SCRIPT, SCRIPT.with_name("build_lock_lib.sh")):
+            shutil.copy(script, self.repo / "scripts")
 
     def write(self, name, text):
         path = self.base / name
@@ -46,6 +47,7 @@ class CheckAssetPackBakerTests(unittest.TestCase):
             env={
                 **os.environ,
                 "PATH": f"{self.base}/bin:{os.environ['PATH']}",
+                "HOME": str(self.base / "home"),
                 "CALLS": str(calls),
                 "STEAM_COMMON": str(self.base / "common"),
                 **env,

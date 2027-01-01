@@ -6,7 +6,7 @@
 # shellcheck source=scripts/bump-version-tests/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-mkdir "$base/bin" "$base/harmony"
+mkdir "$base/bin" "$base/harmony" "$base/home"
 # HarmonyCheck prints its arguments and exits with CHECK_CODE. A build exits with BUILD_CODE.
 cat >"$base/bin/dotnet" <<'STUB'
 #!/usr/bin/env bash
@@ -25,6 +25,8 @@ cat >"$base/bin/curl" <<'STUB'
 [[ -n "${NUGET:-}" ]] && echo "{\"versions\":[$NUGET]}"
 STUB
 chmod +x "$base/bin/"*
+# The build lock is in the home folder.
+export HOME=$base/home
 export PATH=$base/bin:$PATH HARMONY_MOD_DIR=$base/harmony NUGET='"2.4.3","3.0.0-rc.9","3.0.0-rc.13"'
 
 check_harmony() { run scripts/check_harmony.sh "$@"; }

@@ -14,6 +14,8 @@
 # For a mod that supports the newest RimWorld version in Common.props, it also says when that version's pin
 # isn't NuGet's newest Harmony. Without a network connection, only that part is left out.
 #
+# Compiling HarmonyCheck waits until no other script is compiling a mod (build_lock_lib.sh).
+#
 # HARMONY_MOD_DIR in the environment replaces the Harmony mod's folder in the Flatpak Steam install's
 # Workshop content.
 #
@@ -42,6 +44,8 @@ esac
 source "$UTILS_DIR/scripts/bump_check_lib.sh"
 # shellcheck source=scripts/launch_lib.sh
 source "$UTILS_DIR/scripts/launch_lib.sh"
+# shellcheck source=scripts/build_lock_lib.sh
+source "$UTILS_DIR/scripts/build_lock_lib.sh"
 cd "$(dirname "$SCRIPT")/.."
 PROJECT_DIR="$PWD"
 if [[ ! -f About/About.xml ]]; then
@@ -98,9 +102,7 @@ for version in "${versions[@]}"; do
     pins+=("$pin")
 done
 
-project="$UTILS_DIR/HarmonyCheck/HarmonyCheck.csproj"
-if ! build_output="$(dotnet build "$project" --configuration Release -nologo 2>&1)"; then
-    echo "$build_output" >&2
+if ! build_tool "$UTILS_DIR/HarmonyCheck/HarmonyCheck.csproj"; then
     echo "Can't check: HarmonyCheck doesn't build." >&2
     exit 2
 fi

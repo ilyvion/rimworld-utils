@@ -18,6 +18,8 @@
 # line tasks.json's problem matcher waits for. Stopping the script (e.g. terminating the task)
 # also closes the game.
 #
+# Building the hook waits until no other script is compiling a mod (build_lock_lib.sh).
+#
 # Configuration is loaded from .vscode/build_config.sh, the same file build.sh reads. Recognized
 # variables (all optional):
 # - STEAM_COMMON, GAMES_DIR, RIMWORLD_EXECUTABLE: Where the game is; see launch_lib.sh
@@ -30,6 +32,8 @@ set -euo pipefail
 
 UTILS_DIR="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
 source "$UTILS_DIR/scripts/launch_lib.sh"
+# shellcheck source=build_lock_lib.sh
+source "$UTILS_DIR/scripts/build_lock_lib.sh"
 enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 VARS="$(build_config_vars STEAM_COMMON GAMES_DIR RIMWORLD_EXECUTABLE)"
@@ -58,7 +62,7 @@ find_steam
 
 mkdir -p "$SAVE_DIR"
 restore_killed_launch_config_if_unused "$SAVE_DIR"
-dotnet build "$UTILS_DIR/WaitForDebugger/WaitForDebugger.csproj" \
+with_build_lock dotnet build "$UTILS_DIR/WaitForDebugger/WaitForDebugger.csproj" \
     --configuration Release --nologo --verbosity quiet --output "$HOOK_DIR"
 
 LINKS=()

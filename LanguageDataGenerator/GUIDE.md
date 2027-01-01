@@ -93,4 +93,4 @@ LD0014 covers the keys of every language file the project reads, wherever the li
 
 ## Tests
 
-`LanguageDataGenerator.Tests` holds the unit tests of the generator and of the analyzer behind LD0014: `dotnet test LanguageDataGenerator.Tests`. Colony Manager Redux's `Source/ColonyManagerRedux.Tests/Core/LanguageDataTests.cs` checks a generated class against the game's loaded translations.
+`LanguageDataGenerator.Tests` holds the unit tests of the generator and of the analyzer behind LD0014: `scripts/test_tools.sh LanguageDataGenerator.Tests`. Colony Manager Redux's `Source/ColonyManagerRedux.Tests/Core/LanguageDataTests.cs` checks a generated class against the game's loaded translations.

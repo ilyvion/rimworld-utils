@@ -2,7 +2,7 @@
 # Runs rimworld-utils' own checks, the ones .github/workflows/ci.yml runs on every push. It always
 # checks rimworld-utils itself, also when called through a mod's scripts symlink.
 #
-# Usage: scripts/test_tools.sh [dotnet|scripts|lint|lore|testkit]...
+# Usage: scripts/test_tools.sh [dotnet|scripts|lint|lore|testkit|<Name>.Tests]...
 #
 #   dotnet   build rimworld-utils.slnx, with warnings as errors, and run its test projects.
 #            Building waits until no other script is compiling a mod (build_lock_lib.sh)
@@ -15,6 +15,7 @@
 #   lore     check_lore_samples.py, without the samples that need ilyvion.Laboratory
 #   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes,
 #            then check_lore_samples.py with the samples that need ilyvion.Laboratory
+#   <Name>.Tests  one test project, such as PatchCheck.Tests, built and run like the dotnet group's
 #
 # Without arguments, all groups run. The checks run at the same time. A failed one's output is printed.
 # Each check gets a temporary folder of its own. A test in the scripts group that passes but leaves something
@@ -39,20 +40,28 @@ source scripts/build_lock_lib.sh
 source scripts/test_folder_lib.sh
 
 groups=()
+projects=()
 for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint | lore | testkit) groups+=("$arg") ;;
+        *.Tests)
+            if [[ ! -f "$arg/$arg.csproj" ]]; then
+                echo "No such test project: $arg/$arg.csproj" >&2
+                exit 4
+            fi
+            projects+=("$arg")
+            ;;
         -h | --help)
-            sed -n '2,24s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
-            echo "Unknown argument: $arg (expected dotnet, scripts, lint, lore or testkit)" >&2
+            echo "Unknown argument: $arg (expected dotnet, scripts, lint, lore, testkit or <Name>.Tests)" >&2
             exit 4
             ;;
     esac
 done
-[[ ${#groups[@]} -gt 0 ]] || groups=(dotnet scripts lint lore testkit)
+[[ $# -gt 0 ]] || groups=(dotnet scripts lint lore testkit)
 
 selected() { [[ " ${groups[*]} " == *" $1 "* ]]; }
 
@@ -100,10 +109,11 @@ run_shellcheck() {
     uvx --from "$SHELLCHECK" shellcheck --severity=warning "${files[@]}"
 }
 
-# The tests run without the build lock, so that other builds only wait for this one's compiling.
-test_solution() {
-    with_build_lock dotnet build rimworld-utils.slnx -warnaserror --nologo \
-        && dotnet test rimworld-utils.slnx --no-build --nologo
+# Builds and tests the solution or project $1. The tests run without the build lock, so that other builds
+# only wait for this one's compiling.
+build_and_test() {
+    with_build_lock dotnet build "$1" -warnaserror --nologo \
+        && dotnet test "$1" --no-build --nologo
 }
 
 # One after the other: both build ilyvion.Laboratory, whose builds unpack its last release into the same
@@ -116,8 +126,11 @@ check_with_laboratory() {
 }
 
 if selected dotnet; then
-    start "dotnet test" test_solution
+    start "dotnet test" build_and_test rimworld-utils.slnx
 fi
+for project in "${projects[@]}"; do
+    start "$project" build_and_test "$project/$project.csproj"
+done
 if selected scripts; then
     shopt -s nullglob
     for test in scripts/*-tests/*.{sh,py} .claude/skills/*/test_*.py; do

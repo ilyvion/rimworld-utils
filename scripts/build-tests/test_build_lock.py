@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests that build.sh, run_unit_tests.sh and commands run by with_build_lock.sh compile one at a time, on
-throwaway mods with a fake dotnet command.
+"""Tests that the scripts that compile a mod or a project of rimworld-utils, and commands run by
+with_build_lock.sh, compile one at a time, on throwaway mods with a fake dotnet command. test_smoke.py covers
+smoke.sh, and test_tools.sh its namesake.
 
 Usage: scripts/build-tests/test_build_lock.py
 """
@@ -20,6 +21,8 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 # gone, and that of a mod with a file named broken fails. Leaves a process running, like the real one's
 # build servers, for longer than any test waits, so that one that holds a lock makes a test fail.
 FAKE_DOTNET = """#!/usr/bin/env bash
+[[ "$*" != *-getItem:PackageReference* ]] ||
+    echo '{"Items":{"PackageReference":[{"Identity":"Lib.Harmony","Version":"[3.0.0]"}]}}'
 [[ "$1" == build ]] || exit 0
 mod=$(basename "$PWD")
 echo "$*" >>"$FAKE_BASE/arguments"
@@ -37,6 +40,12 @@ RELEASE = ("scripts/build.sh", "--release", "1.7")
 PATIENCE = 60
 COMMAND = ("scripts/with_build_lock.sh", "dotnet", "build")
 UNIT_TESTS = ("scripts/run_unit_tests.sh", "--standard-dotnet", "1.7")
+FAKES = {
+    "dotnet": FAKE_DOTNET,
+    "curl": "#!/usr/bin/env bash\nexit 1\n",
+    "flatpak": "#!/usr/bin/env bash\n",
+    "pgrep": '#!/usr/bin/env bash\n[[ "$*" == *"-x steam" ]] && echo 4321\n',
+}
 WAITING = re.compile(r"(?m)^Waiting for another build to finish: .*/First\b")
 
 
@@ -46,13 +55,20 @@ class BuildLock(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
         self.addCleanup(self.stop_servers)
-        self.write("bin/dotnet", FAKE_DOTNET).chmod(0o755)
+        for name, text in FAKES.items():
+            self.write(f"bin/{name}", text).chmod(0o755)
+        game = "home/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RimWorld"
+        self.write(f"{game}/Version.txt", "1.7.1 rev1")
+        self.write(f"{game}/RimWorld", "")
+        self.write(f"{game}/Waylith.dll", "")
         for name in ("First", "Second"):
-            self.write(f"{name}/About/About.xml", f"<packageId>test.{name}</packageId>")
+            self.write(f"{name}/About/About.xml", f"<packageId>test.{name}</packageId><supportedVersions><li>1.7</li></supportedVersions>")
             self.write(
                 f"{name}/.vscode/build_config.sh", f"MOD_NAME={name}\nTARGET='{self.base}/Mods/{name}'\n"
             )
-            self.write(f"{name}/1.7/Assemblies/{name}.dll", "")
+            assembly = self.write(f"{name}/1.7/Assemblies/{name}.dll", "")
+            self.write(f"{name}/Source/{name}/{name}.csproj", "")
+            self.write(f"{name}/Source/{name}/obj/references/1.7/{name}.txt", f"{assembly}\n")
             self.write(f"{name}/Source/{name}.UnitTests/{name}.UnitTests.csproj", 'Include="xunit"')
             (self.base / name / "scripts").symlink_to(SCRIPTS)
 
@@ -69,7 +85,7 @@ class BuildLock(unittest.TestCase):
 
     def start(self, mod, command):
         """Starts a script in a mod's folder, with its output in <mod>.log."""
-        unset = ("OBJ_DIR", "REBUILD", "REFS_DIR", "INSTALL_LOCK_FD", "TEST_PLAN")
+        unset = ("OBJ_DIR", "REBUILD", "REFS_DIR", "INSTALL_LOCK_FD", "TEST_PLAN", "STEAM_COMMON")
         with open(self.base / f"{mod}.log", "w", encoding="utf-8") as log:
             process = subprocess.Popen(
                 command,
@@ -79,6 +95,7 @@ class BuildLock(unittest.TestCase):
                     "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
                     "HOME": str(self.base / "home"),
                     "FAKE_BASE": str(self.base),
+                    "HARMONY_MOD_DIR": str(self.base),
                 },
                 stdin=subprocess.DEVNULL,
                 stdout=log,
@@ -101,7 +118,7 @@ class BuildLock(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, failure)
             time.sleep(0.05)
 
-    def assert_waits(self, first, second):
+    def assert_waits(self, first, second, code=0):
         """Runs the second command while the first one's build is still going on."""
         slow = self.write("First/slow", "")
         one = self.start("First", first)
@@ -114,7 +131,7 @@ class BuildLock(unittest.TestCase):
         time.sleep(0.5)  # Time for a build that doesn't wait after all.
         self.assertEqual(self.builds(), ["First starts"], "the second build didn't wait")
         slow.unlink()
-        self.assertEqual((one.wait(PATIENCE), two.wait(PATIENCE)), (0, 0), self.output("First") + self.output("Second"))
+        self.assertEqual((one.wait(PATIENCE), two.wait(PATIENCE)), (0, code), self.output("First") + self.output("Second"))
         self.assertEqual(self.builds(), ["First starts", "First ends", "Second starts", "Second ends"])
         self.assertRegex(self.output("Second"), WAITING)
         self.assertNotIn("Waiting for another build", self.output("First"))
@@ -140,6 +157,19 @@ class BuildLock(unittest.TestCase):
         self.assert_waits(BUILD, COMMAND)
         (self.base / "builds").unlink()
         self.assert_waits(COMMAND, BUILD)
+
+    def test_check_harmony_waits_for_a_build(self):
+        self.assert_waits(BUILD, ("scripts/check_harmony.sh",))
+
+    def test_check_patches_waits_for_a_build(self):
+        self.assert_waits(BUILD, ("scripts/check_patches.sh",))
+
+    def test_check_asset_pack_baker_waits_for_a_build(self):
+        self.assert_waits(BUILD, ("scripts/check_asset_pack_baker.sh",))
+
+    def test_debug_launch_waits_for_a_build(self):
+        # The fake game exits at once, before a debugger could attach.
+        self.assert_waits(BUILD, ("scripts/debug-launch.sh", "1.7"), code=1)
 
     def test_a_command_gets_its_arguments_and_returns_its_exit_code(self):
         command = ("scripts/with_build_lock.sh", "bash", "-c", 'echo "<$1>"; exit 7', "bash", "two words")
