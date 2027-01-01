@@ -13,7 +13,6 @@ cp -R "$src" "$utils/scripts"
 for skill in release-mod bump-check-full-suite bump-check-rimbridge; do
     cp -R "$src/../.claude/skills/$skill" "$utils/.claude/skills/"
 done
-cp "$src/../discord_release_notes.sh" "$utils/"
 cp "$src/../.github/workflows/release_mod.yml" "$utils/.github/workflows/"
 cp "$src/../AssetPackBaker/Waylith/NOTICE.md" "$utils/AssetPackBaker/Waylith/"
 # steam_markup.sh looks for it next to the folder of the real repository.

@@ -95,7 +95,7 @@ class Revert(StepTestCase):
             PREVIEW_CHANGED=preview_changed,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        before, arguments = result.stdout.split("run\nrimworld-utils/steam_workshop_update.py\n")
+        before, arguments = result.stdout.split("run\nrimworld-utils/scripts/steam_workshop_update.py\n")
         return arguments.splitlines(), before
 
     def test_reverts_with_the_files_of_the_previous_release(self):

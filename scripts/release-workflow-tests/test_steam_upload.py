@@ -44,11 +44,11 @@ class SteamUpload(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
-            for name in ["home/Steam/config", "Mod", "rimworld-utils", "steamcmd"]:
+            for name in ["home/Steam/config", "Mod", "rimworld-utils/scripts", "steamcmd"]:
                 (folder / name).mkdir(parents=True)
             if config is not None:
                 (folder / "home/Steam/config/config.vdf").write_text(config)
-            (folder / "rimworld-utils/steam_guard.py").write_text('print("GUARD")\n')
+            (folder / "rimworld-utils/scripts/steam_guard.py").write_text('print("GUARD")\n')
             for number, (status, output) in enumerate(runs, 1):
                 (folder / f"steamcmd/status{number}").write_text(str(status))
                 (folder / f"steamcmd/output{number}").write_text(output)

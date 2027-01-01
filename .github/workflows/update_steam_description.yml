@@ -60,9 +60,9 @@ jobs:
                   path: "rimworld-utils"
                   sparse-checkout: |
                       scripts/steam_change_note.py
-                      steam_guard.py
-                      steam_session.sh
-                      steam_workshop_update.py
+                      scripts/steam_guard.py
+                      scripts/steam_session.sh
+                      scripts/steam_workshop_update.py
                   sparse-checkout-cone-mode: false
 
             - name: Set Steam Session Paths
@@ -94,7 +94,7 @@ jobs:
                     exit 0
                   fi
                   echo "enabled=true" >> "$GITHUB_OUTPUT"
-                  bash rimworld-utils/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
+                  bash rimworld-utils/scripts/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
 
             - name: Update Steam Workshop Description
               shell: bash
@@ -109,7 +109,7 @@ jobs:
                   if [ "$CHECK_ONLY" = "true" ]; then
                     args+=(--versions-from About/About.xml --check-login)
                   fi
-                  pipx run rimworld-utils/steam_workshop_update.py "${args[@]}"
+                  pipx run rimworld-utils/scripts/steam_workshop_update.py "${args[@]}"
 
             - name: Save Steam Login Sessions
               if: ${{ always() && steps.steam_session.outputs.enabled == 'true' }}
@@ -120,4 +120,4 @@ jobs:
                   STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
                   STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
                   STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
-              run: bash rimworld-utils/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next run may authorize a new device."
+              run: bash rimworld-utils/scripts/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next run may authorize a new device."

@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+SCRIPTS = Path(__file__).resolve().parent.parent
 
 websocket = types.ModuleType("websocket")
 websocket.WebSocketException = type("WebSocketException", (Exception,), {})
@@ -35,7 +35,7 @@ rsa.PublicKey = lambda n, e: (n, e)
 rsa.encrypt = lambda message, key: b"encrypted"
 sys.modules["websocket"] = websocket
 sys.modules["rsa"] = rsa
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(SCRIPTS))
 
 import steam_workshop_update as steam  # noqa: E402
 from steam_guard import steam_guard_code  # noqa: E402
@@ -256,7 +256,7 @@ class MalformedSharedSecret(SteamTestCase):
         for secret in self.SECRETS:
             with self.subTest(secret=secret):
                 result = subprocess.run(
-                    [sys.executable, str(ROOT / "steam_guard.py")],
+                    [sys.executable, str(SCRIPTS / "steam_guard.py")],
                     env={**os.environ, "STEAM_TFASEED": secret, "PYTHONUTF8": "1"},
                     capture_output=True,
                     encoding="utf-8",

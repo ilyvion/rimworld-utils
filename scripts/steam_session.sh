@@ -3,7 +3,7 @@
 # existing session instead of authorizing a new device. The sessions are stored GPG-encrypted in a private GitHub
 # repository, with a key derived from the Steam credentials.
 #
-# Usage: steam_session.sh restore|save
+# Usage: scripts/steam_session.sh restore|save
 #
 # Sessions (stored path in the repository -> local path):
 #   steamcmd/config.vdf.gpg                  -> $HOME/Steam/config/config.vdf (SteamCMD's cached login)
@@ -17,10 +17,19 @@
 #   STEAM_SESSION_STATE                             directory where restore records what save compares against
 #
 # Neither command fails the release: problems are reported as workflow warnings, and the release then logs in with
-# the credentials. Exit codes: 1 ripgrep is missing or something else failed, 4 usage error or a missing variable.
+# the credentials. Exit codes: 1 something failed, 4 usage error, a missing variable or missing ripgrep.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
+
+warn() {
+    echo "::warning title=Steam Session::$1"
+}
+
+if ! command -v rg >/dev/null; then
+    warn "ripgrep (rg) is not installed."
+    exit 4
+fi
 
 for variable in STEAM_SESSION_REPO GH_TOKEN STEAM_USERNAME STEAM_PASSWORD STEAM_TFASEED STEAM_SCRIPT_SESSION \
     STEAM_SESSION_STATE; do
@@ -38,15 +47,6 @@ SESSIONS=(
 GNUPGHOME=$(mktemp -d)
 export GNUPGHOME
 trap 'rm -rf "$GNUPGHOME"' EXIT
-
-warn() {
-    echo "::warning title=Steam Session::$1"
-}
-
-if ! command -v rg >/dev/null; then
-    warn "ripgrep (rg) is not installed."
-    exit 1
-fi
 
 passphrase() {
     printf 'rimworld-utils steam session\n%s\n%s\n%s' "$STEAM_USERNAME" "$STEAM_PASSWORD" "$STEAM_TFASEED" |

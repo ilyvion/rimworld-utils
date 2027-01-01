@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent.parent.parent / "discord_release_notes.sh"
+SCRIPT = Path(__file__).resolve().parent.parent / "discord_release_notes.sh"
 LIMIT = 2000
 HEADER = "**Updated 2026-01-02** (v1.2.3)\nRelease notes:\n\n"
 SEPARATOR = "\n\n---\n\n"

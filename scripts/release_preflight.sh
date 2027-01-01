@@ -84,7 +84,7 @@ role_id="$(sed -n '/^ *announcement_role_id:/,/^ *default:/s/^ *default: "\(.*\)
 if [[ -z "$notes" ]]; then
     problem "CHANGELOG.md's Unreleased section has no entries."
 elif ! display_name="$(python3 -c 'import sys, xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).findtext("name"))' About/About.xml)" ||
-    ! CHANGELOG_CONTENT="$notes" VERSION="$version" bash "$UTILS_DIR/discord_release_notes.sh" \
+    ! CHANGELOG_CONTENT="$notes" VERSION="$version" bash "$UTILS_DIR/scripts/discord_release_notes.sh" \
         --title "$display_name Updated" --pre-header "<@&$role_id>"; then
     problem "The Discord announcement couldn't be made."
 fi
@@ -100,7 +100,7 @@ else
     if [[ -f SteamDescription.txt ]]; then
         args+=(--description-from SteamDescription.txt)
     fi
-    uv run --script "$UTILS_DIR/steam_workshop_update.py" "${args[@]}" || problem "The item couldn't be compared."
+    uv run --script "$UTILS_DIR/scripts/steam_workshop_update.py" "${args[@]}" || problem "The item couldn't be compared."
 
     last_tag="$(bump_check_last_tag)"
     if [[ ! -f SteamDescription.txt ]]; then

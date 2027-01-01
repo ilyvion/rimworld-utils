@@ -46,6 +46,7 @@ class SparseCheckout(unittest.TestCase):
                 needed |= with_imports(name)
         self.assertTrue(needed)
         self.assertEqual(needed - checked_out, set())
+        self.assertEqual([name for name in sorted(checked_out) if not (ROOT / name).is_file()], [])
 
     def test_release(self):
         self.check("release_mod.yml")
@@ -83,7 +84,7 @@ class UpdateStep(unittest.TestCase):
                 stdout=subprocess.PIPE,
                 text=True,
             ).stdout.splitlines()
-        self.assertEqual(output[:3], ["run", "rimworld-utils/steam_workshop_update.py", "123"])
+        self.assertEqual(output[:3], ["run", "rimworld-utils/scripts/steam_workshop_update.py", "123"])
         return output[3:]
 
     def test_updates_the_description(self):

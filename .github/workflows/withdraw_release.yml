@@ -49,12 +49,12 @@ jobs:
                   repository: "ilyvion/rimworld-utils"
                   path: "rimworld-utils"
                   sparse-checkout: |
-                      discord_release_notes.sh
+                      scripts/discord_release_notes.sh
                       scripts/plan_withdrawal.py
                       scripts/steam_change_note.py
-                      steam_guard.py
-                      steam_session.sh
-                      steam_workshop_update.py
+                      scripts/steam_guard.py
+                      scripts/steam_session.sh
+                      scripts/steam_workshop_update.py
                   sparse-checkout-cone-mode: false
 
             - name: Plan Withdrawal
@@ -122,7 +122,7 @@ jobs:
                     exit 0
                   fi
                   echo "enabled=true" >> "$GITHUB_OUTPUT"
-                  bash rimworld-utils/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
+                  bash rimworld-utils/scripts/steam_session.sh restore || echo "::warning title=Steam Session::Restoring the Steam login sessions failed; logging in with the credentials."
 
             - name: Revert Steam Workshop Item
               if: ${{ steps.plan.outputs.on_steam == 'true' }}
@@ -161,7 +161,7 @@ jobs:
                   if [ "$CHECK_ONLY" = "true" ]; then
                     args+=(--check-login)
                   fi
-                  pipx run rimworld-utils/steam_workshop_update.py "${args[@]}"
+                  pipx run rimworld-utils/scripts/steam_workshop_update.py "${args[@]}"
 
             - name: Save Steam Login Sessions
               if: ${{ always() && steps.steam_session.outputs.enabled == 'true' }}
@@ -172,7 +172,7 @@ jobs:
                   STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
                   STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
                   STEAM_TFASEED: ${{ secrets.STEAM_TFASEED }}
-              run: bash rimworld-utils/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next run may authorize a new device."
+              run: bash rimworld-utils/scripts/steam_session.sh save || echo "::warning title=Steam Session::Saving the Steam login sessions failed; the next run may authorize a new device."
 
             - name: Make GitHub Release a Draft
               if: ${{ !inputs.check_only && steps.plan.outputs.already_draft != 'true' }}
@@ -196,5 +196,5 @@ jobs:
                     exit 0
                   fi
                   display_name=$(python3 -c 'import sys, xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).findtext("name"))' About/About.xml)
-                  bash rimworld-utils/discord_release_notes.sh --post --title "$display_name Rolled Back" \
+                  bash rimworld-utils/scripts/discord_release_notes.sh --post --title "$display_name Rolled Back" \
                     --subheader "$WITHDRAWN was withdrawn, and $VERSION is the current version again. Reason:"

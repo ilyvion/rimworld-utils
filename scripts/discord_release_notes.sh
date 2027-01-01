@@ -2,7 +2,7 @@
 # Formats a changelog entry as Discord release notes, split into messages that fit Discord's
 # 2000-character limit. Prints the messages to stdout separated by "---", or posts them with --post.
 #
-# Usage: discord_release_notes.sh [--title TITLE] [--subheader TEXT] [--pre-header TEXT] [--post]
+# Usage: scripts/discord_release_notes.sh [--title TITLE] [--subheader TEXT] [--pre-header TEXT] [--post]
 #   --title TITLE      Text before the date in the header line (default: "Updated")
 #   --subheader TEXT   Line below the header (default: "Release notes:")
 #   --pre-header TEXT  Line placed above the header, e.g. a role mention: <@&ROLE_ID>

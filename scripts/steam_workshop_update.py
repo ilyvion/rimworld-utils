@@ -59,8 +59,8 @@ import zlib
 import rsa
 import websocket
 
-from scripts.steam_change_note import LIMIT as DESCRIPTION_LIMIT
-from scripts.steam_change_note import normalize_description
+from steam_change_note import LIMIT as DESCRIPTION_LIMIT
+from steam_change_note import normalize_description
 from steam_guard import steam_guard_code
 
 RIMWORLD_APPID = 294100

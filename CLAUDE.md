@@ -43,8 +43,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/check_laboratory_release.py` | `scripts/bump-version-tests/laboratory.sh` |
 | `.claude/skills/release-mod/release.sh` | `scripts/bump-version-tests/release_mod.sh`, and run its `prepare` and `checks`, which change nothing, in one mod |
 | `scripts/check_harmony.sh`, or how `HarmonyCheck/` is run | `scripts/bump-version-tests/harmony.sh`, and run it in one mod |
-| `scripts/release_preflight.sh`, `discord_release_notes.sh`, the build that `AssetPackBaker/Waylith/NOTICE.md` names, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
-| `steam_workshop_update.py`, `steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
+| `scripts/release_preflight.sh`, `scripts/discord_release_notes.sh`, the build that `AssetPackBaker/Waylith/NOTICE.md` names, or the `announcement_role_id` input in `.github/workflows/release_mod.yml` | `scripts/bump-version-tests/preflight.sh`, and for `scripts/discord_release_notes.sh` also `scripts/release-workflow-tests/test_discord_release_notes.py` |
+| `scripts/steam_workshop_update.py`, `scripts/steam_guard.py` | `scripts/release-workflow-tests/test_steam_workshop_update.py`, which uses stand-ins for Steam and the script's packages; for the parts that read Steam's public API, also `uv run --script scripts/steam_workshop_update.py <item-id> --add 1.7 --dry-run` |
 | A script that starts using `rg`, which has to call `require_rg` from `scripts/lib.sh` first, or a workflow that runs one, which has to install ripgrep | `scripts/launch-tests/test_defaults.sh` |
 | `scripts/lib.sh` | `scripts/launch-tests/test_defaults.sh`, `scripts/refs-tests/link_originals.sh`, `scripts/bump-version-tests/markers.sh`, `scripts/new-mod-tests/test_new_mod.py`, `scripts/steam-tools-tests/test_fetch_description.py`, and the checks for `scripts/build.sh`, `scripts/bump_check_lib.sh`, `scripts/launch_lib.sh` and `scripts/wait_for_test_runner.sh`, which source it. A new release marker goes in its `BUMP_CHECK_MARKERS` |
 | `scripts/build_lock_lib.sh`, `scripts/with_build_lock.sh` | `scripts/build-tests/test_build_lock.py`, and the checks for the scripts that use them: `scripts/build.sh`, `scripts/run_unit_tests.sh`, `scripts/run_on_game_runtime.sh`, `scripts/check_testkit.sh`, `scripts/test_tools.sh`, `scripts/check_lore_samples.py` and `convert_langdata.py` |
@@ -64,7 +64,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/html_to_steam.py`, `scripts/json_to_md.py`, `scripts/fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
 | `scripts/generate_refs.sh`, `scripts/link_originals.sh`, `scripts/check_refs.sh` | The test script of the same name in `scripts/refs-tests/` |
 | `scripts/check_all_refs.sh` | `scripts/refs-tests/check_refs.sh`, and run it with `--list` |
-| `steam_session.sh` | `scripts/release-workflow-tests/test_steam_session.py` |
+| `scripts/steam_session.sh` | `scripts/release-workflow-tests/test_steam_session.py` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/blame_ignore.py` | `scripts/blame-ignore-tests/test_blame_ignore.py` and `scripts/bump-version-tests/blame_ignore.sh` |
 | `scripts/update_headers.py` | `scripts/update-headers-tests/test_update_headers.py`, `scripts/blame-ignore-tests/test_blame_ignore.py`, and for its options also `scripts/bump-version-tests/headers.sh`, `scripts/build-tests/test_build_all.py` and `scripts/build-workflow-tests/test_build_mod.py` |
@@ -97,7 +97,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | The "Create Mod Folder", "Zip Mod", "Check for Published File ID" and "Get Mod Item ID" steps in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/test_mod_path.py` |
 | The "Check Tag Matches Mod Version" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/mod_version.sh` |
 | The "Upload to Steam Workshop" step in `.github/workflows/release_mod.yml` | `scripts/release-workflow-tests/test_steam_upload.py` |
-| `.github/workflows/update_steam_description.yml`, the files that it or `release_mod.yml` checks out from this repository, or the imports of `steam_workshop_update.py` | `scripts/release-workflow-tests/test_steam_description.py` |
+| `.github/workflows/update_steam_description.yml`, the files that it or `release_mod.yml` checks out from this repository, or the imports of `scripts/steam_workshop_update.py` | `scripts/release-workflow-tests/test_steam_description.py` |
 | `.github/workflows/withdraw_release.yml`, or the "Find Last Release" step in `.github/workflows/release_mod.yml` | `test_withdraw_release.py` and `test_steam_description.py` in `scripts/release-workflow-tests/` |
 | `scripts/plan_withdrawal.py` | `scripts/release-workflow-tests/test_plan_withdrawal.py` |
 | `scripts/doc_check.sh` | `scripts/doc-check-tests/test_doc_check.py` |
