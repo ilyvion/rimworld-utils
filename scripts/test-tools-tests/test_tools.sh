@@ -120,6 +120,22 @@ exited 1 && printed "FAIL  scripts/a-tests/fails.sh" && printed "the reason" && 
 check "a failed test's output is printed and the other tests still run"
 rm "$repo/scripts/a-tests/fails.sh"
 
+mkdir "$repo/scripts/launch-tests"
+# shellcheck disable=SC2016 # expanded by the fake scripts
+{
+    add_script "$repo/scripts/a-tests/slow.sh" 'sleep 1; echo "slow ended" >>"$CALLS"'
+    add_script "$repo/scripts/launch-tests/test_relaunch.py" 'echo relaunch >>"$CALLS"; [ "${FAIL:-}" != relaunch ]'
+}
+run "$repo/scripts/test_tools.sh" scripts
+exited 0 && [ "$(<"$CALLS")" = $'slow ended\nrelaunch' ] && printed "ok    scripts/launch-tests/test_relaunch.py"
+check "test_relaunch.py starts once the other checks have ended"
+[ -x "$src/launch-tests/test_relaunch.py" ]
+check "test_relaunch.py has the name that test_tools.sh knows it by"
+FAIL=relaunch run "$repo/scripts/test_tools.sh" scripts
+exited 1 && printed "FAIL  scripts/launch-tests/test_relaunch.py" && printed "ok    scripts/a-tests/slow.sh"
+check "a failure of test_relaunch.py fails the run"
+rm -r "$repo/scripts/a-tests/slow.sh" "$repo/scripts/launch-tests"
+
 echo 'exit 0' >"$repo/scripts/a-tests/not_executable.sh"
 run "$repo/scripts/test_tools.sh" scripts
 exited 1 && printed "FAIL  scripts/a-tests/not_executable.sh"

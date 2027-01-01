@@ -5,7 +5,11 @@ the next launch restores the config that a killed one left changed.
 
 Runs it on a throwaway mod with a fake Steam install, game and dotnet.
 
-Usage: scripts/launch-tests/test_relaunch.py
+Usage: scripts/launch-tests/test_relaunch.py [ARGUMENT...]
+
+Without arguments, all tests run, several at a time, each in a process of its own. With arguments, which are
+unittest's, such as Relaunch.test_each_crash_leads_to_another_launch or --durations 10, they run one after
+the other.
 """
 
 import fcntl
@@ -14,9 +18,11 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -167,19 +173,19 @@ class Relaunch(unittest.TestCase):
             os.kill(int(pid), signal.SIGKILL)
 
     def wait_for_file(self, path):
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while not path.exists():
             self.assertLess(time.monotonic(), deadline, f"{path} was never there")
             time.sleep(0.05)
 
     def wait_for_text(self, path, text):
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while not (path.exists() and text in path.read_text()):
             self.assertLess(time.monotonic(), deadline, f"{path} never had {text}")
             time.sleep(0.05)
 
     def finish(self, process, code):
-        output, _ = process.communicate(timeout=50)
+        output, _ = process.communicate(timeout=100)
         self.assertEqual(process.returncode, code, output)
         return output
 
@@ -258,7 +264,7 @@ class Relaunch(unittest.TestCase):
 
     def test_waiting_again_after_a_timeout_keeps_to_fail_fast(self):
         self.run_tests({SUITE: "hang"}, *ALL, "--fail-fast", "--hang-timeout", "4", "--timeout", "2", code=124)
-        output = self.wait_again("--timeout", "20", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO, "--fail-fast"]])
         self.assertIn(f"Left out because of --fail-fast: {ONE}, {TWO}\n", output)
 
@@ -314,11 +320,11 @@ class Relaunch(unittest.TestCase):
     def test_a_hung_plan_does_not_have_the_time_of_other_plans(self):
         self.plan("One", 1)
         self.plan("Two", 900)
-        output = self.run_tests({ONE: "hang"}, *ALL, "--hang-timeout", "1", "--timeout", "20", code=2)
+        output = self.run_tests({ONE: "hang"}, *ALL, "--hang-timeout", "1", "--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [TWO]])
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
         # Its log doesn't name the plan.
-        self.run_tests({ONE: "hang"}, "--plan", "One", "--hang-timeout", "1", "--timeout", "20", code=2)
+        self.run_tests({ONE: "hang"}, "--plan", "One", "--hang-timeout", "1", "--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[ONE]])
 
     def test_the_time_limit_is_that_of_the_longest_job(self):
@@ -335,7 +341,7 @@ class Relaunch(unittest.TestCase):
             self.assertEqual(limit(*plan), 900)
 
     def test_a_hung_game_is_stopped_when_there_is_one_run(self):
-        output = self.run_tests({SUITE: "hang"}, "--hang-timeout", "1", "--timeout", "20", code=2)
+        output = self.run_tests({SUITE: "hang"}, "--hang-timeout", "1", "--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE]])
         self.assertIn("The game hangs", output)
 
@@ -344,7 +350,7 @@ class Relaunch(unittest.TestCase):
         for args in ((), ("--plan", "One"), ALL):
             with self.subTest(args=args):
                 output = self.run_tests(
-                    {"hang while loading": [1, 2]}, *args, "--hang-timeout", "1", "--timeout", "30", code=2
+                    {"hang while loading": [1, 2]}, *args, "--hang-timeout", "1", "--timeout", "60", code=2
                 )
                 self.assertEqual(len(self.launches()), 2)
                 self.assertIn("The game hangs", output)
@@ -380,7 +386,7 @@ class Relaunch(unittest.TestCase):
 
     def test_waiting_again_can_have_another_limit(self):
         self.run_tests({SUITE: "hang"}, "--hang-timeout", "0", "--timeout", "2", code=124)
-        self.wait_again("--hang-timeout", "1", "--timeout", "20", code=2)
+        self.wait_again("--hang-timeout", "1", "--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE]])
 
     def test_waiting_again_does_not_launch_a_game_that_was_stopped_on_purpose(self):
@@ -422,7 +428,7 @@ class Relaunch(unittest.TestCase):
         process = self.start("wait_for_test_runner.sh", "1.7")
         self.wait_for_text(self.save_dir / "Test.log", "Test run 1 of 2")
         self.kill(process)
-        output = self.wait_again("--timeout", "30", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO], [TWO]])
         self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Incomplete\n  {TWO}: Passed\n", output)
 
@@ -432,7 +438,7 @@ class Relaunch(unittest.TestCase):
         self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
         self.kill(process)
         self.kill_launch()
-        output = self.wait_again("--timeout", "20", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO]])
         self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
@@ -444,11 +450,11 @@ class Relaunch(unittest.TestCase):
         self.kill_launch()
         for age, name in ((402, "launch-build.log"), (401, "Player.log"), (400, "Test.log")):
             os.utime(self.save_dir / name, (time.time() - age,) * 2)
-        output = self.wait_again("--timeout", "20", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertNotIn("The game hangs", output)
         self.assertIn("its launcher was killed", output)
         # The next wait has the same result.
-        self.assertIn("its launcher was killed", self.wait_again("--timeout", "20", code=2))
+        self.assertIn("its launcher was killed", self.wait_again("--timeout", "60", code=2))
         self.assertEqual(self.launches(), [[SUITE]])
 
     def test_waiting_after_a_build_was_killed_launches_all_runs(self):
@@ -460,7 +466,7 @@ class Relaunch(unittest.TestCase):
         self.kill(process)
         self.kill_launch()
         (self.base / "endless build").unlink()
-        output = self.wait_again("--timeout", "20", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
@@ -468,7 +474,7 @@ class Relaunch(unittest.TestCase):
         """Starts a test run and kills it and its game while the game loads in the launch with that number."""
         self.write(self.base / "behavior", json.dumps({**behavior, "hang while loading": [number]}))
         process = self.start("run_tests.sh", *ALL, "1.7")
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while len(self.launches()) < number:
             self.assertLess(time.monotonic(), deadline, f"There was no launch {number}")
             time.sleep(0.05)
@@ -477,19 +483,19 @@ class Relaunch(unittest.TestCase):
 
     def test_a_launch_that_was_killed_after_a_crash_while_loading_is_repeated(self):
         self.kill_everything_in_a_loading_launch(2, {"crash while loading": [1]})
-        output = self.wait_again("--timeout", "20", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
     def test_a_crash_while_loading_after_a_launch_that_was_killed_is_repeated(self):
         self.kill_everything_in_a_loading_launch(1, {"crash while loading": [2]})
-        output = self.wait_again("--timeout", "20", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
     def test_crashes_while_loading_before_and_after_a_launch_that_was_killed_are_two(self):
         self.kill_everything_in_a_loading_launch(2, {"crash while loading": [1, 3]})
-        self.wait_again("--timeout", "20", code=2)
+        self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 3)
 
     def start_a_plan_that_changes_the_config(self, script, *args, does="hang"):
@@ -524,20 +530,20 @@ class Relaunch(unittest.TestCase):
 
     def test_the_launch_of_a_wait_restores_the_config_that_a_killed_launch_left(self):
         self.kill_a_plan_that_changed_the_config()
-        self.wait_again("--timeout", "20", code=2)
+        self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[ONE, TWO], [TWO]])
         self.assert_config_was_restored()
 
     def test_a_wait_that_launches_nothing_restores_the_config_that_a_killed_launch_left(self):
         self.kill_a_plan_that_changed_the_config("One")
-        self.wait_again("--timeout", "20", code=2)
+        self.wait_again("--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[ONE]])
         self.assert_config_was_restored()
 
     def test_a_wait_restores_the_config_that_a_killed_launch_through_gabs_left(self):
         args = ("--rimworld-version", "1.7", "--test-plan", "One")
         self.kill(self.start_a_plan_that_changes_the_config("gabs-launch.sh", *args))
-        self.wait_again("--plan", "--timeout", "20", code=2)
+        self.wait_again("--plan", "--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[ONE]])
         self.assert_config_was_restored()
 
@@ -545,7 +551,7 @@ class Relaunch(unittest.TestCase):
         process = self.start_a_plan_that_changes_the_config("run_tests.sh", "--plan", "One", "1.7", does="slow")
         self.kill(process)
         self.kill_launcher_only()
-        self.wait_again("--timeout", "30", code=0)
+        self.wait_again("--timeout", "60", code=0)
         self.assert_config_was_restored()
 
     def start_a_plan_through_gabs_and_kill_only_its_launcher(self):
@@ -560,14 +566,14 @@ class Relaunch(unittest.TestCase):
 
     def test_a_wait_restores_the_config_after_a_game_through_gabs_that_outlived_its_launcher(self):
         self.start_a_plan_through_gabs_and_kill_only_its_launcher()
-        output = self.wait_again("--plan", "--timeout", "30", code=0)
+        output = self.wait_again("--plan", "--timeout", "60", code=0)
         self.assertIn(f"{self.mods_config}.replaced", output)
         self.assert_config_was_restored()
 
     def test_a_wait_ends_when_the_launcher_through_gabs_has_restored_the_config(self):
         args = ("--rimworld-version", "1.7", "--test-plan", "One")
         launcher = self.start_a_plan_that_changes_the_config("gabs-launch.sh", *args, does="slow")
-        output = self.wait_again("--plan", "--timeout", "30", code=0)
+        output = self.wait_again("--plan", "--timeout", "60", code=0)
         self.assertNotIn(".replaced", output)
         self.assert_config_was_restored()
         self.finish(launcher, 0)
@@ -594,7 +600,7 @@ class Relaunch(unittest.TestCase):
         launcher = self.start("gabs-launch.sh", "--rimworld-version", "1.7", "--test")
         self.wait_for_text(self.save_dir / "Test.log", "Starting tests")
         self.kill(launcher)
-        self.assertIn("its launcher was killed", self.wait_again("--timeout", "20", code=2))
+        self.assertIn("its launcher was killed", self.wait_again("--timeout", "60", code=2))
         self.assertEqual(self.launches(), [[SUITE]])
 
     def test_a_long_build_of_a_mod_behind_a_link_is_waited_for(self):
@@ -613,7 +619,7 @@ class Relaunch(unittest.TestCase):
         self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
         self.kill(process)
         self.kill_launcher_only()
-        output = self.wait_again("--timeout", "30", code=0)
+        output = self.wait_again("--timeout", "60", code=0)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]])
         self.assertIn(f"  {SUITE}: Passed\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
 
@@ -622,7 +628,7 @@ class Relaunch(unittest.TestCase):
         process = self.start("run_tests.sh", *ALL, "--hang-timeout", "4", "1.7")
         self.wait_for_text(self.save_dir / "Test.log", "Test run 1")
         self.assertIn("Another run_tests.sh", self.wait_again("--timeout", "1", code=124))
-        output = self.wait_again("--timeout", "30", code=2)
+        output = self.wait_again("--timeout", "60", code=2)
         self.finish(process, 2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO], [ONE, TWO]])
         self.assertIn(f"  {SUITE}: Incomplete\n  {ONE}: Passed\n  {TWO}: Passed\n", output)
@@ -630,7 +636,7 @@ class Relaunch(unittest.TestCase):
     def test_a_game_is_launched_once_more_across_waits(self):
         behavior = {"crash while loading": [1], "hang while loading": [2]}
         self.run_tests(behavior, *ALL, "--hang-timeout", "0", "--timeout", "8", code=124)
-        self.wait_again("--hang-timeout", "1", "--timeout", "20", code=2)
+        self.wait_again("--hang-timeout", "1", "--timeout", "60", code=2)
         self.assertEqual(self.launches(), [[SUITE, ONE, TWO]] * 2)
 
     def test_a_hang_in_a_launch_through_gabs_is_found_without_an_option(self):
@@ -685,5 +691,31 @@ class Relaunch(unittest.TestCase):
         self.assertEqual(self.launches(), [[f"test plan {name}" for name in names]])
 
 
+# How many tests run at a time, whatever the number of processors, since they mostly wait.
+AT_A_TIME = 8
+
+
+def run_test(name):
+    command = [sys.executable, __file__, f"{Relaunch.__name__}.{name}"]
+    return subprocess.run(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    )
+
+
+def run_all():
+    """Runs each test in a process of its own, prints the output of those that fail, and returns the exit code."""
+    names = unittest.defaultTestLoader.getTestCaseNames(Relaunch)
+    failed = 0
+    with ThreadPoolExecutor(AT_A_TIME) as pool:
+        for name, result in zip(names, pool.map(run_test, names), strict=True):
+            if result.returncode != 0:
+                failed += 1
+                print(f"FAIL  {name}\n{result.stdout}", flush=True)
+    print(f"Ran {len(names)} tests, of which {failed} failed")
+    return 1 if failed or not names else 0
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 1:
+        unittest.main()
+    sys.exit(run_all())
