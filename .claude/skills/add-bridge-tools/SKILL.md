@@ -34,7 +34,7 @@ Follow `bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry witho
 
 ## 4. Build
 
-`OBJ_DIR=obj/agent scripts/build.sh 1.7`: 0 warnings, 0 errors, and `1.7/BridgeTools/<Mod>.BridgeTools.dll` exists. Then `csharpier format` the files you touched. Check the release split: delete `1.7/BridgeTools`, and `OBJ_DIR=obj/agent scripts/build.sh --release 1.7` must not recreate it. Rebuild without `--release` afterwards.
+`OBJ_DIR=obj/agent scripts/build.sh 1.7`: 0 warnings, 0 errors, and `1.7/BridgeTools/<Mod>.BridgeTools.dll` exists. Then run `scripts/update_headers.py --apply --update-missing --if-used`, which adds the filename and copyright lines to new `.cs` files if the mod uses them, and `csharpier format` the files you touched. The first can also correct old headers in other files; mention those in the report. Check the release split: delete `1.7/BridgeTools`, and `OBJ_DIR=obj/agent scripts/build.sh --release 1.7` must not recreate it. Rebuild without `--release` afterwards.
 
 ## 5. Check the tools in game
 

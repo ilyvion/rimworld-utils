@@ -19,7 +19,7 @@ Check these first and stop with an explanation if one fails:
 - **No in-game test project exists yet.** A `<Mod>.UnitTests` project (xunit, runs without the game) doesn't count.
   - A `<Mod>.Tests` project referencing `RimTestRedux.csproj` needs the `rimtest-to-devtools` skill instead; ask the user to type `/rimtest-to-devtools` (agents can't start it).
   - One referencing `DevTools.csproj` means there's nothing to do.
-- **The mod uses the shared tooling:** `Directory.Build.props` imports `../rimworld-utils/Common.props`. If it doesn't, the `convert-rimworld-shared` skill comes first.
+- **The mod uses the shared tooling:** `Directory.Build.props` imports `../rimworld-utils/Common.props`. If it doesn't, the `convert-rimworld-shared` skill comes first. If only the `scripts` symlink is missing, add it (`ln -s ../rimworld-utils/scripts scripts` in the mod's root).
 - **DevTools can build for at least one supported version.** DevTools supports only RimWorld 1.6 and 1.7.
   - "The DevTools versions" below means whichever of those are in the mod's `About/About.xml` `<supportedVersions>`.
   - "The other versions" means the remaining supported versions (e.g. 1.4, 1.5).
@@ -59,7 +59,8 @@ Do the same for any integration project that gets a test project.
 - Build every version in `<supportedVersions>` with `OBJ_DIR=obj/agent scripts/build_all.sh`.
 - On the DevTools versions, `DevTools.dll` and `<Mod>.Tests.dll` must land in `<version>/Assemblies`.
 - Every version must report 0 warnings. `CS0436` (`IgnoresAccessChecksToAttribute`) in `<Mod>.Tests` means that the mod's `.editorconfig` isn't the link to rimworld-utils', or that its `Directory.Build.targets` doesn't import `Common.targets`.
-- Format only the files you touched (`csharpier format <file>`). Running it on the whole repo can reformat unrelated files.
+- Run `scripts/update_headers.py --apply --update-missing --if-used`, which adds the filename and copyright lines to new `.cs` files if the mod uses them. It can also correct old headers in other files; mention those in the summary.
+- Then format only the files you touched (`csharpier format <file>`). Running it on the whole repo can reformat unrelated files.
 
 ## 5. Verify the release split
 
@@ -74,7 +75,7 @@ No CI changes are needed: Release builds skip the test project, and a Release re
 
 ## 6. Test runner
 
-Tests run with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite"). If the mod has no `scripts` symlink, add it (`ln -s ../rimworld-utils/scripts scripts` in the mod's root).
+Tests run with `scripts/run_tests.sh` (CLAUDE.md, "Running the test suite").
 
 ## 7. Finish
 

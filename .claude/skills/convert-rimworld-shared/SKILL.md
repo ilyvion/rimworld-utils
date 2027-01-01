@@ -400,4 +400,27 @@ frontend, generating files) goes into a composite action in the matching hook:
   doesn't support 1.7 yet (`/update-rimworld-version`, which only the user can start, adds 1.7 support).
 - If this project has a `<ModName>.Tests` project (RimTest Redux- or DevTools-based), confirm that the
   `.sln` still has no `Release|Any CPU.Build.0` line for it, which keeps it out of releases.
-- Do not commit anything. Summarize the changes and let the user review/commit themselves.
+
+Do not commit anything, here or in step 8. Summarize the changes, for the user to review and commit.
+
+## 8. Filename and copyright headers
+
+The shared tooling keeps the headers up to date (`CLAUDE.shared.md`, "Filename and copyright
+headers") only in a mod where most `.cs` files have them already. Adding them changes nearly every
+`.cs` file, so ask first:
+
+1. Look for folders of other people's code in the mod, and mark each as `linguist-vendored` in
+   `.gitattributes` (`<folder>/** linguist-vendored`), which makes the script skip it.
+2. Run `scripts/update_headers.py`, which changes nothing without options. If it finds no wrong or
+   missing lines, skip the rest of this step.
+3. Run `scripts/blame_ignore.py check`, which lists the commits that look mechanical. Their years
+   count in the copyright lines until they are in `.git-blame-ignore-revs`.
+4. Show the user the script's list of files that others have commits to and whose header names
+   nobody else. Then ask (AskUserQuestion) whether to add the headers now, and whom to name in
+   those files, if there are any. Say in the question that:
+   - the headers are best committed on their own, so this is the time to commit the conversion;
+   - if `blame_ignore.py` listed commits, `/git-blame-ignore-revs`, which only the user can start,
+     is best run before the headers are added.
+5. If the user agrees, run `scripts/update_headers.py --apply --update-missing`, and add by hand
+   the lines that name others. `scripts/update_headers.py --check` must then pass. If the
+   user declines, give them the first command for later.
