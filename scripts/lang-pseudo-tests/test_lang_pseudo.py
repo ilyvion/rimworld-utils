@@ -121,7 +121,9 @@ class Install(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def run_script(self, name, *args, code=0, **env):
+    def run_script(self, name, *args, code=0, cwd=None, **env):
+        """Runs the mod's script by its relative path from cwd (default: the mod's root)."""
+        cwd = cwd or self.mod
         unset = (
             "OBJ_DIR",
             "INSTALL_LOCK_FD",
@@ -130,8 +132,8 @@ class Install(unittest.TestCase):
             "TEST_PLAN",
         )
         result = subprocess.run(
-            [f"scripts/{name}", *args],
-            cwd=self.mod,
+            [os.path.relpath(self.mod / "scripts" / name, cwd), *args],
+            cwd=cwd,
             env={
                 **{key: value for key, value in os.environ.items() if key not in unset},
                 "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
@@ -214,6 +216,16 @@ class Install(unittest.TestCase):
                 if changed:
                     expected = text.replace("</PrefsData>", f"{changed}</PrefsData>")
                 self.assertEqual(self.prefs.read_text(), expected)
+
+    def test_it_changes_its_own_mod_when_called_from_another_folder(self):
+        other = self.base / "Other"
+        other.mkdir()
+        for folder, state, language in ((self.base, "on", "Pseudo"), (other, "off", "English")):
+            with self.subTest(folder=folder):
+                self.run_script("lang_pseudo.sh", state, cwd=folder)
+                self.assertIn(
+                    f"<langFolderName>{language}</langFolderName>", self.prefs.read_text()
+                )
 
     def test_it_says_when_git_tracks_the_changed_file(self):
         self.assertNotIn("Git tracks", self.run_script("lang_pseudo.sh", "on"))

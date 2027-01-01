@@ -29,11 +29,9 @@
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-# Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-PROJECT_DIR="$PWD"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch_lib.sh"
 require_rg
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 case "${1:-}" in
     on) language=Pseudo ;;

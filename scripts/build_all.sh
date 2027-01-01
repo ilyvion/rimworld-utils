@@ -33,11 +33,10 @@ set -euo pipefail
 # The version that build_mod.yml and test_tools.sh check the formatting with. doctor.sh reads it from here.
 CSHARPIER=csharpier@1.3.0
 
-# Logical, not physical (cd -P), so the project is the folder holding the scripts symlink.
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=lib.sh
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
 require_rg
+enter_mod "$(dirname "${BASH_SOURCE[0]}")/.."
 
 format=false
 rebuild=false

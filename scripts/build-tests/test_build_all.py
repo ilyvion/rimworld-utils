@@ -76,11 +76,14 @@ class BuildLogs(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         path.chmod(0o755)
 
-    def build_all(self, *args, code=0, **env):
-        """Runs build_all.sh and returns its output and the folders it left in the temp directory."""
+    def build_all(self, *args, code=0, folder="mod", **env):
+        """Runs build_all.sh by its relative path from the folder, and returns its output and the folders it
+        left in the temp directory."""
         inherited = {key: value for key, value in os.environ.items() if key != "REFS_DIR"}
+        cwd = self.base / folder
         result = subprocess.run(
-            [self.base / "mod/scripts/build_all.sh", *args],
+            [os.path.relpath(self.base / "mod/scripts/build_all.sh", cwd), *args],
+            cwd=cwd,
             env={
                 **inherited,
                 "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
@@ -110,6 +113,13 @@ class BuildLogs(unittest.TestCase):
         self.assertTrue((left[0] / "1.7.log").exists())
         summary = output.split("=== Summary ===")[1]
         self.assertRegex(summary, rf"(?m)^Build logs: {re.escape(str(left[0]))}$")
+
+    def test_it_builds_its_own_mod_when_called_from_another_folder(self):
+        (self.base / "other").mkdir()
+        for folder in (".", "other"):
+            with self.subTest(folder=folder):
+                output, _ = self.build_all(folder=folder)
+                self.assertIn("warning CS0001: from 1.7", output)
 
     def test_an_unknown_option_is_a_usage_error(self):
         output, left = self.build_all("--unknown", code=4)
