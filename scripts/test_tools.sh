@@ -29,8 +29,8 @@ ACTIONLINT=actionlint-py==1.7.12.25
 RUFF=ruff@0.17.8
 # The version that build_mod.yml checks the mods with, and build_all.sh formats them with.
 CSHARPIER=csharpier@1.3.0
-# Runs many tests at a time itself, whose time limits are too short for a computer that is busy with the
-# other checks.
+# Runs many tests at a time itself, which slows the other checks down. Some of those give a script a fixed time
+# to reach a state.
 RUNS_LAST=scripts/launch-tests/test_relaunch.py
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
