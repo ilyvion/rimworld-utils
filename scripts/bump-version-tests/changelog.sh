@@ -54,6 +54,17 @@ bump_to 1.1.0-beta.1
 exited 0 && tagged 1.1.0-beta.1
 check "a pre-release, which isn't uploaded to Steam, can be over the limit"
 
+# The markup around the entry is 34 bytes, and the header '[h2]v1.1.0[/h2]' with its line breaks 17.
+setup header
+unreleased "- $(printf 'a%.0s' {1..7949})"
+bump_to 1.1.0
+not_released && logged "1 bytes over Steam's change note limit"
+check "the version's header counts toward Steam's limit"
+unreleased "- $(printf 'a%.0s' {1..7948})"
+bump_to 1.1.0
+exited 0 && tagged 1.1.0
+check "a change note that fits exactly with its header is released"
+
 setup quote
 unreleased '- A "quoted" word.'
 bump_to 1.1.0

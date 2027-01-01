@@ -316,19 +316,21 @@ jobs:
               with:
                   markdown: ${{ steps.steam_changelog.outputs.markdown }}
 
-            - name: Strip List Item Indentation from Steam Markup
+            # Tests: scripts/release-workflow-tests/change_note.sh
+            - name: Finish Steam Markup
               if: ${{ inputs.upload_to_steam && steps.published_file_id_check.outputs.exists == 'true' }}
               id: steam_markup
               shell: bash
               env:
                   STEAM_MARKUP: ${{ steps.markdown_steam.outputs.steam-markup }}
+                  VERSION: ${{ steps.variables.outputs.version }}
               run: |
-                  stripped=$(printf '%s\n' "$STEAM_MARKUP" | python3 rimworld-utils/scripts/steam_change_note.py finish)
+                  finished=$(printf '%s\n' "$STEAM_MARKUP" | python3 rimworld-utils/scripts/steam_change_note.py finish "$VERSION")
 
                   delimiter="STEAM_MARKUP_$(openssl rand -hex 8)"
                   {
                     echo "markup<<$delimiter"
-                    echo "$stripped"
+                    echo "$finished"
                     echo "$delimiter"
                   } >> "$GITHUB_OUTPUT"
 

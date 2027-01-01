@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Converts Markdown on stdin to the Steam markup that release_mod.yml uploads as the Workshop change
 # note, and prints it: inline code becomes [b]...[/b], the result goes through the steamdown action's
-# committed bundle at its origin/main, and list items lose their indentation. The first and last step
-# are steam_change_note.py's, which the workflow runs too.
+# committed bundle at its origin/main, list items lose their indentation, and the release's tag, such as
+# v1.2.0, becomes the header if it is given. The first and the last two are steam_change_note.py's, which
+# the workflow runs too.
 #
-# Usage: scripts/unreleased_changelog.sh | scripts/steam_markup.sh [| scripts/steam_change_note.py check]
+# Usage: scripts/unreleased_changelog.sh | scripts/steam_markup.sh [<tag>] [| scripts/steam_change_note.py check]
 #
 # The steamdown checkout is found at STEAMDOWN_DIR, by default ../../steamdown from rimworld-utils.
 # Its origin/main is what the workflow's ilyvion/steamdown@main runs; fetch it to pick up changes.
@@ -50,7 +51,7 @@ fi
 
 # GITHUB_OUTPUT holds 'steam-markup<<DELIMITER', the value, then 'DELIMITER'.
 markup=$(awk 'NR == 1 { sub(/^steam-markup<</, ""); delim = $0; next } $0 == delim { exit } { print }' \
-    "$tmp/output" | "$utils_dir/scripts/steam_change_note.py" finish)
+    "$tmp/output" | "$utils_dir/scripts/steam_change_note.py" finish "$@")
 
 printf '%s\n' "$markup"
 exit

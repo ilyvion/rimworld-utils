@@ -677,10 +677,19 @@ def fetch_uploads(cm, item_id):
                 return sorted(uploads, key=lambda u: u["time"])
 
 
+STEAM_TAG = re.compile(r"\[(?:\*|/?(?:h[1-6]|b|i|u|strike|list|olist|code|quote|url)(?:=[^\]]*)?)\]")
+
+
 def describe_upload(upload):
+    """Returns the upload's time and the first line of its change note, without Steam's markup.
+
+    release_mod.yml puts the version in an [h2] at the top. A note without that starts with an [h3] such as 'Changed',
+    which says less than the entry below it.
+    """
     uploaded = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(upload["time"]))
-    note = upload["note"].strip().splitlines()
-    return f"the upload of {uploaded} ({f'change note: {note[0][:100]}' if note else 'without a change note'})"
+    lines = [(line, STEAM_TAG.sub("", line).strip()) for line in upload["note"].splitlines()]
+    texts = [text for line, text in lines if text and not line.startswith("[h3]")] or [text for _, text in lines if text]
+    return f"the upload of {uploaded} ({f'change note: {texts[0][:100]}' if texts else 'without a change note'})"
 
 
 class WebSession:

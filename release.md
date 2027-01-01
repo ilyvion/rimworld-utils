@@ -84,7 +84,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 The mod's `release.yml` runs `build_mod.yml`, which builds every supported version, and then `release_mod.yml`, which does the following. For a pre-release, it leaves out everything about Steam and Discord.
 
 1. Checks that the tag matches `<modVersion>`, and that GitHub can verify its signature.
-2. Takes the notes from the version's section in `CHANGELOG.md`, converts them to Steam markup, and checks that Steam accepts them as a change note. If `SteamDescription.txt` changed since the last regular release, checks that it is within Steam's limit.
+2. Takes the notes from the version's section in `CHANGELOG.md`, converts them to Steam markup below a header with the tag, and checks that Steam accepts them as a change note. If `SteamDescription.txt` changed since the last regular release, checks that it is within Steam's limit.
 3. Creates the GitHub release, with the mod as a zip.
 4. Uploads the mod and the change note to the Workshop with SteamCMD, and `About/Preview.png` if it changed since the last regular release.
 5. Makes the item's version tags match `<supportedVersions>`, and updates its description if `SteamDescription.txt` changed since the last regular release.

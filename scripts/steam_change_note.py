@@ -2,11 +2,12 @@
 """The parts of making a Steam Workshop change note that release_mod.yml and the local scripts share,
 and the check of a Workshop description's size. steam_workshop_update.py imports the latter.
 
-Usage: scripts/steam_change_note.py prepare|finish|check|check-description
+Usage: scripts/steam_change_note.py prepare|finish [<tag>]|check|check-description
 
 Each command reads stdin:
   prepare            prints changelog Markdown made ready for steamdown, which converts it to Steam markup
-  finish             prints steamdown's markup without the indentation it puts before each [*]
+  finish             prints steamdown's markup without the indentation it puts before each [*], below a
+                     header with the release's tag if one is given
   check              prints the finished markup's size, and a warning to stderr for each reason why Steam
                      would reject it as a change note
   check-description  prints the size of a SteamDescription.txt as steam_workshop_update.py sends it, and
@@ -43,9 +44,10 @@ def prepare(markdown: str) -> str:
     return re.sub(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", bold, markdown)
 
 
-def finish(markup: str) -> str:
-    """Drops the indentation before each [*], which counts toward the limit."""
-    return re.sub(r"(?m)^[^\S\n]+\[\*\]", "[*]", markup)
+def finish(markup: str, tag: str = "") -> str:
+    """Drops the indentation before each [*], which counts toward the limit, and puts the tag above the notes."""
+    header = f"[h2]{tag}[/h2]\n\n" if tag else ""
+    return header + re.sub(r"(?m)^[^\S\n]+\[\*\]", "[*]", markup)
 
 
 def fits(text: str, kind: str) -> bool:
@@ -82,8 +84,9 @@ def check(markup: str) -> bool:
 
 
 def main() -> int:
-    command = sys.argv[1] if len(sys.argv) == 2 else ""
-    if command not in ("prepare", "finish", "check", "check-description"):
+    command, *arguments = sys.argv[1:] or [""]
+    known = command in ("prepare", "finish", "check", "check-description")
+    if not known or len(arguments) > (command == "finish"):
         print(__doc__, file=sys.stderr)
         return 2
     text = sys.stdin.buffer.read().decode()
@@ -91,7 +94,7 @@ def main() -> int:
         return 0 if check(text) else 1
     if command == "check-description":
         return 0 if check_description(text) else 1
-    converted = prepare(text) if command == "prepare" else finish(text)
+    converted = prepare(text) if command == "prepare" else finish(text, *arguments)
     sys.stdout.buffer.write(converted.encode())
     return 0
 

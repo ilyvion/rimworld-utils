@@ -557,6 +557,21 @@ class Revert(SteamTestCase):
             },
         )
 
+    def test_an_upload_is_described_by_the_first_line_that_says_something(self):
+        section = "[h3]Changed[/h3]\n\n[list]\n[*]Faster [b]work[/b] [thing].\n[*]More.\n[/list]"
+        for note, description in (
+            (f"[h2]v1.1.0[/h2]\n\n{section}", "change note: v1.1.0"),
+            (section, "change note: Faster work [thing]."),
+            ("[h3]Changed[/h3]", "change note: Changed"),
+            ("[b]" + "a" * 101 + "[/b]", "change note: " + "a" * 100),
+            ("[list]\n[/list]", "without a change note"),
+            ("", "without a change note"),
+        ):
+            with self.subTest(note=note):
+                self.server.uploads = ((100, 11, "v1.0"), (200, 12, note), (300, 13, "v1.2"))
+                _, out, _ = self.revert("--check-login")
+                self.assertIn(f"to the upload of 1970-01-01 00:03:20 UTC ({description}).", out)
+
     def test_the_login_is_not_shown_or_sent_along_on_a_redirect(self):
         _, out, err = self.revert()
         self.assertNotIn("access-token", out + err)

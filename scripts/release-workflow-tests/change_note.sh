@@ -21,7 +21,7 @@ workflow = (root / ".github/workflows/release_mod.yml").read_text(encoding="utf-
 steps = {step["name"]: step for step in yaml.safe_load(workflow)["jobs"]["release"]["steps"]}
 for file, name in {
     "prepare": "Prepare Changelog for Steam",
-    "strip": "Strip List Item Indentation from Steam Markup",
+    "finish": "Finish Steam Markup",
     "check": "Check Steam Change Note",
     "description": "Check Steam Description Size",
 }.items():
@@ -34,6 +34,8 @@ names = list(steps)
 for name in ("Check Steam Change Note", "Check Steam Description Size"):
     if names.index(name) > names.index("Create Release"):
         sys.exit(f"'{name}' runs after the GitHub release is created")
+if steps["Finish Steam Markup"]["env"].get("VERSION") != "${{ steps.variables.outputs.version }}":
+    sys.exit("'Finish Steam Markup' doesn't get the release's version")
 PY
 cd "$base" || exit 1
 
@@ -66,13 +68,17 @@ prepared='- Uses [b]\_\_result[/b] in [b]a\`b[/b].
 run_step prepare CHANGELOG_CONTENT "$markdown" && [ "$(output_value)" = "$prepared" ]
 check "inline code becomes bold, with its punctuation escaped"
 
-run_step strip STEAM_MARKUP $'[list]\n    [*]One\n\n\t[*]Two\n    text\n[/list]' &&
-    [ "$(output_value)" = $'[list]\n[*]One\n\n[*]Two\n    text\n[/list]' ]
-check "list items lose their indentation, and other lines keep theirs"
+VERSION=v1.2.0 run_step finish STEAM_MARKUP $'[list]\n    [*]One\n\n\t[*]Two\n    text\n[/list]' &&
+    [ "$(output_value)" = $'[h2]v1.2.0[/h2]\n\n[list]\n[*]One\n\n[*]Two\n    text\n[/list]' ]
+check "the version is the header, list items lose their indentation, and other lines keep theirs"
 
 "$root/scripts/steam_markup.sh" <<<"$markdown" >output 2>log &&
     rg -q -F '[*]Uses [b]__result[/b] in [b]a`b[/b].' output && rg -q '^\[\*\]Nested\.' output
 check "steam_markup.sh converts inline code and list items the same way"
+
+! rg -q -F '[h2]' output && "$root/scripts/steam_markup.sh" v1.2.0 <<<"$markdown" >output 2>log &&
+    [ "$(head -n 3 output)" = $'[h2]v1.2.0[/h2]\n\n[list]' ]
+check "steam_markup.sh puts the version above the notes only if it is given one"
 
 # A stand-in for steamdown that reports an error, but exits as if it had succeeded.
 (

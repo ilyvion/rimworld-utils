@@ -316,7 +316,7 @@ if [[ "$skip_changelog_check" != "true" ]]; then
     fi
     scripts/changelog_lint.py "$changelog_file" || changelog_ok="false"
     if [[ "$prerelease" != "true" ]]; then
-        scripts/steam_changelog_check.sh || changelog_ok="false"
+        scripts/steam_changelog_check.sh "v$new_version" || changelog_ok="false"
     fi
     if [[ "$changelog_ok" != "true" ]]; then
         echo "Aborting: the changelog has the problems above (pass --skip-changelog-check to release anyway)."
