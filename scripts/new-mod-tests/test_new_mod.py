@@ -270,6 +270,18 @@ class NewMod(unittest.TestCase):
             self.assertTrue(config.findtext("version").startswith(version))
             self.assertIn("ilyvion.some.newhttpmod", [mod.text for mod in config.find("activeMods")])
 
+    def test_transpiler_explorer_is_only_active_on_the_version_it_supports(self):
+        # Its 1.6 assembly logs an error on every start of 1.7.
+        self.run_script(NAME)
+        entry = "<li>ilyvion.transpilerexplorer</li>"
+        for version, active in (("1.6", True), ("1.7", False)):
+            with self.subTest(version=version):
+                text = self.read(f".savedatafolder/{version}/Config/ModsConfig.xml")
+                mods = [mod.text for mod in ET.fromstring(text.encode("utf-8")).find("activeMods")]
+                self.assertEqual("ilyvion.transpilerexplorer" in mods, active)
+                self.assertIn(entry, text)
+                self.assertEqual(f"<!-- {entry} -->" in text, not active)
+
     def test_existing_files_stop_it_before_it_writes_anything(self):
         for existing in ("README.md", ".mcp.json", "LICENSE.MIT"):
             with self.subTest(existing=existing):

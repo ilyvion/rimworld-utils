@@ -364,6 +364,11 @@ EOF
 
 scripts/setup_savedata.sh >/dev/null
 for build in "1.6.4871 rev600" "1.7.4977 rev1248"; do
+    transpiler_explorer="<li>ilyvion.transpilerexplorer</li>"
+    # It has no 1.7 assembly, and its 1.6 one logs an error on every start there.
+    if [[ $build == 1.7.* ]]; then
+        transpiler_explorer="<!-- $transpiler_explorer -->"
+    fi
     cat >".savedatafolder/${build%.*}/Config/ModsConfig.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <ModsConfigData>
@@ -381,7 +386,7 @@ for build in "1.6.4871 rev600" "1.7.4977 rev1248"; do
     <li>ludeon.rimworld.odyssey</li>
     <li>brrainz.rimbridgeserver</li>
     <li>${package_id,,}</li>
-    <li>ilyvion.transpilerexplorer</li>
+    $transpiler_explorer
   </activeMods>
   <knownExpansions>
     <li>ludeon.rimworld.royalty</li>
