@@ -8,6 +8,7 @@ these are missing, as in CI.
 
 import functools
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -290,7 +291,10 @@ class RealGameTests(RunnerTests):
 
     def run_tests(self, *args):
         project = UTILS / "UnitTestRunner/UnitTestRunner.csproj"
-        return run([ON_GAME_RUNTIME, "--files", build_sample() / "tests", project, *args])
+        result = run([ON_GAME_RUNTIME, "--files", build_sample() / "tests", project, *args])
+        # Another session's build can be going on.
+        result.stdout = re.sub(r"(?m)^Waiting for another build to finish: .*\n", "", result.stdout)
+        return result
 
     def test_the_tests_run_on_the_games_runtime(self):
         result = self.run_tests("Sample.dll", "Runtime")

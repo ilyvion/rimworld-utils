@@ -6,6 +6,7 @@ Usage: scripts/build-tests/test_build_lock.py
 """
 
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -17,13 +18,13 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 
 # Records when a build starts and ends. The build of a mod with a file named slow lasts until the file is
 # gone, and that of a mod with a file named broken fails. Leaves a process running, like the real one's
-# build servers.
+# build servers, for longer than any test waits, so that one that holds a lock makes a test fail.
 FAKE_DOTNET = """#!/usr/bin/env bash
 [[ "$1" == build ]] || exit 0
 mod=$(basename "$PWD")
 echo "$*" >>"$FAKE_BASE/arguments"
 echo "$mod starts" >>"$FAKE_BASE/builds"
-sleep 60 </dev/null >/dev/null 2>&1 &
+sleep 600 </dev/null >/dev/null 2>&1 &
 echo $! >>"$FAKE_BASE/servers"
 while [[ -e slow ]]; do sleep 0.05; done
 echo "$mod ends" >>"$FAKE_BASE/builds"
@@ -32,8 +33,11 @@ echo "$mod ends" >>"$FAKE_BASE/builds"
 
 BUILD = ("scripts/build.sh", "1.7")
 RELEASE = ("scripts/build.sh", "--release", "1.7")
+# How long a script may take, in seconds, on a slow or busy computer.
+PATIENCE = 60
 COMMAND = ("scripts/with_build_lock.sh", "dotnet", "build")
 UNIT_TESTS = ("scripts/run_unit_tests.sh", "--standard-dotnet", "1.7")
+WAITING = re.compile(r"(?m)^Waiting for another build to finish: .*/First\b")
 
 
 class BuildLock(unittest.TestCase):
@@ -91,25 +95,29 @@ class BuildLock(unittest.TestCase):
         builds = self.base / "builds"
         return builds.read_text().splitlines() if builds.exists() else []
 
-    def wait_for_build(self, line):
-        deadline = time.monotonic() + 15
-        while line not in self.builds():
-            self.assertLess(time.monotonic(), deadline, f"no '{line}' in {self.builds()}")
+    def wait_until(self, condition, failure):
+        deadline = time.monotonic() + PATIENCE
+        while not condition():
+            self.assertLess(time.monotonic(), deadline, failure)
             time.sleep(0.05)
 
     def assert_waits(self, first, second):
         """Runs the second command while the first one's build is still going on."""
         slow = self.write("First/slow", "")
         one = self.start("First", first)
-        self.wait_for_build("First starts")
+        self.wait_until(lambda: "First starts" in self.builds(), "the first build didn't start")
         two = self.start("Second", second)
-        time.sleep(1)
+        self.wait_until(
+            lambda: WAITING.search(self.output("Second")) or two.poll() is not None,
+            "the second script neither waited nor exited",
+        )
+        time.sleep(0.5)  # Time for a build that doesn't wait after all.
         self.assertEqual(self.builds(), ["First starts"], "the second build didn't wait")
         slow.unlink()
-        self.assertEqual((one.wait(15), two.wait(15)), (0, 0), self.output("First") + self.output("Second"))
+        self.assertEqual((one.wait(PATIENCE), two.wait(PATIENCE)), (0, 0), self.output("First") + self.output("Second"))
         self.assertEqual(self.builds(), ["First starts", "First ends", "Second starts", "Second ends"])
-        self.assertRegex(self.output("Second"), r"(?m)^Waiting for another build to finish: .*/First\b")
-        self.assertNotIn("Waiting", self.output("First"))
+        self.assertRegex(self.output("Second"), WAITING)
+        self.assertNotIn("Waiting for another build", self.output("First"))
 
     def test_a_build_waits_for_another_mods_build(self):
         self.assert_waits(BUILD, BUILD)
@@ -135,16 +143,16 @@ class BuildLock(unittest.TestCase):
 
     def test_a_command_gets_its_arguments_and_returns_its_exit_code(self):
         command = ("scripts/with_build_lock.sh", "bash", "-c", 'echo "<$1>"; exit 7', "bash", "two words")
-        self.assertEqual(self.start("First", command).wait(15), 7)
+        self.assertEqual(self.start("First", command).wait(PATIENCE), 7)
         self.assertEqual(self.output("First"), "<two words>\n")
 
     def test_a_failed_build_fails_the_script_and_holds_nothing_back(self):
         self.write("First/broken", "")
         for command in (BUILD, RELEASE, COMMAND, UNIT_TESTS):
             with self.subTest(command[0]):
-                self.assertEqual(self.start("First", command).wait(15), 1, self.output("First"))
+                self.assertEqual(self.start("First", command).wait(PATIENCE), 1, self.output("First"))
                 self.assertFalse((self.base / "Mods/First").exists())
-                self.assertEqual(self.start("Second", command).wait(15), 0, self.output("Second"))
+                self.assertEqual(self.start("Second", command).wait(PATIENCE), 0, self.output("Second"))
                 self.assertNotIn("Waiting", self.output("Second"))
 
 

@@ -62,8 +62,13 @@ exec {lock}>>"$HOME/.cache/rimworld-utils/build-lock"
 flock "$lock"
 : >"$CALLS"
 "$script" >"$base/output" 2>&1 {lock}>&- &
-sleep 1
-builds 0 && rg --quiet '^Waiting for another build to finish' "$base/output"
+waiting() { rg --quiet '^Waiting for another build to finish' "$base/output"; }
+deadline=$((SECONDS + 60))
+until waiting || ! kill -0 "$!" 2>/dev/null || ((SECONDS >= deadline)); do
+    sleep 0.05
+done
+sleep 0.5 # Time for a build that doesn't wait after all.
+builds 0 && waiting
 check "it waits for another script's build"
 exec {lock}>&-
 wait "$!" && builds 4

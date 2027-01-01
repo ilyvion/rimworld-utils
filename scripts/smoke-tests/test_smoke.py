@@ -52,10 +52,10 @@ FAKES = {
     'echo "$*" >>"$FAKE_BASE/hidden"\n'
     'while [[ "$1" != -- ]]; do shift; done\nshift\n"$@"\n',
     # Builds the helper mod into its --output. Fails for a mod with a file named broken, and takes
-    # longer for one with a file named slow.
+    # as many seconds longer as a file named slow says.
     "dotnet": '#!/usr/bin/env bash\nif [[ "$*" == *Mod.sln* && -e broken ]]; then\n'
     "    echo 'error CS1002'\n    exit 1\nfi\n"
-    '[[ "$*" != *Mod.sln* || ! -e slow ]] || sleep 5\n'
+    '[[ "$*" != *Mod.sln* || ! -e slow ]] || sleep "$(cat slow)"\n'
     'while [[ $# -gt 0 ]]; do [[ "$1" != --output ]] || touch "$2/SmokeTest.dll"; shift; done\n',
     # Finds Steam, and no game or launcher unless GAME_RUNNING is set.
     "pgrep": '#!/usr/bin/env bash\nif [[ "$*" == *"-x steam" ]]; then\n'
@@ -165,7 +165,7 @@ class Smoke(unittest.TestCase):
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=240,
         )
 
     def assert_exits(self, result, code):
@@ -285,14 +285,23 @@ class Smoke(unittest.TestCase):
         self.assertIn("1.4: passed", result.stdout)
 
     def test_a_game_that_hangs_is_stopped(self):
-        result = self.smoke("--timeout", "3", "1.5", FAKE_GAME="hang")
+        for timeout in ("3", "15", "60"):
+            result = self.smoke("--timeout", timeout, "1.5", FAKE_GAME="hang")
+            # On a slow computer, the timeout can end before the game writes the file.
+            if (self.base / "game-pid").exists():
+                break
         self.assert_exits(result, 124)
         with self.assertRaises(ProcessLookupError):
             os.kill(int((self.base / "game-pid").read_text()), 0)
 
     def test_the_build_does_not_count_towards_the_timeout(self):
-        self.write(self.mod / "slow", "")
-        self.assert_exits(self.smoke("--timeout", "3", "1.5"), 0)
+        # The build takes longer than the timeout. A game that is too slow for it passes with a longer one.
+        for timeout in (3, 15, 60):
+            self.write(self.mod / "slow", str(timeout + 2))
+            result = self.smoke("--timeout", str(timeout), "1.5")
+            if result.returncode == 0:
+                break
+        self.assert_exits(result, 0)
 
     def test_nothing_starts_when_something_is_missing(self):
         self.write(self.mod / "broken", "")

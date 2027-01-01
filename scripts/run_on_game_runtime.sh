@@ -23,7 +23,8 @@
 #
 # As in the game, Harmony patches through the runtime, which the Harmony mod sets up; GameRuntime/ does that
 # before the program starts. What needs a running game or engine isn't there: no mods, defs, textures or GUI.
-# Everything is built with optimizations, like a release.
+# Everything is built with optimizations, like a release. Compiling waits until no other script is compiling
+# a mod (build_lock_lib.sh).
 #
 # Environment:
 #   STEAM_COMMON     the Steam install's steamapps/common folder (default: the Flatpak Steam's)
@@ -58,6 +59,8 @@ case "${1:-}" in
     *) fail "Usage: run_on_game_runtime.sh [--files <folder>] <file.cs or project.csproj> [<argument>...]" ;;
 esac
 utils="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+# shellcheck source=build_lock_lib.sh
+source "$utils/scripts/build_lock_lib.sh"
 common="${STEAM_COMMON:-$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common}"
 game="$common/RimWorld"
 harmony="${HARMONY_MOD_DIR:-$(dirname "$common")/workshop/content/294100/2009463077}/1.7/Assemblies"
@@ -105,8 +108,14 @@ if [[ "$program" == *.cs ]]; then
 </Project>
 EOF
 fi
-build "$utils/GameRuntime/GameRuntime.csproj"
-build "$program" --output "$work/build" "-property:GameDir=$game" "-property:HarmonyDir=$harmony"
+build_all() {
+    build "$utils/GameRuntime/GameRuntime.csproj"
+    # A copy, since another script can build the original while the program loads it.
+    cp "$utils/GameRuntime/bin/Release/net10.0/GameRuntime.dll" "$work/"
+    build "$program" --output "$work/build" "-property:GameDir=$game" "-property:HarmonyDir=$harmony"
+}
+# Not in build, which captures the output and with it the message about waiting.
+with_build_lock build_all
 
 configs=("$work"/build/*.runtimeconfig.json)
 [[ -f "${configs[0]}" && ${#configs[@]} -eq 1 ]] || fail "$(basename "$program") doesn't build one program."
@@ -133,6 +142,6 @@ jq '.runtimeOptions.configProperties |= with_entries(
 
 ulimit -c 0
 status=0
-DOTNET_STARTUP_HOOKS="$utils/GameRuntime/bin/Release/net10.0/GameRuntime.dll" "$work/app/$name" "$@" || status=$?
+DOTNET_STARTUP_HOOKS="$work/GameRuntime.dll" "$work/app/$name" "$@" || status=$?
 exit "$status"
 }

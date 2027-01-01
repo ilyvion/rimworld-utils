@@ -5,11 +5,15 @@ Most use a fake dotnet command and game. RealGameTests use the installed game an
 skipped where these are missing, as in CI.
 """
 
+import fcntl
 import json
 import os
+import re
+import select
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -20,15 +24,21 @@ STEAM_COMMON = Path(
 )
 HARMONY_MOD = Path(os.environ.get("HARMONY_MOD_DIR") or STEAM_COMMON.parent / "workshop/content/294100/2009463077")
 
-# Builds a program that lists its folder, or whatever BUILT_FILES names instead.
+# Builds GameRuntime.dll into its project's folder, and a program that lists its folder, or whatever BUILT_FILES
+# names instead.
 FAKE_DOTNET = r"""#!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CALLS"
 if [[ "$2" == "${BROKEN:-none}" || "$(basename "$2")" == "${BROKEN:-none}" ]]; then
     echo "error CS1002: ; expected"
     exit 1
 fi
+folder="$(dirname "$2")"
 while [[ $# -gt 0 && "$1" != --output ]]; do shift; done
-[[ $# -gt 0 ]] || exit 0
+if [[ $# -eq 0 ]]; then
+    mkdir -p "$folder/bin/Release/net10.0"
+    echo "harmony setup" >"$folder/bin/Release/net10.0/GameRuntime.dll"
+    exit
+fi
 mkdir -p "$2"
 cd "$2"
 for file in ${BUILT_FILES-Program.runtimeconfig.json Program.deps.json Program.dll 0Harmony.dll}; do
@@ -38,7 +48,9 @@ cat >Program <<'EOF'
 #!/usr/bin/env bash
 folder="$(dirname "$0")"
 echo "cwd=$PWD"
-echo "hook=$DOTNET_STARTUP_HOOKS"
+echo "hook=$(cat "$DOTNET_STARTUP_HOOKS")"
+echo "hook folder=$(dirname "$DOTNET_STARTUP_HOOKS")"
+flock --nonblock "$HOME/.cache/rimworld-utils/build-lock" echo "the build lock is free"
 printf 'argument=%s\n' "$@"
 for file in "$folder"/*; do echo "file=$(basename "$file")=$(head -c 20 "$file")"; done
 cp "$folder/Program.runtimeconfig.json" "$CONFIG"
@@ -76,7 +88,8 @@ class FakeGameTests(unittest.TestCase):
         self.write(self.base / "bin/dotnet", FAKE_DOTNET)
         (self.base / "bin/dotnet").chmod(0o755)
         self.write(self.base / "rimworld-utils/scripts/x", "")
-        shutil.copy(SCRIPT, self.base / "rimworld-utils/scripts")
+        for script in (SCRIPT, SCRIPT.with_name("build_lock_lib.sh")):
+            shutil.copy(script, self.base / "rimworld-utils/scripts")
         self.write(self.base / "claim.cs", "code")
         self.write(self.base / "claim.csproj", "project")
 
@@ -84,14 +97,15 @@ class FakeGameTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def run_script(self, *args, script="rimworld-utils/scripts/run_on_game_runtime.sh", **env):
+    def start(self, *args, script="rimworld-utils/scripts/run_on_game_runtime.sh", **env):
         (self.base / "calls").write_text("")
-        result = subprocess.run(
+        return subprocess.Popen(
             [self.base / script, *args],
             cwd=self.base,
             env={
                 **{key: value for key, value in os.environ.items() if key != "HARMONY_MOD_DIR"},
                 "PATH": f"{self.base}/bin:{os.environ['PATH']}",
+                "HOME": str(self.base / "home"),
                 "CALLS": str(self.base / "calls"),
                 "CONFIG": str(self.base / "config"),
                 "FOLDER": str(self.base / "folder"),
@@ -101,10 +115,13 @@ class FakeGameTests(unittest.TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             encoding="utf-8",
-            check=False,
         )
+
+    def run_script(self, *args, **options):
+        process = self.start(*args, **options)
+        stdout, stderr = process.communicate()
         self.calls = (self.base / "calls").read_text().splitlines()
-        return result
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
     def test_the_program_runs_in_the_current_folder_with_its_arguments(self):
         result = self.run_script("claim.cs", "a b", "--help")
@@ -147,7 +164,32 @@ class FakeGameTests(unittest.TestCase):
         output = self.run_script("claim.cs").stdout
         utils = self.base / "rimworld-utils"
         self.assertTrue(self.calls[0].startswith(f"build {utils}/GameRuntime/GameRuntime.csproj "))
-        self.assertIn(f"hook={utils}/GameRuntime/bin/Release/net10.0/GameRuntime.dll\n", output)
+        self.assertIn("hook=harmony setup\n", output)
+
+    def test_the_builds_wait_for_another_scripts_build(self):
+        lock_file = self.base / "home/.cache/rimworld-utils/build-lock"
+        self.write(lock_file, "/another/mod\n")
+        with open(lock_file, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            process = self.start("claim.cs")
+            self.addCleanup(process.communicate)
+            self.addCleanup(process.kill)
+            # Also ready when the script exits, and then without a line.
+            ready, _, _ = select.select([process.stderr], [], [], 60)
+            self.assertTrue(ready, "the script neither waited nor exited")
+            self.assertEqual("Waiting for another build to finish: /another/mod\n", process.stderr.readline())
+            time.sleep(0.5)  # Time for a build that doesn't wait after all.
+            self.assertEqual("", (self.base / "calls").read_text())
+        stdout, stderr = process.communicate()
+        self.assertEqual((0, ""), (process.returncode, stderr))
+        self.assertIn("hook=harmony setup\n", stdout)
+        self.assertEqual(2, len((self.base / "calls").read_text().splitlines()))
+
+    def test_another_build_can_run_next_to_the_program(self):
+        output = self.run_script("claim.cs").stdout
+        self.assertIn("the build lock is free\n", output)
+        # The other build may replace the one in the project's folder.
+        self.assertNotIn(f"hook folder={self.base}/rimworld-utils/", output)
 
     def test_a_project_is_built_with_the_folders_to_reference(self):
         self.assertEqual(0, self.run_script("claim.csproj").returncode)
@@ -251,7 +293,9 @@ class RealGameTests(unittest.TestCase):
             result = subprocess.run(
                 [SCRIPT, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", check=False
             )
-        self.assertEqual((7, ""), (result.returncode, result.stderr))
+        # Another session's build can be going on.
+        stderr = re.sub(r"(?m)^Waiting for another build to finish: .*\n", "", result.stderr)
+        self.assertEqual((7, ""), (result.returncode, stderr))
         self.assertEqual("hash 1099313834\n781547\nString! Program\n", result.stdout)
 
 

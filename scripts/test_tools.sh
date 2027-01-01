@@ -15,9 +15,8 @@
 #   testkit  check_testkit.sh, which needs the DevTools and ilyvion.Laboratory checkouts it describes,
 #            then check_lore_samples.py with the samples that need ilyvion.Laboratory
 #
-# Without arguments, all groups run. The checks run at the same time, except for test_relaunch.py, which
-# runs after the others. A failed one's output is printed. The linters are run by uvx, and csharpier by
-# dotnet, in the versions below.
+# Without arguments, all groups run. The checks run at the same time. A failed one's output is printed.
+# The linters are run by uvx, and csharpier by dotnet, in the versions below.
 #
 # Exit codes: 0 every check passed, 1 at least one failed, 2 a command is missing, 4 usage error.
 
@@ -29,9 +28,6 @@ ACTIONLINT=actionlint-py==1.7.12.25
 RUFF=ruff@0.17.8
 # The version that build_mod.yml checks the mods with, and build_all.sh formats them with.
 CSHARPIER=csharpier@1.3.0
-# Runs many tests at a time itself, which slows the other checks down. Some of those give a script a fixed time
-# to reach a state.
-RUNS_LAST=scripts/launch-tests/test_relaunch.py
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
 
@@ -40,7 +36,7 @@ for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint | lore | testkit) groups+=("$arg") ;;
         -h | --help)
-            sed -n '2,22s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,21s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -102,7 +98,7 @@ if selected scripts; then
     shopt -s nullglob
     for test in scripts/*-tests/*.{sh,py} .claude/skills/*/test_*.py; do
         # common.sh is sourced by the tests next to it.
-        [[ "$test" == */common.sh || "$test" == "$RUNS_LAST" ]] || start "$test" "$test"
+        [[ "$test" == */common.sh ]] || start "$test" "$test"
     done
 fi
 if selected lint; then
@@ -123,23 +119,15 @@ if selected testkit; then
 fi
 
 failed=0
-# Waits for the check with the number $1 and prints its result.
-report() {
-    if wait "${pids[$1]}"; then
-        echo "ok    ${names[$1]}"
+for i in "${!names[@]}"; do
+    if wait "${pids[$i]}"; then
+        echo "ok    ${names[$i]}"
     else
         failed=1
-        echo "FAIL  ${names[$1]}"
-        sed 's/^/      /' "$logs/$1"
+        echo "FAIL  ${names[$i]}"
+        sed 's/^/      /' "$logs/$i"
     fi
-}
-for i in "${!names[@]}"; do
-    report "$i"
 done
-if selected scripts && [[ -e "$RUNS_LAST" ]]; then
-    start "$RUNS_LAST" "$RUNS_LAST"
-    report "$((${#names[@]} - 1))"
-fi
 
 # Only a notice: a change in DevTools' repository is no mistake in this one, and CI can't check it.
 if selected lint && ! notice=$(scripts/check_devtools_docs.py 2>&1); then

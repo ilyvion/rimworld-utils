@@ -52,10 +52,11 @@ FAKES = {
     "flatpak": FAKE_GAME,
     "flatpak-spawn": '#!/usr/bin/env bash\nshift\nexec "$@"\n',
     "gamescope": '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\n"$@"\n',
-    # Leaves a process running, like the real one's build servers.
+    # Leaves a process running, like the real one's build servers, for longer than any test waits, so that one
+    # that holds a lock makes a test fail.
     "dotnet": "#!/usr/bin/env bash\n"
     'echo "$PWD" >>"$FAKE_BASE/builds"\n'
-    "sleep 60 </dev/null >/dev/null 2>&1 &\n"
+    "sleep 600 </dev/null >/dev/null 2>&1 &\n"
     'echo $! >>"$FAKE_BASE/servers"\n'
     'while [[ $# -gt 0 ]]; do [[ "$1" != --output ]] || touch "$2/SmokeTest.dll"; shift; done\n',
     "pgrep": '#!/usr/bin/env bash\nif [[ "$*" == *"-x steam" ]]; then echo 4321; else exec '
@@ -63,11 +64,16 @@ FAKES = {
 }
 
 
+# How long a script or game may take, in seconds, on a slow or busy computer.
+PATIENCE = 60
+
+
 class GameLock(unittest.TestCase):
     def setUp(self):
         self.base = Path(tempfile.mkdtemp(prefix="game-lock.")).resolve()
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
         self.processes = []
+        self.logs = {}
         self.addCleanup(self.stop_everything)
         common = (
             self.base
@@ -107,10 +113,10 @@ class GameLock(unittest.TestCase):
             self.release(name)
         for process in self.processes:
             try:
-                process.communicate(timeout=20)
+                process.wait(PATIENCE)
             except subprocess.TimeoutExpired:
                 process.kill()
-                process.communicate()
+                process.wait()
         # A run that timed out leaves its launcher behind.
         self.eventually(lambda: self.events().count("started") == self.events().count("exited"))
         servers = self.base / "servers"
@@ -136,8 +142,8 @@ class GameLock(unittest.TestCase):
         file = self.base / "builds"
         return file.read_text() if file.exists() else ""
 
-    def eventually(self, condition, seconds=15):
-        deadline = time.monotonic() + seconds
+    def eventually(self, condition):
+        deadline = time.monotonic() + PATIENCE
         while not condition():
             if time.monotonic() > deadline:
                 return False
@@ -147,26 +153,38 @@ class GameLock(unittest.TestCase):
     def start(self, name, script, *args):
         """Starts a script in a mod's folder, without waiting for it."""
         unset = ("OBJ_DIR", "GABP_SERVER_PORT", "TEST_RAND_SEED", "STEAM_COMMON", "GAMES_DIR", "GAME_LOCK_FD")
-        process = subprocess.Popen(
-            [f"scripts/{script}", *args],
-            cwd=self.base / name,
-            env={
-                **{key: value for key, value in os.environ.items() if key not in unset},
-                "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
-                "HOME": str(self.base / "home"),
-                "FAKE_BASE": str(self.base),
-            },
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
+        log = self.base / f"output-{len(self.processes)}"
+        with open(log, "w", encoding="utf-8") as output:
+            process = subprocess.Popen(
+                [f"scripts/{script}", *args],
+                cwd=self.base / name,
+                env={
+                    **{key: value for key, value in os.environ.items() if key not in unset},
+                    "PATH": f"{self.base / 'bin'}:{os.environ['PATH']}",
+                    "HOME": str(self.base / "home"),
+                    "FAKE_BASE": str(self.base),
+                },
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            )
         self.processes.append(process)
+        self.logs[process] = log
         return process
 
+    def output(self, process):
+        return self.logs[process].read_text(encoding="utf-8")
+
     def finish(self, process):
-        output, _ = process.communicate(timeout=40)
-        return process.returncode, output
+        process.wait(2 * PATIENCE)
+        return process.returncode, self.output(process)
+
+    def start_waiting(self, name, script, *args):
+        """Starts a script while another mod's game runs, and returns once it waits for that game."""
+        process = self.start(name, script, *args)
+        self.eventually(lambda: "Waiting up to" in self.output(process) or process.poll() is not None)
+        self.assertIn("Waiting up to", self.output(process))
+        return process
 
     def run_script(self, name, script, *args):
         return self.finish(self.start(name, script, *args))
@@ -202,25 +220,34 @@ class GameLock(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("ModB exited", self.events())
 
-    def check_waits(self, script, *args):
+    def check_waits(self, script, version):
         """Starts a script while ModA's game runs, and checks that it starts its own after that."""
-        self.open_game()
-        waiting = self.start("ModB", script, *args)
-        time.sleep(4)
-        self.assertIsNone(waiting.poll(), "it didn't wait")
-        self.assertNotIn("ModB", self.events())
-        self.release("ModA")
-        code, output = self.finish(waiting)
+        # The wait is as long as the timeout, so it would use it up if it counted. A run that times out on a slow
+        # computer although the wait doesn't count passes with a longer one.
+        for timeout in (4, 20, 60):
+            (self.base / "events").unlink(missing_ok=True)
+            first = self.open_game()
+            waiting = self.start_waiting("ModB", script, "--timeout", str(timeout), version)
+            time.sleep(timeout)
+            self.assertIsNone(waiting.poll(), "it didn't wait")
+            self.assertNotIn("ModB", self.events())
+            self.release("ModA")
+            code, output = self.finish(waiting)
+            self.finish(first)
+            if code == 0:
+                break
+            # Its game can still be running.
+            self.assertEqual(self.run_script("ModA", "wait_for_game.sh")[0], 0)
         self.assertEqual(code, 0, output)
         self.assertIn("ModA on RimWorld 1.7", output)
         events = self.events().splitlines()
         self.assertLess(events.index("ModA exited"), events.index("ModB started"))
 
     def test_a_test_run_waits_and_the_wait_is_not_part_of_its_timeout(self):
-        self.check_waits("run_tests.sh", "--timeout", "4", "1.7")
+        self.check_waits("run_tests.sh", "1.7")
 
     def test_a_smoke_run_waits_and_the_wait_is_not_part_of_its_timeout(self):
-        self.check_waits("smoke.sh", "--timeout", "3", "1.5")
+        self.check_waits("smoke.sh", "1.5")
 
     def test_a_run_gives_up_after_the_wait_it_was_given(self):
         self.open_game()
@@ -255,8 +282,7 @@ class GameLock(unittest.TestCase):
 
     def test_a_smoke_run_keeps_its_turn_between_versions(self):
         first = self.open_game("ModA", "smoke.sh", ("1.4", "1.5"))
-        waiting = self.start("ModB", "run_tests.sh", "1.7")
-        time.sleep(1)
+        waiting = self.start_waiting("ModB", "run_tests.sh", "1.7")
         self.release("ModA")
         for process in (first, waiting):
             code, output = self.finish(process)
@@ -289,8 +315,7 @@ class GameLock(unittest.TestCase):
         self.assertEqual(self.run_script("ModB", "wait_for_game.sh")[0], 0)
         self.open_game()
         self.assert_refused(self.run_script("ModB", "wait_for_game.sh", "--wait", "1"))
-        waiting = self.start("ModB", "wait_for_game.sh")
-        time.sleep(1)
+        waiting = self.start_waiting("ModB", "wait_for_game.sh")
         self.assertIsNone(waiting.poll())
         self.release("ModA")
         code, output = self.finish(waiting)

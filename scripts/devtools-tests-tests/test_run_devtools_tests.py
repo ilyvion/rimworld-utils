@@ -5,6 +5,7 @@ DevTools checkout that has only file names.
 Usage: scripts/devtools-tests-tests/test_run_devtools_tests.py
 """
 
+import fcntl
 import json
 import os
 import re
@@ -255,13 +256,9 @@ class RunDevToolsTests(unittest.TestCase):
     def test_another_mods_game_is_not_stopped(self):
         lock = self.mods / ".game-lock"
         lock.write_text("ModA on RimWorld 1.7\n")
-        with subprocess.Popen(["flock", lock, "sleep", "30"]) as holder:
-            try:
-                time.sleep(0.3)
-                output = self.run_script("--wait", "0", "1.7", code=2)
-            finally:
-                holder.kill()
-                subprocess.run(["pkill", "-P", str(holder.pid)], check=False)
+        with open(lock, "a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            output = self.run_script("--wait", "0", "1.7", code=2)
         self.assertIn("ModA on RimWorld 1.7", output)
         self.assertEqual(self.events(), [])
         self.assert_nothing_left()

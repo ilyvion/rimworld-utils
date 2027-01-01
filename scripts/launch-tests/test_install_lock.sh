@@ -18,10 +18,11 @@ mkdir -p "$game"
 echo "1.7.1 rev1" >"$game/Version.txt"
 touch "$game/RimWorld"
 
-# Fails for a mod with a broken file. Leaves a process running, like the real one's build servers.
+# Fails for a mod with a broken file. Leaves a process running, like the real one's build servers, for longer
+# than any check waits, so that one that holds a lock makes a check fail.
 cat >"$base/bin/dotnet" <<'FAKE'
 #!/usr/bin/env bash
-sleep 60 </dev/null >/dev/null 2>&1 &
+sleep 600 </dev/null >/dev/null 2>&1 &
 echo $! >>"$FAKE_BASE/servers"
 [[ ! -e broken ]]
 FAKE
@@ -105,9 +106,9 @@ build_b() {
     build_pid=$!
 }
 
-# Waits up to 15 seconds for a command to succeed.
+# Waits up to a minute for a command to succeed, since the computer can be slow or busy.
 eventually() {
-    local deadline=$((SECONDS + 15))
+    local deadline=$((SECONDS + 60))
     until "$@"; do
         ((SECONDS < deadline)) || return 1
         sleep 0.1
@@ -117,8 +118,11 @@ exited() { ! kill -0 "$1" 2>/dev/null; }
 running() { kill -0 "$1" 2>/dev/null; }
 installed() { [[ -f "$SCENARIO/Mods/$1/1.7/Assemblies/$1.Tests.dll" ]]; }
 b_done() { exited "$build_pid" && installed ModB; }
-# Whether ModB's build is still being held back some time after it could have finished.
-b_waits() { sleep 1.5; running "$build_pid" && installed ModA && ! installed ModB; }
+says_it_waits() { rg -q 'Waiting.*ModA' "$SCENARIO/build.log"; }
+waits_or_exited() { says_it_waits || exited "$build_pid"; }
+# Whether ModB's build says that it waits for ModA, and is still held back some time later. The launch looks
+# every second at whether it can let go of the lock.
+b_waits() { eventually waits_or_exited; sleep 1.5; says_it_waits && running "$build_pid" && installed ModA && ! installed ModB; }
 quit_game() { touch "$SCENARIO/quit"; eventually exited "$launch_pid"; }
 
 failed=0
@@ -139,9 +143,7 @@ eventually test -e "$SCENARIO/started"
 check "the launch's own build doesn't wait for the launch"
 build_b
 b_waits
-check "a build waits while a test run's game is starting"
-rg -q 'Waiting.*ModA' "$SCENARIO/build.log"
-check "the waiting build names the mod it waits for"
+check "a build waits while a test run's game is starting, and names the mod it waits for"
 touch "$SCENARIO/load"
 eventually b_done && running "$launch_pid"
 check "the build goes on once the tests have started, while the game is running"
