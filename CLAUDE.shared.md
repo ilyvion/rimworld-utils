@@ -79,7 +79,7 @@ Files don't `using Verse;`/`RimWorld`/`UnityEngine`/`HarmonyLib` etc. because sh
 
 ### Filename and copyright headers
 
-In a mod whose `.cs` files start with their name and a copyright line, `scripts/build_all.sh --format` adds and corrects these lines from the git history (`scripts/update_headers.py`), and the mod's GitHub builds warn about wrong or missing ones. Don't write or edit them by hand, except for lines that name other authors, which the script never touches. Mark a folder of other people's code as `linguist-vendored` in `.gitattributes` to have the script skip it.
+In a mod whose `.cs` files start with their name and a copyright line, `scripts/build_all.sh --format` adds and corrects these lines from the git history (`scripts/update_headers.py`), and the mod's GitHub builds warn about wrong or missing ones. Don't write or edit them by hand, except for lines that name other authors, which the script never touches. A commit that only formats code or makes another mechanical change doesn't count for the years once it is in `.git-blame-ignore-revs`: after such a commit, run `scripts/blame_ignore.py add <commit> "<reason>"`, and commit the file with the next change. Mark a folder of other people's code as `linguist-vendored` in `.gitattributes` to have the script skip it.
 
 ### Translations
 

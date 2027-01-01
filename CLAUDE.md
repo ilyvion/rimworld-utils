@@ -62,7 +62,8 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `html_to_steam.py`, `json_to_md.py`, `fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
 | `scripts/generate_refs.sh`, `scripts/link_originals.sh`, `scripts/check_refs.sh` | The test script of the same name in `scripts/refs-tests/` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
-| `scripts/update_headers.py` | `scripts/update-headers-tests/test_update_headers.py`, and for its options also `scripts/bump-version-tests/headers.sh`, `scripts/build-tests/test_build_all.py` and `scripts/build-workflow-tests/test_build_mod.py` |
+| `scripts/blame_ignore.py` | `scripts/blame-ignore-tests/test_blame_ignore.py` and `scripts/bump-version-tests/blame_ignore.sh` |
+| `scripts/update_headers.py` | `scripts/update-headers-tests/test_update_headers.py`, `scripts/blame-ignore-tests/test_blame_ignore.py`, and for its options also `scripts/bump-version-tests/headers.sh`, `scripts/build-tests/test_build_all.py` and `scripts/build-workflow-tests/test_build_mod.py` |
 | `scripts/changelog_lint.py` | `scripts/changelog-lint-tests/test_changelog_lint.py` |
 | `.claude/skills/laboratory-opportunities/laboratory_features.py` | `test_laboratory_features.py` next to it |
 | `convert_tests.py`, `convert_rimtest_asserts.py` or `convert_langdata.py` in `.claude/skills/*/` | The `test_*.py` of the same name next to it |

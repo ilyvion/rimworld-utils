@@ -324,6 +324,12 @@ if [[ "$skip_changelog_check" != "true" ]]; then
     fi
 fi
 
+# --- Remind of commits that may belong in .git-blame-ignore-revs ---
+blame_reminder="$(scripts/blame_ignore.py check --summary)" || true
+if [[ -n "$blame_reminder" ]]; then
+    echo "Reminder: $blame_reminder"
+fi
+
 # --- Check the filename and copyright headers, in a mod that uses them ---
 if [[ "$skip_headers_check" != "true" ]] && ! scripts/update_headers.py --check --if-used; then
     echo "Aborting: the check of the source files' headers failed (pass --skip-headers-check to release anyway)."
