@@ -641,6 +641,9 @@ Don't limit the position to the rect.
 - `Enqueue(action)` drops the action if the current game (or the lack of one) has changed since it was queued.
 - `Enqueue(action, game)` drops it unless `game` is the current game. Pass the `Current.Game` from when the background work started, if that work can outlast the game.
 - `EnqueueAlways(action)` runs it whatever the current game is.
+- `RunAndWait(function)`, from 0.39.0, blocks the calling thread until the main thread has run the function, and returns its result. Use it when the work can't go on without something from the game. It throws `OperationCanceledException` if the current game has changed before the function's turn; `RunAndWaitAlways(function)` runs it anyway.
+
+Don't call `RunAndWait` or `RunAndWaitAlways` on the main thread or in an asynchronous long event, where they throw `InvalidOperationException`. Don't call them on a thread that the main thread or such a long event waits for (`Task.Wait`, `Thread.Join`) either: the game then hangs.
 
 In a coroutine, wait for a `Task` with `ResumeWhenTaskCompleted`.
 
@@ -649,6 +652,18 @@ Without the Laboratory, put the actions in a `ConcurrentQueue<Action>` and run t
 **Why:** `ExecuteWhenFinished` runs the action at once, on the calling thread, when no long event is in progress. While the game loads, one is, so the same call works there.
 
 **Unverified:** the crash, which is in native code, and what creating textures on another thread does on 1.7. Both need a test in the game.
+
+## Before 1.7, set `focusWhenOpened = false` on a window that opens while the player types in another one
+<!-- hint cs,search: \b(focusWhenOpened|FocusAfterInsertIfShould)\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Symptom:** on 1.6, a text field stops getting the letters that the player types once another window opens above it, such as a submenu or a list of suggestions.
+
+**Do:** set `focusWhenOpened = false` in the constructor of the window that opens, unless the player is meant to type in that one. It is harmless on 1.7. Enter and Esc still reach the new window.
+
+**Why:** `focusWhenOpened` is on by default, and `WindowStack.Add` then gives the focus to a window that is inserted above the focused one. Before 1.7, Unity sends keys only to the focused window. On 1.7, `GUI.DispatchInputToWindows` sends them to the window of the focused control, and to the focused window only if there is none. For Enter and Esc, the window that gets the key calls `WindowStack.Notify_PressedAccept` or `Notify_PressedCancel`, which look for the window to handle it from the topmost down.
+
+**Unverified:** 1.3 to 1.5 weren't tried. Typing in a text field there while a window opens would settle it.
 
 ## Write labels of menus, gizmos and commands in sentence case, not Title Case
 <!-- hint lang: <[\w.]*(Label|Command|Menu|Gizmo|Button)[\w.]*>[A-Z][a-z]+ [A-Z][a-z]+ -->

@@ -1,5 +1,5 @@
 // Other.cs
-// Copyright (c) 2026 Alexander Krivács Schrøder
+// Copyright (c) 2026–2027 Alexander Krivács Schrøder
 
 namespace LoreSamples.Build.GraphicsInMapComponent
 {
@@ -100,6 +100,14 @@ namespace LoreSamples.Performance.FrameProfilerScope
     }
 }
 #endif
+
+namespace LoreSamples.Runtime17.Quitting
+{
+    static class Sample
+    {
+        // sample: runtime-17.md: On 1.7, `Application.quitting` doesn't come when the player closes the window
+    }
+}
 
 namespace LoreSamples.Sounds.Loop
 {

@@ -107,7 +107,7 @@ Short write-ups of modding pitfalls and vanilla behavior. Before working in an a
 | --- | --- |
 | `lore/build.md` | Compile errors, missing `using`, vanilla type names, `Publicize`, background-thread restrictions, `About.xml` load failures |
 | `lore/harmony.md` | Any Harmony patch: overloads, `out`/`ref`, generics, optional mods, `__result`, `TargetMethod`, patches that some callers ignore |
-| `lore/runtime-17.md` | How 1.7's runtime (.NET 10, Waylith) differs from 1.6's (Mono, Unity): assembly names, `GetTypes()`, string hashes, DLLs that several mods ship |
+| `lore/runtime-17.md` | How 1.7's runtime (.NET 10, Waylith) differs from 1.6's (Mono, Unity): assembly names, `GetTypes()`, string hashes, DLLs that several mods ship, noticing that the game closes |
 | `lore/injected-fields.md` | Extra data on another class: `[InjectedField]`, `ConditionalWeakTable`/`WeakTable` |
 | `lore/defs.md` | Authoring/patching Defs, comps, `colorGenerator`, def names/labels, `WorldComponent.FinalizeInit` |
 | `lore/patches.md` | XML patch operations, XPath, patches conditional on a mod |
@@ -115,14 +115,14 @@ Short write-ups of modding pitfalls and vanilla behavior. Before working in an a
 | `lore/pawns.md` | Pawn names/traits, spawning, `WorldPawns`, finding pawns, mutant/downed, breaks during long jobs |
 | `lore/factions.md` | Faction generation, `FactionDef` |
 | `lore/ideology.md` | Precepts, rituals |
-| `lore/ui.md` | IMGUI, windows, gizmos, float menus, letters, scroll views, text metrics, coordinates, hotkeys |
+| `lore/ui.md` | IMGUI, windows, gizmos, float menus, letters, scroll views, text metrics, coordinates, hotkeys, keyboard focus |
 | `lore/sounds.md` | `SoundDef`, one-shots, sustainers |
 | `lore/textures.md`, `lore/assets.md` | Textures, graphics classes, asset paths, AssetBundles, "Could not load", asset packs (`Assets.zip`; textures or sounds that differ between a release and a local build) |
 | `lore/animation.md` | Custom pawn/plant rendering, per-frame animation |
 | `lore/weather.md` | Weather, silencing music from a `GameCondition` |
 | `lore/world-incidents.md` | Starting `GameCondition`s, faction leader death |
 | `lore/scribe-saving.md` | Saving custom `WorldObject`s, rocks and chunks, exceptions in `ExposeData`, static caches across load |
-| `lore/performance.md` | Measuring with a profiler, ticking cost, per-tick patches, `MapComponent` pausing, pawn-path pool errors |
+| `lore/performance.md` | Measuring with a profiler, ticking cost, per-tick patches, calls that are slow on Mono, `MapComponent` pausing, pawn-path pool errors |
 | `lore/localization.md` | User-facing strings, Keyed/DefInjected |
 | `lore/compat.md` | Conflicts with other mods' Harmony patches |
 | `lore/test-loop.md` | `Player.log` errors, time-advance debug actions in tests |

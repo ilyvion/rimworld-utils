@@ -115,3 +115,19 @@ static void Postfix()
 **Why:** the constructor and `Dispose` of `Verse.ProfilerBlock` are empty on 1.6 and 1.7. On 1.7, so are Unity's `ProfilerMarker` and `Profiler.BeginSample`. On both versions, calls to `Profiler.BeginSample` are left out when the mod is compiled, unless it defines `ENABLE_PROFILER` (`[Conditional("ENABLE_PROFILER")]`).
 
 **Unverified:** whether `ProfilerMarker.Auto()` records anything on 1.6. It calls Unity's native code, which the decompiler can't show; attaching Unity's profiler to the game would.
+
+## Before 1.7, `GetType().Assembly` and returning structs over 16 bytes are slow in code that runs very often
+<!-- hint cs: \bGetType\(\)\.Assembly\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Do:** in code that runs thousands of times per frame or tick, look `GetType().Assembly` up once and keep it in a field. Don't pass a larger struct back through several small methods there: keep it at 16 bytes or less, or return a class instance that already exists. Leave other code as it is, since the difference is only nanoseconds per call.
+
+| Per call | 1.6 | 1.7 |
+| --- | --- | --- |
+| `GetType().Assembly` | 155 ns | 12 ns |
+| Returning a struct of 24 bytes with references, for each method that it is returned through and that isn't inlined | 18 ns | 1 ns |
+| The same with 16 bytes | 8 ns | 1 ns |
+
+**Why:** the Mono runtime of 1.6 is slower at both than .NET on 1.7. The times were measured in the game on a single computer with Linux, in optimized code, with loops of 200,000 calls, so expect other numbers elsewhere.
+
+**Unverified:** Windows, 1.3 to 1.5, and why returning the struct is slow on Mono. It may return up to 16 bytes in registers.

@@ -279,7 +279,7 @@ On 1.7, the Harmony mod replaces the method's IL through the game's runtime inst
 **Do:**
 
 - Apply the patch before any caller runs for the first time.
-- For a patch that has to be applied later, call `harmony.Patch(method)` without any patches before the callers first run. That keeps the method from being inlined.
+- For a patch that has to be applied later, call `harmony.Patch(method)` without any patches before the callers first run. That keeps the method from being inlined. With ilyvion's Laboratory 0.39.0 or later, call `HarmonyTargetUtility.PreventInlining(method)` instead, which does the same before 1.7 and nothing on 1.7. Either way, each call of the method then takes about 1.9 ns instead of the 0.7 ns when it is inlined, also while it has no patches (measured with a tiny static method on Mono 6.12, outside the game).
 - To repair a caller that was already compiled, call `harmony.Patch(caller)` without any patches, after patching the method. Before that, it has no effect. A method that inlined the caller has to be patched itself.
 - In a test that patches a method and calls it, apply the patch in setup code, not in the test method, which is already compiled when it applies the patch.
 - Otherwise patch a larger or virtual method that calls the small one.

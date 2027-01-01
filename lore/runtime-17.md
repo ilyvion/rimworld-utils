@@ -67,6 +67,48 @@ NotSupportedException: The method's body cannot be replaced. Only IL methods def
 
 **Why:** on 1.7, the Harmony mod applies patches by replacing method bodies through the runtime's `WaylithClr.MethodBodyUpdater`, which only accepts methods defined in the metadata of a loaded assembly. `PersistedAssemblyBuilder` needs .NET 9 or later, so keep `DefineDynamicAssembly` for 1.6 and earlier.
 
+## On 1.7, `Application.quitting` doesn't come when the player closes the window: use `ShuttingDown`
+<!-- hint cs,search: \bApplication\.(quitting|wantsToQuit)\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Symptom:** on 1.7, what a mod saves or cleans up when the game closes is missing if the player closed the window, but not if they quit from the menu.
+
+**Do:** with ilyvion's Laboratory 0.39.0 or later, use `GameLifecycle.Quitting` or override `IlyvionMod.OnQuitting`, which work on every version. Without it, listen to another event on 1.7:
+
+```csharp
+static void ListenForQuitting()
+{
+#if v1_7_OR_GREATER
+    if (Waylith.UnityCompat.UnityRuntime.Current is not { } runtime)
+    {
+        Log.Error("[MyMod] Can't find out when the game closes: there is no UnityRuntime.");
+        return;
+    }
+    runtime.App.ShuttingDown += OnQuitting;
+#else
+    Application.quitting += OnQuitting;
+#endif
+}
+
+static void OnQuitting()
+{
+    try
+    {
+        // ...
+    }
+    catch (Exception e)
+    {
+        Log.Error($"[MyMod] Failed while the game was closing: {e}");
+    }
+}
+```
+
+`ShuttingDown` also comes after `Application.Quit`, so don't listen to both on 1.7. Catch exceptions in the handler: nothing logs one from `ShuttingDown`, and it keeps the handlers after it from running. One from a handler of `Application.quitting` keeps `Application.Quit` from closing the game on 1.7.
+
+**Why:** on 1.7, only `Application.Quit` raises `Application.quitting` and asks `Application.wantsToQuit`. `Root.Shutdown` calls it when the player quits from the menu. Closing the window goes through `EngineApplication.OnPlatformExiting` in `Waylith.dll`, which only leads to `ShuttingDown`. On 1.6, Unity raises `Application.quitting` in both cases.
+
+**Unverified:** what a handler of `Application.quitting` that throws does on 1.7 is from the code only. Throwing in one and quitting from the menu would settle it.
+
 ## Other 1.7 runtime differences are in the files for their area
 <!-- checked: 1.6, 1.7 -->
 
@@ -77,5 +119,7 @@ NotSupportedException: The method's body cannot be replaced. Only IL methods def
 - Patches on generic methods: `harmony.md`, "Before 1.7, don't patch a generic method or a method of a generic class if `T` is a reference type".
 - Lambdas that use a missing type: `harmony.md`, "Before 1.7, one lambda that uses a missing type breaks the other lambdas of its class".
 - A second camera, and `Graphics.DrawMesh` with a camera: `misc.md`, "To show the map through a second camera, widen `CurrentViewRect`, only while the map is drawn".
+- Which window gets the keys: `ui.md`, "Before 1.7, set `focusWhenOpened = false` on a window that opens while the player types in another one".
+- Small calls that are slow on Mono: `performance.md`, "Before 1.7, `GetType().Assembly` and returning structs over 16 bytes are slow in code that runs very often".
 - Injected fields: `injected-fields.md`.
 - Asset packs and asset bundles: `assets.md`.
