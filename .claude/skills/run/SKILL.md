@@ -19,7 +19,7 @@ This project is driven through **GABS** (a local MCP server) bridging to **RimBr
 ## Launching
 
 1. `games_status` with the project's `gameId` first, to see if it's already running.
-   - `stopped` → call `games_start`. The launch input `hiddenWindow: true` keeps the game's window from showing; screenshots, clicks and all other tools work the same. Use it when the user, or the skill or prompt that you follow, asks for a hidden window.
+   - `stopped` → call `games_start`. The launch input `hiddenWindow: true` keeps the game's window from showing and the game from playing sound, which the log mentions as a missing audio device; screenshots, clicks and all other tools work the same. Use it when the user, or the skill or prompt that you follow, asks for a hidden window.
    - `running-disconnected` → call `games_connect` (don't restart the game).
    - `running` with tools available → already good to go.
 

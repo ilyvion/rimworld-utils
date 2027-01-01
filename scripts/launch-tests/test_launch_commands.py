@@ -265,6 +265,20 @@ class LaunchCommands(unittest.TestCase):
                 self.assertEqual(display.exists(), hidden and version == "1.6")
                 self.assertNotIn("--hidden-window", args)
 
+    def test_only_a_live_session_with_a_hidden_window_has_no_sound(self):
+        self.write(self.base / "bin/gamescope", '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\n"$@"\n')
+        for version in ("1.7", "1.6"):
+            self.write(self.mod / f".savedatafolder/{version}/Config/ModsConfig.xml", "<li>test.mod</li>")
+            for arguments, silent in ((("--hidden-window",), True), ((), False), (("--test",), False)):
+                with self.subTest(version=version, arguments=arguments):
+                    _, args = self.run_command(
+                        "scripts/gabs-launch.sh", "--rimworld-version", version, *arguments
+                    )
+                    # What comes after it is for the game, not for Flatpak.
+                    options = args[: args.index("com.valvesoftware.Steam")]
+                    self.assertEqual("--nosocket=pulseaudio" in options, silent)
+                    self.assertEqual("--env=ALSA_CONFIG_PATH=/dev/null" in options, silent)
+
     def test_only_the_rimworld_config_uses_the_games_own_saves(self):
         _, args = self.vscode("Rimworld", "1.6")
         self.assertFalse([arg for arg in args if arg.startswith("-savedatafolder")])

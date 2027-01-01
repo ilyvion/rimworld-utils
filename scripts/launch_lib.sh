@@ -114,9 +114,17 @@ find_game() {
 # the RimWorld arguments given. Reads PROJECT_DIR, SAVE_DIR and:
 # - LAUNCH_ENV: array of NAME=value environment variables for the game
 # - SHARED_SAVES: if true, the game uses its default save folder instead of SAVE_DIR
+# - NO_SOUND: if true, the game finds no sound output, and goes on without one
 set_game_command() {
     local var
-    GAME_COMMAND=(
+    GAME_COMMAND=()
+    if [[ "${NO_SOUND:-false}" == true ]]; then
+        # Without the sound server, the game would try ALSA, which can play on the sound card directly.
+        # With an empty configuration, ALSA knows no devices. Flatpak sets PULSE_SERVER itself, so that
+        # variable can't be used.
+        GAME_COMMAND+=(--nosocket=pulseaudio --env=ALSA_CONFIG_PATH=/dev/null)
+    fi
+    GAME_COMMAND+=(
         --filesystem="$PROJECT_DIR"
         --filesystem="$GAME_DIR"
         --env=HARMONY_LOG_FILE="$SAVE_DIR/Harmony.log"

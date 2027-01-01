@@ -31,6 +31,8 @@
 # DevTools test runs, and launches with --hidden-window, show no window: 1.7 and later use -NoWindow,
 # 1.6 and earlier run on a hidden display made by gamescope (with a visible window if gamescope isn't
 # installed). The game still renders, so tools can take screenshots and click in it.
+# With --hidden-window, the game also has no sound output, whether or not the mod uses DevTools. DevTools
+# mutes its test runs itself.
 #
 # On 1.7 and later, every launch uses X11 (through Xwayland) instead of Wayland; see LAUNCH_ENV below.
 #
@@ -57,7 +59,7 @@
 #       "args": ["--rimworld-version", "${value}"]
 #     },
 #     "hiddenWindow": {
-#       "description": "Run the game without showing its window",
+#       "description": "Run the game without showing its window or playing sound",
 #       "type": "boolean",
 #       "args": ["--hidden-window"]
 #     },
@@ -120,12 +122,15 @@ eval "$VARS"
 
 FORWARDED_ARGS=()
 HIDE_WINDOW=false
+# shellcheck disable=SC2034 # set_game_command uses it
+NO_SOUND=false
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == "--rimworld-version" && $# -ge 2 ]]; then
         RIMWORLD_VERSION="$2"
         shift 2
     elif [[ "$1" == "--hidden-window" ]]; then
         HIDE_WINDOW=true
+        NO_SOUND=true
         shift
     else
         FORWARDED_ARGS+=("$1")
