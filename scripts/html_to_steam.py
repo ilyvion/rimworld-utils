@@ -9,7 +9,7 @@ It's useful for converting the HTML version of a mod's Workshop description back
 be used in Steam's text fields. Tags that Steam's markup has no equivalent for are replaced with their
 content.
 
-Usage: ./html_to_steam.py <HTML file>
+Usage: scripts/html_to_steam.py <HTML file>
 
 Exits with 1 on a usage error and with 2 if the file can't be read.
 

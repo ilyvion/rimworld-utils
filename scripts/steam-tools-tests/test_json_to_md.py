@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "json_to_md.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "json_to_md.py"
 COMMENT = {
     "timestamp": "2026-12-01T10:00:00+00:00",
     "text": "Nice mød",

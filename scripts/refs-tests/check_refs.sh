@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests how check_refs.sh handles its arguments and a mod without refs, in a throwaway mod folder, and how
-# check_all_refs.sh handles an unknown option.
+# check_all_refs.sh handles an unknown option and finds the mods.
 #
 # Usage: scripts/refs-tests/check_refs.sh
 set -uo pipefail
@@ -36,7 +36,7 @@ for arguments in "" --list --update; do
     check 0 "No tracked refs in $base/.deps/refs." $arguments
 done
 
-output=$("$src/../check_all_refs.sh" --unknown 2>&1)
+output=$("$src/check_all_refs.sh" --unknown 2>&1)
 code=$?
 if [[ "$code" = 4 && "$output" == "Usage: "* ]]; then
     echo "ok    check_all_refs.sh refuses an unknown option"
@@ -44,6 +44,22 @@ else
     echo "FAIL  check_all_refs.sh --unknown (exit code $code): $output"
     failed=1
 fi
+
+# check_all_refs.sh finds the mods from its own path, so it runs as a copy with a mod next to it.
+mkdir -p "$base/projects/rimworld-utils" "$base/projects/Mod/.deps"
+cp -R "$src" "$base/projects/rimworld-utils/scripts"
+ln -s ../rimworld-utils/scripts "$base/projects/Mod/scripts"
+touch "$base/projects/Mod/.deps/originals_config.sh"
+for caller in rimworld-utils Mod; do
+    output=$("$base/projects/$caller/scripts/check_all_refs.sh" --list 2>&1 </dev/null)
+    code=$?
+    if [[ "$code" = 0 && "$output" == *"=== Summary ==="$'\n'"Mod: up to date" ]]; then
+        echo "ok    check_all_refs.sh finds the mods next to rimworld-utils when called through $caller"
+    else
+        echo "FAIL  check_all_refs.sh --list through $caller (exit code $code): $output"
+        failed=1
+    fi
+done
 
 if [ "$failed" = 0 ]; then
     rm -rf "$base"

@@ -61,9 +61,9 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/wait_for_test_runner.sh` | `scripts/launch-tests/test_wait_summary.sh`, `scripts/launch-tests/test_relaunch.py`, `scripts/launch-tests/test_defaults.sh` and `scripts/test-history-tests/test_test_history.py` |
 | `scripts/changed_tests.py` | `scripts/changed-tests-tests/test_changed_tests.py`, and run `scripts/run_tests.sh --changed --dry-run --since <commit>` in a mod, with a commit that changed code and its tests |
 | `scripts/test_history.py`, or its calls in `gabs-launch.sh`, `run_tests.sh` and `wait_for_test_runner.sh` | `scripts/test-history-tests/test_test_history.py` |
-| `html_to_steam.py`, `json_to_md.py`, `fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
+| `scripts/html_to_steam.py`, `scripts/json_to_md.py`, `scripts/fetch-description.sh` | The test script of the same name in `scripts/steam-tools-tests/` |
 | `scripts/generate_refs.sh`, `scripts/link_originals.sh`, `scripts/check_refs.sh` | The test script of the same name in `scripts/refs-tests/` |
-| `check_all_refs.sh` | `scripts/refs-tests/check_refs.sh`, and run it with `--list` |
+| `scripts/check_all_refs.sh` | `scripts/refs-tests/check_refs.sh`, and run it with `--list` |
 | `steam_session.sh` | `scripts/release-workflow-tests/test_steam_session.py` |
 | `scripts/changelog_add.sh` | `scripts/changelog-add-tests/test_changelog_add.py` |
 | `scripts/blame_ignore.py` | `scripts/blame-ignore-tests/test_blame_ignore.py` and `scripts/bump-version-tests/blame_ignore.sh` |

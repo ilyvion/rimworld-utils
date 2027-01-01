@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "fetch-description.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "fetch-description.sh"
 ANSWER = {
     "response": {
         "publishedfiledetails": [{"result": 1, "title": "Mod", "description": "New\r\ntext\r\n"}]

@@ -2,7 +2,7 @@
 # Saves a mod's current Steam Workshop description to SteamDescription.txt, replacing its content.
 # Run from the mod repository's root; the Workshop id is read from About/PublishedFileId.txt.
 #
-# Usage: ../rimworld-utils/fetch-description.sh [--yes]
+# Usage: scripts/fetch-description.sh [--yes]
 #   --yes  don't ask whether this is the right folder
 #
 # Tests: scripts/steam-tools-tests/test_fetch_description.py
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 # shellcheck source=scripts/lib.sh
-source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/scripts/lib.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib.sh"
 
 yes=false
 if [[ "${1:-}" == --yes ]]; then

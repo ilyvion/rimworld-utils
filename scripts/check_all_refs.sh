@@ -4,17 +4,17 @@
 # and a scripts symlink, then prints which repos
 # have stale reference assemblies and whether they still build against fresh ones.
 #
-# Usage: check_all_refs.sh [--list]
+# Usage: scripts/check_all_refs.sh [--list]
 # - --list: only list the stale refs, without building.
 # OBJ_DIR is passed on to check_refs.sh.
 
 { # Bash reads all of a { } group before running it, so editing this file doesn't affect a running copy.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-projects_dir="$(dirname "$SCRIPT_DIR")"
+UTILS_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." >/dev/null 2>&1 && pwd)"
+projects_dir="$(dirname "$UTILS_DIR")"
 # shellcheck source=scripts/lib.sh
-source "$SCRIPT_DIR/scripts/lib.sh"
+source "$UTILS_DIR/scripts/lib.sh"
 require_rg
 
 args=()
@@ -32,7 +32,7 @@ failed=false
 for config in "$projects_dir"/*/.deps/originals_config.sh; do
     repo_dir="$(dirname "$(dirname "$config")")"
     repo="$(basename "$repo_dir")"
-    [[ "$repo" == "$(basename "$SCRIPT_DIR")" ]] && continue
+    [[ "$repo" == "$(basename "$UTILS_DIR")" ]] && continue
     check="$repo_dir/scripts/check_refs.sh"
     [[ -x "$check" ]] || continue
 

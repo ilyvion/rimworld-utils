@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Converts the comments that steam_comment_extractor.py saved as JSON to Markdown.
 
-Usage: ./json_to_md.py <comments.json>
+Usage: scripts/json_to_md.py <comments.json>
 
 Writes comments.md next to the file, replacing an existing one. On failure, it writes nothing and exits
 with 1.

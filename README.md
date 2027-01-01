@@ -95,8 +95,8 @@ Agents drive a running game through GABS, which needs an entry for each mod in `
 - [CLAUDE.md](CLAUDE.md): how to work on this repository, and which checks a change needs
 - [running-tests.md](docs/running-tests.md) and [tests.md](docs/tests.md): running and writing tests
 - [lore/](lore): pitfalls of RimWorld modding
-- `steam_comment_extractor.py` and `json_to_md.py`: save a Workshop item's comments, and convert them to Markdown
-- `html_to_steam.py`: converts HTML to Steam's markup
+- `scripts/steam_comment_extractor.py` and `scripts/json_to_md.py`: save a Workshop item's comments, and convert them to Markdown
+- `scripts/html_to_steam.py`: converts HTML to Steam's markup
 - `scripts/test_tools.sh`: runs this repository's own checks
 
 ## License

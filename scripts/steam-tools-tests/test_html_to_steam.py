@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "html_to_steam.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "html_to_steam.py"
 
 
 class HtmlToSteamTests(unittest.TestCase):
