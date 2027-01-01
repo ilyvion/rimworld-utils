@@ -60,7 +60,7 @@ Files of its own:
 | `CHANGELOG.md` | Has an `## [Unreleased]` section, and at the end an `[Unreleased]: https://github.com/<owner>/<repository>/compare/v<version>...HEAD` link, which `scripts/bump_version.sh` needs |
 | `CLAUDE.local.md` | Agent instructions for this mod only (optional) |
 | `.savedatafolder/<version>/` | Save folder of the games launched for development. `scripts/setup_savedata.sh` creates its settings. |
-| `.deps/` | Reference assemblies of other mods, if the mod builds against any: [integrations.md](integrations.md) |
+| `.deps/` | Reference assemblies of other mods, if the mod builds against any: [integrations.md](docs/integrations.md) |
 
 Options in `Directory.Build.props`, set before the import, or in a project:
 
@@ -83,7 +83,7 @@ A mod's workflows call the ones in this repository, from its pushed `main`. Each
 | `steam-description.yml` | [update_steam_description.yml](.github/workflows/update_steam_description.yml) | Started by hand |
 | `withdraw-release.yml` | [withdraw_release.yml](.github/workflows/withdraw_release.yml) | Started by hand, to go back to the previous release |
 
-`extra_files` and `license_files` name what a release contains besides the standard files; the workflows don't read `build_config.sh`. Uploads to the Steam Workshop need `About/PublishedFileId.txt`, `SteamDescription.txt` and these repository secrets: `STEAM_USERNAME`, `STEAM_PASSWORD`, `STEAM_TFASEED` and `STEAM_SESSION_TOKEN`. `ANNOUNCEMENTS_WEBHOOK` is for the Discord announcement, and optional. [release.md](release.md) has the steps of a release.
+`extra_files` and `license_files` name what a release contains besides the standard files; the workflows don't read `build_config.sh`. Uploads to the Steam Workshop need `About/PublishedFileId.txt`, `SteamDescription.txt` and these repository secrets: `STEAM_USERNAME`, `STEAM_PASSWORD`, `STEAM_TFASEED` and `STEAM_SESSION_TOKEN`. `ANNOUNCEMENTS_WEBHOOK` is for the Discord announcement, and optional. [release.md](docs/release.md) has the steps of a release.
 
 ## Live game sessions
 
@@ -93,7 +93,7 @@ Agents drive a running game through GABS, which needs an entry for each mod in `
 
 - [CLAUDE.shared.md](CLAUDE.shared.md): how to work on a mod: conventions, building and testing
 - [CLAUDE.md](CLAUDE.md): how to work on this repository, and which checks a change needs
-- [running-tests.md](running-tests.md) and [tests.md](tests.md): running and writing tests
+- [running-tests.md](docs/running-tests.md) and [tests.md](docs/tests.md): running and writing tests
 - [lore/](lore): pitfalls of RimWorld modding
 - `steam_comment_extractor.py` and `json_to_md.py`: save a Workshop item's comments, and convert them to Markdown
 - `html_to_steam.py`: converts HTML to Steam's markup

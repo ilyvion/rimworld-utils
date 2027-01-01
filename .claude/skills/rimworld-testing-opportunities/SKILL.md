@@ -17,11 +17,11 @@ If `--file <filename>` is present, extract the filename that follows it and stor
 
 This is a RimWorld mod. It may be organized as a single source project or split across several (e.g. a core project plus separate projects for individual features or integrations with other mods). Discover the actual project layout under `Source/` (or wherever the `.sln` points) before searching — don't assume names or a specific count of projects.
 
-A dev-only test project (conventionally `<ModName>.Tests`) may already exist, run in-process/in-game via the sibling **RimTest Redux** mod or via **DevTools** (SmashPhil). `tests.md`, in the shared directory that the top of `CLAUDE.md` names, says how to tell which, and documents the test-writing mechanics (the Debug-only build split, `InternalsVisibleTo` and extraction patterns, etc.). **Read it before doing anything else** — it's required background, not optional reading.
+A dev-only test project (conventionally `<ModName>.Tests`) may already exist, run in-process/in-game via the sibling **RimTest Redux** mod or via **DevTools** (SmashPhil). `docs/tests.md`, in the shared directory that the top of `CLAUDE.md` names, says how to tell which, and documents the test-writing mechanics (the Debug-only build split, `InternalsVisibleTo` and extraction patterns, etc.). **Read it before doing anything else** — it's required background, not optional reading.
 
-A `<ModName>.UnitTests` project (xunit) may exist as well. Its tests run without the game, on every supported version and in CI, but can't use any RimWorld or Unity type (`running-tests.md`, "Unit tests without the game").
+A `<ModName>.UnitTests` project (xunit) may exist as well. Its tests run without the game, on every supported version and in CI, but can't use any RimWorld or Unity type (`docs/running-tests.md`, "Unit tests without the game").
 
-DevTools runs tests inside a live game (`[TestFixture(TestType.Playing)]`), so with DevTools, logic that needs a running `Map`, `Find.CurrentMap`, ticking or live `Pawn`/`Thing` state is testable as an in-game test. `devtools/writing-tests.md`, in the same shared directory as `tests.md`, says how such a test gets its map, pawns and things. RimTest Redux and unit-only setups don't offer that.
+DevTools runs tests inside a live game (`[TestFixture(TestType.Playing)]`), so with DevTools, logic that needs a running `Map`, `Find.CurrentMap`, ticking or live `Pawn`/`Thing` state is testable as an in-game test. `devtools/writing-tests.md`, in the same shared directory as `docs/tests.md`, says how such a test gets its map, pawns and things. RimTest Redux and unit-only setups don't offer that.
 
 If test suites already exist, review them first so you don't propose tests for what's already covered.
 

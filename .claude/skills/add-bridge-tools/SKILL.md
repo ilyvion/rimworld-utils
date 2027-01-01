@@ -11,7 +11,7 @@ The tools to write: $ARGUMENTS
 
 If the first argument names an existing file, it's a report from the `bridge-tools-opportunities` skill, and the next arguments are entry ids in it (`BT-3`). Read the report's opening lines and those entries only (`~/.claude/scripts/report/report.py show <file> BT-3 …` prints both), and build what they describe; the rest of the arguments are extra instructions. When an entry's tool works in game, mark it with `~/.claude/scripts/report/report.py mark <file> <ID> --done`.
 
-Read `bridge-tools.md` first, all of it. It sits in the shared directory that the top of `CLAUDE.md` names.
+Read `docs/bridge-tools.md` first, all of it. It sits in the shared directory that the top of `CLAUDE.md` names.
 
 Ask the user (AskUserQuestion) when what a tool should do is unclear; don't guess. Do not commit unless told to.
 
@@ -23,13 +23,13 @@ Ask the user (AskUserQuestion) when what a tool should do is unclear; don't gues
 
 ## 2. Project (skip if `Source/<Mod>.BridgeTools` exists)
 
-Follow `bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry without `Release|Any CPU.Build.0`, `/*/BridgeTools/` in `.gitignore`, and `InternalsVisibleTo` if the tools need internals.
+Follow `docs/bridge-tools.md`, "Project setup": the `.csproj`, the `.sln` entry without `Release|Any CPU.Build.0`, `/*/BridgeTools/` in `.gitignore`, and `InternalsVisibleTo` if the tools need internals.
 
 ## 3. Tools
 
 - One class, `<Mod>BridgeTools`, in `Source/<Mod>.BridgeTools/`; split into more files when it grows.
 - Tool ids: `<modprefix>/<snake_case_name>`, the prefix lowercase and the same for every tool of the mod.
-- Follow `bridge-tools.md`, "Writing tools": threading, `ctx.Game` for time, plain-data results with `success` and `message`.
+- Follow `docs/bridge-tools.md`, "Writing tools": threading, `ctx.Game` for time, plain-data results with `success` and `message`.
 - Prefer calling the mod's and the game's code directly over calling built-in tools.
 
 ## 4. Build

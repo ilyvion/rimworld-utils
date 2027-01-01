@@ -13,7 +13,7 @@ This directory is the shared source of the build tooling, scripts, workflows, sk
 | Changing, building or testing a mod, including for a check below | All of `CLAUDE.shared.md`, and the mod's `CLAUDE.local.md` |
 | Changing a skill, script or document that mods use | Its sections about the same subject |
 | Reading the game's files, or using the decompiler MCP | `CLAUDE.shared.md`, "RimWorld game installation" |
-| Relying on, adding or changing an entry in `lore/` | `CLAUDE.shared.md`, "RimWorld modding lore", and for a change also [lore-format.md](lore-format.md) |
+| Relying on, adding or changing an entry in `lore/` | `CLAUDE.shared.md`, "RimWorld modding lore", and for a change also [lore-format.md](docs/lore-format.md) |
 | Writing C# that runs in the game, such as in `TestKit/` or a lore sample | `CLAUDE.shared.md`, "Code conventions" |
 | A task that calls for a skill which isn't in your skill list | `CLAUDE.shared.md`, "Skills only the user can start" |
 
@@ -74,7 +74,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | `scripts/csharp_code.py` | The tests of all three scripts in the row above and `scripts/changed-tests-tests/test_changed_tests.py`, which use it |
 | `.claude/skills/move-to-mods/move_entries.py`, or `~/.claude/scripts/report/` | `test_move_entries.py` next to it, which is skipped without `~/.claude/scripts/report/` |
 | `scripts/check_agent_docs.py` | `scripts/agent-docs-tests/test_check_agent_docs.py` |
-| Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
+| Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `docs/lore-format.md`) | `scripts/test_tools.sh lint` |
 | `scripts/check_devtools_docs.py` | `scripts/devtools-docs-tests/test_check_devtools_docs.py` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
 | `scripts/test_folder_lib.sh` | `scripts/test-folder-tests/test_new_test_folder.py`, `scripts/test-tools-tests/test_tools.sh`, and `scripts/test_tools.sh scripts`, whose tests source it |
@@ -113,7 +113,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 
 ## After an update of RimWorld 1.7
 
-[game-updates.md](game-updates.md) lists what to check again on each new build of 1.7: scripts to run, and game bugs that may be fixed. Add a row there for anything that depends on a bug of the current build.
+[game-updates.md](docs/game-updates.md) lists what to check again on each new build of 1.7: scripts to run, and game bugs that may be fixed. Add a row there for anything that depends on a bug of the current build.
 
 ## Keeping `devtools/` up to date
 

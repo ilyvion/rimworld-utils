@@ -15,7 +15,7 @@ If `--file <filename>` is present, the filename after it is `OUTPUT_FILE`; other
 
 ## Background
 
-Read `bridge-tools.md` first, all of it: what a companion tool can do, and when a tool is the wrong answer. It sits in the shared directory that the top of `CLAUDE.md` names.
+Read `docs/bridge-tools.md` first, all of it: what a companion tool can do, and when a tool is the wrong answer. It sits in the shared directory that the top of `CLAUDE.md` names.
 
 A tool earns its place when an agent checking the mod in a live game would otherwise spend many GABS calls or much game time getting there. It replaces the manual work with one call that sets up, acts and reports.
 

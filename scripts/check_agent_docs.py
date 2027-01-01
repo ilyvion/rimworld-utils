@@ -16,7 +16,7 @@ Reports each:
   skill, named as `name` skill or `/name`, that doesn't exist
   path in ${CLAUDE_SKILL_DIR} outside a SKILL.md, where Claude Code doesn't replace it
   lore hint that ~/.claude/hooks/suggest-lore.py can't use
-  lore entry that doesn't have the format that lore-format.md describes
+  lore entry that doesn't have the format that docs/lore-format.md describes
 
 Paths with placeholders (<version>, *, $VAR) aren't checked, nor are those in a mod, unless their first
 folder is also one here. Paths outside this repository are checked where the folder they are in exists,
@@ -63,7 +63,7 @@ CANONICAL_PARENT = "/home/alex/Documents/Projects/RimWorld/"
 HINT_RE = re.compile(r"<!-- hint ([a-z,]+): (.+) -->\s*$")
 HINT_KINDS = {"cs", "csproj", "defs", "patches", "lang", "about", "search"}
 
-# The format of an entry in lore/, which lore-format.md describes.
+# The format of an entry in lore/, which docs/lore-format.md describes.
 CHECKED_RE = re.compile(r"<!-- checked: \d+\.\d+(, \d+\.\d+)* -->\s*$")
 LORE_FIELDS = ("Symptom", "Do", "Why", "Unverified")
 LORE_LABEL_RE = re.compile(r"(> )?(\*\*[A-Z][^*]*(:\*\*|\*\*:)|\*[A-Z][^*]*(:\*(?!\*)|\*:))")

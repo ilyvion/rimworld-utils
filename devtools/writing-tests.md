@@ -1,6 +1,6 @@
 # DevTools: writing tests
 
-A test that needs no game type goes in the mod's `<Mod>.UnitTests` project instead, if it has one (`tests.md`, "Which project and framework").
+A test that needs no game type goes in the mod's `<Mod>.UnitTests` project instead, if it has one (`docs/tests.md`, "Which project and framework").
 
 ## Fixtures (test classes)
 

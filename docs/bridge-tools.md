@@ -2,7 +2,7 @@
 
 A mod can add its own GABS tools: a **companion** assembly, `<Mod>.BridgeTools.dll`, whose `[Tool]` methods RimBridgeServer registers next to its built-in `rimworld/*` and `rimbridge/*` tools. One companion call can set up a scenario, run the mod's code and return the state to check, in place of dozens of `click_ui_target`, `get_ui_layout` and debug-action calls.
 
-Upstream reference (source checkout in `../Third-Party/RimBridgeServer`): `skills/rimbridge-companion-tools/references/companion-dll-guide.md`, `docs/architecture.md` ("Extension Strategy"), `Source/RimBridgeServer.Sdk/` (the SDK's whole API, small enough to read). Its deploy instructions (`RIMWORLD_MOD_DIR`, a global `BridgeTools` folder) don't apply to these projects; follow "Project setup" below.
+Upstream reference (source checkout in `../Third-Party/RimBridgeServer`): `skills/rimbridge-companion-tools/references/companion-dll-guide.md`, `../Third-Party/RimBridgeServer/docs/architecture.md` ("Extension Strategy"), `Source/RimBridgeServer.Sdk/` (the SDK's whole API, small enough to read). Its deploy instructions (`RIMWORLD_MOD_DIR`, a global `BridgeTools` folder) don't apply to these projects; follow "Project setup" below.
 
 ## When to write one
 

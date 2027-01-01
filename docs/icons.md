@@ -19,7 +19,7 @@ None of these mods ship hand-drawn icon assets: new UI icons (gizmos, toolbar bu
     - Status icons (pass/fail/skip/unknown, etc.) use color-coded fills matching whatever semantic color palette the mod already defines for that status.
     - Use flat color without gloss or gradients.
 2. Rasterize with ImageMagick: `magick -background none -density 384 <icon>.svg -resize 64x64 <icon>.png`. The high `-density` before downscaling gives clean anti-aliased edges instead of a blocky rasterization.
-3. Copy the resulting PNG into the mod's `Common/Textures/UI/` (or equivalent) directory, then add a `ContentFinder<Texture2D>.Get("UI/IconName")` field for it wherever that mod centralizes its texture references (e.g. `Icons.cs`). A class with a static texture field needs `[StaticConstructorOnStartup]`, and an icon used by a `Mod` class or its settings window must be loaded lazily instead of in an initializer: see [lore/textures.md](lore/textures.md).
+3. Copy the resulting PNG into the mod's `Common/Textures/UI/` (or equivalent) directory, then add a `ContentFinder<Texture2D>.Get("UI/IconName")` field for it wherever that mod centralizes its texture references (e.g. `Icons.cs`). A class with a static texture field needs `[StaticConstructorOnStartup]`, and an icon used by a `Mod` class or its settings window must be loaded lazily instead of in an initializer: see [lore/textures.md](../lore/textures.md).
 4. Copy the SVG next to the PNG so it can be used for reference or to make adjustments later.
 5. Before calling it done, compare the rendered PNG side-by-side against the vanilla references for its kind. Check color register, outline weight and detail density specifically, not just overall shape.
 

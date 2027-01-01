@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The mechanical steps of a mod's release, around bump_version.sh, for the release-mod skill. release.md
+# The mechanical steps of a mod's release, around bump_version.sh, for the release-mod skill. docs/release.md
 # describes the whole process.
 #
 # Usage: release.sh [--mod <folder>] <command>

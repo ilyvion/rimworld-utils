@@ -98,7 +98,7 @@ install_game "1.7.9999 rev1"
 preflight 1.1.0
 exited 1 && reminded && logged "1.7.9999 rev1" && logged "scripts/check_asset_pack_baker.sh"
 check "another build of the game is a problem that names the script to run"
-logged "game-updates.md" && [ -f "$src/../game-updates.md" ]
+logged "rimworld-utils/docs/game-updates.md" && [ -f "$src/../docs/game-updates.md" ]
 check "it also names the list of what else to check on a new build"
 install_game "${compared_build%?}"
 preflight 1.1.0

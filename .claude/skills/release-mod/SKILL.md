@@ -11,7 +11,7 @@ The raw arguments, if any, are: $ARGUMENTS
 
 A leading version, such as `1.0.0` or `1.2.0-beta.1`, is the one to release, and `--major` means that the release has breaking changes. Without either, the changelog decides the version. Anything else is additional instructions.
 
-`release.md` in rimworld-utils describes the process: what each check is for, how to pass it anyway, and what the release workflow does. Read it first. `${CLAUDE_SKILL_DIR}/release.sh`, `release.sh` below, does the mechanical steps. Run it by its full path, with the Bash tool's `timeout: 600000`. It works on the mod whose `.claude/skills` link it is called through. If it says that `rimworld-utils` isn't a mod, put `--mod <the mod's root>` before the command.
+`docs/release.md` in rimworld-utils describes the process: what each check is for, how to pass it anyway, and what the release workflow does. Read it first. `${CLAUDE_SKILL_DIR}/release.sh`, `release.sh` below, does the mechanical steps. Run it by its full path, with the Bash tool's `timeout: 600000`. It works on the mod whose `.claude/skills` link it is called through. If it says that `rimworld-utils` isn't a mod, put `--mod <the mod's root>` before the command.
 
 - The user approves the release once, in step 3. **Before that, don't commit, tag or push anything.** The approval covers exactly what the question names.
 - **Don't fix problems in the mod as part of this skill.** Do the checks that are left, report all the problems together, and end. Once they are fixed, the user types `/release-mod` again, and only what isn't done is repeated.
@@ -72,7 +72,7 @@ Then ask with AskUserQuestion whether to release it. Name what a yes does: the v
 2. Right after it, `release.sh push <version>` pushes the branch with the version's tag, and then the wiki. If the key wasn't touched in time, ask whether the user is ready, and run it again when they say so. If GitHub rejects the push, nothing was published: report why, and don't force it.
 3. `release.sh watch <version>` waits for the release workflow and shows its result. On exit code 2, run it again.
 
-If the workflow fails, read the log's end that it prints, and `release.md`, "If it fails". Report which steps were done, so that the user knows whether the mod is already on GitHub or Steam, and what the cause seems to be. Ask before you run any job again: `gh run rerun <ID> --failed`, or without `--failed` after a fix in `rimworld-utils`' workflow files.
+If the workflow fails, read the log's end that it prints, and `docs/release.md`, "If it fails". Report which steps were done, so that the user knows whether the mod is already on GitHub or Steam, and what the cause seems to be. Ask before you run any job again: `gh run rerun <ID> --failed`, or without `--failed` after a fix in `rimworld-utils`' workflow files.
 
 ## 5. Report
 

@@ -2,7 +2,7 @@
 
 > This file is `/home/alex/Documents/Projects/RimWorld/rimworld-utils/CLAUDE.shared.md`, which each mod's `CLAUDE.md` links to or imports. To edit it, write to that path (writes through the symlink are refused). The `CLAUDE.md` in `rimworld-utils` is only for work on `rimworld-utils` itself.
 >
-> Every `.md` linked from here (`tests.md`, `devtools/…`, `lore/…`, etc.) exists only in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/`, not in this repo. Read linked files from there.
+> Every `.md` linked from here (`docs/tests.md`, `devtools/…`, `lore/…`, etc.) exists only in `/home/alex/Documents/Projects/RimWorld/rimworld-utils/`, not in this repo. Read linked files from there.
 >
 > A repo's own instructions live in its `CLAUDE.local.md` (loaded after this file); edit that, not this, for repo-specific changes.
 
@@ -36,7 +36,7 @@ Agents can't start these skills and don't see them in their skill list. When a t
 | `/add-multiplayer-support` | Makes a mod compatible with the Multiplayer mod |
 | `/update-rimworld-version` | Adds support for another RimWorld version |
 | `/fix-17-warnings` | Fixes the warnings of a mod's 1.7 build |
-| `/release-mod` | Releases a mod: does every step in `release.md`, the two release checks below included, and asks once before it publishes |
+| `/release-mod` | Releases a mod: does every step in `docs/release.md`, the two release checks below included, and asks once before it publishes |
 | `/bump-check-full-suite` | Release check that runs the full test suite |
 | `/bump-check-rimbridge` | Release check of unreleased changes in a live game |
 | `/setup-github-repo` | Creates a mod's GitHub repository and `origin` remote |
@@ -46,13 +46,13 @@ Agents can't start these skills and don't see them in their skill list. When a t
 
 | Work | Read first |
 | --- | --- |
-| `Integrations/<OtherMod>/`, a `Source/<ModName>.<OtherMod>` project, `.deps/` | [integrations.md](integrations.md) |
-| Any game art (icons, buildings, pawns, plants, terrain, effects) | [rimworld-art-style-guide.md](rimworld-art-style-guide.md), and for UI icons also [icons.md](icons.md) |
+| `Integrations/<OtherMod>/`, a `Source/<ModName>.<OtherMod>` project, `.deps/` | [integrations.md](docs/integrations.md) |
+| Any game art (icons, buildings, pawns, plants, terrain, effects) | [rimworld-art-style-guide.md](docs/rimworld-art-style-guide.md), and for UI icons also [icons.md](docs/icons.md) |
 | Keyed translations in a project with `<UseLanguageData>true</UseLanguageData>` | [LanguageDataGenerator/GUIDE.md](LanguageDataGenerator/GUIDE.md) |
 | `[TaggedUnion]` classes (`<UseTaggedUnions>true</UseTaggedUnions>`) | [TaggedUnions/GUIDE.md](TaggedUnions/GUIDE.md) |
-| Tests | [tests.md](tests.md) |
-| A mod's own GABS tools | [bridge-tools.md](bridge-tools.md) |
-| A release; make or push one only when asked to | [release.md](release.md) |
+| Tests | [tests.md](docs/tests.md) |
+| A mod's own GABS tools | [bridge-tools.md](docs/bridge-tools.md) |
+| A release; make or push one only when asked to | [release.md](docs/release.md) |
 
 ## Code conventions
 
@@ -130,11 +130,11 @@ Short write-ups of modding pitfalls and vanilla behavior. Before working in an a
 
 - A hook points out entries that match an edit or a decompiler search, by pattern: no hint doesn't mean there is no entry.
 - Before relying on an entry without a `<!-- checked: <versions> -->` comment, or on what its `**Unverified:**` lists, check the claim with the decompiler MCP or vanilla defs, on 1.6 and 1.7, and record the result in the entry.
-- Before adding, changing or deleting an entry, read [lore-format.md](lore-format.md), which also says when something deserves one.
+- Before adding, changing or deleting an entry, read [lore-format.md](docs/lore-format.md), which also says when something deserves one.
 
 ## Writing tests
 
-Every code change needs tests where testable. Read [tests.md](tests.md) before writing any: it says which project and framework a test belongs in, and which `devtools/` file to read.
+Every code change needs tests where testable. Read [tests.md](docs/tests.md) before writing any: it says which project and framework a test belongs in, and which `devtools/` file to read.
 
 - **Bug fix:** write the test reproducing the bug first and run it, filtered, before touching the code under test: it must fail on its assertion, not on a compile error. Then fix the bug and rerun it to see it pass. Don't revert a fix to check that a test catches it.
 - **Changing working behavior that has no coverage:** first write a passing test capturing current behavior, then change it and update the test.
@@ -150,7 +150,7 @@ scripts/run_tests.sh --changed [--dry-run] [--filter '<more tests>'] [<version>]
 
 `--changed` chooses the tests that cover the uncommitted changes, and prints why and which changes it isn't sure about or found no test for. Use it for the last run of a task, after a look at the choice with `--dry-run`, and add the tests it can't know of with `--filter`. While working on one test, use `--filter` alone.
 
-Join filter conditions with `||` or `&&`, never `or`/`and`. [running-tests.md](running-tests.md) has the other options (test plans, run seeds, timeouts), the exit codes, and what a RimTest Redux project needs, which has no filter. Read it when a run ends with an exit code other than 0 or 1, and before the first RimTest Redux, test plan or smoke run.
+Join filter conditions with `||` or `&&`, never `or`/`and`. [running-tests.md](docs/running-tests.md) has the other options (test plans, run seeds, timeouts), the exit codes, and what a RimTest Redux project needs, which has no filter. Read it when a run ends with an exit code other than 0 or 1, and before the first RimTest Redux, test plan or smoke run.
 
 - **A task runs only the tests for what it changed, filtered, never the full unfiltered suite.** The full suite runs once per release, through `/bump-check-full-suite`. This overrides any skill's default requirement of a final full-suite regression run, including `address-task`'s. A skill that needs a full run for its own result (`rimtest-to-devtools` comparing passed counts, `update-rimworld-version` on the version it adds) still does one.
 - **Versions:** run in-game tests on 1.7 only (1.6 if the mod doesn't support 1.7), unless a skill says otherwise for itself. Other versions only need to build. After a change with code or files specific to a version before 1.6 (`#if`, a version load folder), also run `scripts/smoke.sh <version>`, which checks that the mod loads there.

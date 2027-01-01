@@ -68,7 +68,7 @@ Where logic is pure except for a small use of the game, a small change to it can
   - Leave public methods with documented behavior alone if odd inputs would give another result.
 - **A game constant** that is a `const` is compiled into the mod and does no harm; a `static` field (`CompPower.WattsToWattDaysPerTick`) loads the game. Define it from the game's own `const`s (`1f / GenDate.TicksPerDay`) and keep one in-game test that it equals the original, or pass it in as a parameter from the caller.
 - **A lambda that uses a game type**: Mono loads the types of all of a class's cached lambdas at once, so it breaks every other lambda in the class on 1.3-1.6. Write it as a loop or a named method.
-- **`Log`, `Find`, `Scribe`, `GameComponent`**: leave the test in the game, unless the logic can be extracted as `tests.md` describes. List larger candidates in the report instead of refactoring them.
+- **`Log`, `Find`, `Scribe`, `GameComponent`**: leave the test in the game, unless the logic can be extracted as `docs/tests.md` describes. List larger candidates in the report instead of refactoring them.
 
 ## 4. Fix what differs
 
@@ -101,6 +101,6 @@ Mono 6.12 is close to Unity's fork but not the same, so a pass on 1.3-1.6 doesn'
 
 ## 6. Finish
 
-- Describe the project in the mod's `CLAUDE.local.md` only where it differs from `running-tests.md`, "Unit tests without the game".
+- Describe the project in the mod's `CLAUDE.local.md` only where it differs from `docs/running-tests.md`, "Unit tests without the game".
 - No changelog entry, unless the work fixed a bug that players can meet.
 - Report: how many tests moved and how many stay, changes to the mod's own code, bugs found, and the largest groups that stay in the game with what keeps them there.

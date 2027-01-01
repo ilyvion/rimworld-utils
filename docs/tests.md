@@ -22,7 +22,7 @@ The `<ModName>.Tests` project is a sibling of the mod's own (e.g. `Source/Colony
 - It should be listed in the mod's `.sln` so it always builds locally (default `Debug` config), but the `.sln`'s `ProjectConfigurationPlatforms` section should deliberately omit a `Release|Any CPU.Build.0` line for its GUID, so a `Release` build (what CI/release always uses) skips it entirely and its output never ships. Don't "fix" this by adding the missing line.
 - **Only after adding or moving projects/references**, verify the split still holds: delete the built `<ModName>.Tests.dll`, build `Release` and confirm it stays absent, then rebuild `Debug` to restore normal dev state.
 
-The rest of a DevTools project's setup is in [devtools/project-setup.md](devtools/project-setup.md).
+The rest of a DevTools project's setup is in [devtools/project-setup.md](../devtools/project-setup.md).
 
 ## Testing logic entangled with game or presentation code
 
@@ -36,8 +36,8 @@ Prefer test names and bodies that state the behavior being guarded (e.g. `Failed
 
 ## DevTools
 
-- **Tests that need another mod** are gated on that mod and run through a test plan that loads it. How to set one up is in [devtools/test-plans.md](devtools/test-plans.md).
-- **Shared scene and cleanup code** lives in `TestKit/` (see [devtools/scene-harness.md](devtools/scene-harness.md)); extend it rather than writing another copy in a mod.
+- **Tests that need another mod** are gated on that mod and run through a test plan that loads it. How to set one up is in [devtools/test-plans.md](../devtools/test-plans.md).
+- **Shared scene and cleanup code** lives in `TestKit/` (see [devtools/scene-harness.md](../devtools/scene-harness.md)); extend it rather than writing another copy in a mod.
 
 ### DevTools reference (`devtools/`)
 

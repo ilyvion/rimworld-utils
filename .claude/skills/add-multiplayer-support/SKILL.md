@@ -242,7 +242,7 @@ For features not being synced in this pass:
 - **Unit tests.**
   - DevTools tests run single-player, where sync calls run directly, so existing tests keep covering behavior.
   - Add tests for anything moved into commands: command semantics, no-op on unchanged values, re-validation when the target is gone, payload `SyncWorker` round-trips if they're testable without Multiplayer.
-  - Follow `tests.md`.
+  - Follow `docs/tests.md`.
 - **Format and build** every supported version: `OBJ_DIR=obj/agent scripts/build_all.sh --format` (0 warnings, 0 errors).
 - **Startup check** (agent-runnable):
   - Launch a Multiplayer-supported version with the Multiplayer mod active (the `run` skill).
