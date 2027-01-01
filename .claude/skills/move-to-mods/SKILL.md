@@ -30,7 +30,15 @@ Two scripts read and write the reports. Never read a whole report, and never wri
     - **Keep:** what has to change is in this project, such as a shared script or analyzer, even if mods show the problem or have to follow later.
     - **Split:** both. The mods get their parts, and what is left here becomes a new, narrower entry in this report. An entry marked done isn't read again to look for work, so a part that is only mentioned in it is lost.
 
-A project without a report among the mods that `SCRIPT mods` lists, such as `../Third-Party/DevTools`, gets nothing: keep the entry, and say so at the end.
+`../Third-Party/DevTools` takes entries too. `SCRIPT` doesn't cover it, so use `REPORT_PY` with its report, `../Third-Party/DevTools/ISSUES.md`:
+
+1. Find the entries with `REPORT_PY search REPORT DevTools --state open`, sort them as above, and check them as in step 2, with `REPORT_PY search <its report> <regex>... --state all` for what is covered already.
+2. Write the new entries as a draft in the form that `REPORT_PY format generic` shows, under the `##` sections that its report has, by the rules in step 3. Files of this project are `../../rimworld-utils/…` from there.
+3. Copy both reports to the scratchpad directory. Run `REPORT_PY add <its report> <draft> --dry-run`, and then without `--dry-run`, which prints the new IDs.
+4. Name the new ID in each moved entry with `REPORT_PY edit REPORT <ID> --field Left`, and mark it with `REPORT_PY mark REPORT <ID> --done`. For a split entry, edit it down to the part that stays instead, and leave it open.
+5. Correct what still mentions the moved entries, and check both reports, as at the end of step 4.
+
+Any other project that isn't among the mods that `SCRIPT mods` lists gets nothing: keep the entry, and say so at the end.
 
 ## 2. Find out what each mod needs
 
