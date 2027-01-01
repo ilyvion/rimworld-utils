@@ -6,7 +6,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t refs-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder refs-tests.link_originals) || exit 1
 
 # Creates a mod whose README.md already lists the originals 1 and 2, with the config given on stdin.
 setup() {

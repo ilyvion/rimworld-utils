@@ -7,6 +7,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 base=$(mktemp -d -t release-workflow-tests.XXXXXX)
+trap 'rm -rf "$base"' EXIT
 
 python3 - "$root/.github/workflows/release_mod.yml" >"$base/step.sh" <<'PY' || exit 1
 import sys
@@ -42,5 +43,4 @@ check_tag() {
 check_tag v1.1.0 version=v1.1.0 prerelease=false changelog_version=1.1.0
 check_tag v1.1.0-beta.1 version=v1.1.0-beta.1 prerelease=true changelog_version=1.1.0-beta.1
 
-rm -rf "$base"
 exit "$failed"

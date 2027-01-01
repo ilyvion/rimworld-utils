@@ -17,6 +17,8 @@
 #            then check_lore_samples.py with the samples that need ilyvion.Laboratory
 #
 # Without arguments, all groups run. The checks run at the same time. A failed one's output is printed.
+# Each check gets a temporary folder of its own. A test in the scripts group that passes but leaves something
+# there counts as failed. What failed checks left there is kept until the next run.
 # The linters are run by uvx, and csharpier by dotnet, in the versions below.
 #
 # Exit codes: 0 every check passed, 1 at least one failed, 2 a command is missing, 4 usage error.
@@ -33,13 +35,15 @@ CSHARPIER=csharpier@1.3.0
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." || exit 2
 # shellcheck source=build_lock_lib.sh
 source scripts/build_lock_lib.sh
+# shellcheck source=test_folder_lib.sh
+source scripts/test_folder_lib.sh
 
 groups=()
 for arg in "$@"; do
     case "$arg" in
         dotnet | scripts | lint | lore | testkit) groups+=("$arg") ;;
         -h | --help)
-            sed -n '2,22s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+            sed -n '2,24s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -65,16 +69,27 @@ if [[ ${#missing[@]} -gt 0 ]]; then
     exit 2
 fi
 
-logs=$(mktemp -d -t test-tools.XXXXXX) || exit 2
+logs=$(new_test_folder test-tools) || exit 2
 trap 'rm -rf "$logs"' EXIT
 
 names=()
 pids=()
 # Starts a check in the background: its name, then its command.
 start() {
-    "${@:2}" >"$logs/${#names[@]}" 2>&1 </dev/null &
+    local log=$logs/${#names[@]}
+    mkdir "$log.tmp"
+    TMPDIR=$log.tmp "${@:2}" >"$log" 2>&1 </dev/null &
     pids+=("$!")
     names+=("$1")
+}
+
+# Prints the names of what a check left in its temporary folder, without what dotnet and uv leave there: folders
+# with a random name of six characters, and the files that their processes share.
+leftovers() {
+    find "$1" -mindepth 1 -maxdepth 1 \
+        ! \( -type d -regextype posix-extended -regex '.*/[A-Za-z0-9]{6}' \) \
+        ! -name 'NuGetScratch*' ! -name 'MSBuildTemp*' ! -name system-commandline-sentinel-files \
+        ! -name 'clr-debug-pipe-*' ! -name 'dotnet-diagnostic-*' ! -name 'uv-*.lock' -printf '%f '
 }
 
 run_shellcheck() {
@@ -128,15 +143,31 @@ if selected testkit; then
 fi
 
 failed=0
+keep_logs=false
 for i in "${!names[@]}"; do
-    if wait "${pids[$i]}"; then
+    status=0
+    wait "${pids[$i]}" || status=$?
+    left=$(leftovers "$logs/$i.tmp")
+    if [[ $status == 0 && -n "$left" && "${names[$i]}" =~ ^(scripts|\.claude)/ ]]; then
+        status=1
+        echo "It passed, but left in its temporary folder: $left" >>"$logs/$i"
+    fi
+    if [[ $status == 0 ]]; then
         echo "ok    ${names[$i]}"
     else
         failed=1
         echo "FAIL  ${names[$i]}"
         sed 's/^/      /' "$logs/$i"
     fi
+    if [[ $status != 0 && -n "$left" ]]; then
+        keep_logs=true
+    else
+        rm -rf "$logs/$i.tmp"
+    fi
 done
+if $keep_logs; then
+    trap - EXIT
+fi
 
 # Only a notice: a change in DevTools' repository is no mistake in this one, and CI can't check it.
 if selected lint && ! notice=$(scripts/check_devtools_docs.py 2>&1); then

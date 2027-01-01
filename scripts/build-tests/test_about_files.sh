@@ -6,6 +6,7 @@ set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 base=$(mktemp -d -t build-tests.XXXXXX)
+trap 'rm -rf "$base"' EXIT
 mkdir -p "$base/bin" "$base/Mod/.vscode" "$base/Mod/1.7" "$base/Mod/About/Art"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$base/bin/dotnet"
 chmod +x "$base/bin/dotnet"
@@ -66,5 +67,4 @@ else
     failed=1
 fi
 
-cd / && rm -rf "$base"
 exit "$failed"

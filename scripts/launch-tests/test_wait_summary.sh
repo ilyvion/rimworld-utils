@@ -5,7 +5,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t launch-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder launch-tests.test_wait_summary) || exit 1
 mod=$base/Mod
 save_dir=$mod/.savedatafolder/1.7
 mkdir -p "$save_dir" "$mod/Source/Mod.Tests"

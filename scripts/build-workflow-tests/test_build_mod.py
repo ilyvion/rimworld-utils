@@ -58,7 +58,8 @@ def run_step(name, dotnet_status=0, **inputs):
         status = subprocess.run(
             ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
             + [expand(step(name)["run"])],
-            env={**os.environ, **env, "PATH": f"{folder}:{os.environ['PATH']}"},
+            # The steps leave the temporary files they make to GitHub to delete.
+            env={**os.environ, **env, "PATH": f"{folder}:{os.environ['PATH']}", "TMPDIR": folder},
             stdout=subprocess.DEVNULL,
         ).returncode
         return status, [line.split("\t") for line in calls.read_text().splitlines()]

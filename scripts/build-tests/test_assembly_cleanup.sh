@@ -6,7 +6,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t build-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder build-tests.test_assembly_cleanup) || exit 1
 mkdir "$base/bin"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$base/bin/dotnet"
 chmod +x "$base/bin/dotnet"

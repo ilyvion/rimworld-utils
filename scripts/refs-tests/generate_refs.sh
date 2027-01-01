@@ -6,7 +6,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t refs-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder refs-tests.generate_refs) || exit 1
 mkdir "$base/bin"
 # Like refasmer, it writes originals/<path> to <-O folder>/<path>. FAKE makes it fail after writing
 # some of its output, or succeed without writing any.

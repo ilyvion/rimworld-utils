@@ -4,11 +4,13 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t test-tools-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder test-tools-tests) || exit 1
 repo=$base/repo
 export LOCK=$base/home/.cache/rimworld-utils/build-lock
 mkdir -p "$repo/scripts/a-tests" "$repo/.claude/skills/b" "$base/bin" "$base/mod" "$(dirname "$LOCK")"
-cp "$src/test_tools.sh" "$src/build_lock_lib.sh" "$repo/scripts/"
+cp "$src/test_tools.sh" "$src/build_lock_lib.sh" "$src/test_folder_lib.sh" "$repo/scripts/"
 ln -s "$repo/scripts" "$base/mod/scripts"
 git -C "$repo" init -q
 
@@ -138,6 +140,45 @@ echo 'exit 0' >"$repo/scripts/a-tests/not_executable.sh"
 run "$repo/scripts/test_tools.sh" scripts
 exited 1 && printed "FAIL  scripts/a-tests/not_executable.sh"
 check "a test that isn't executable fails instead of being skipped"
+
+rm "$repo/scripts/a-tests/not_executable.sh"
+
+export TMPDIR=$base/tmp
+mkdir "$TMPDIR"
+nothing_left() { [ -z "$(ls -A "$TMPDIR")" ]; }
+
+# What dotnet and uv leave.
+# shellcheck disable=SC2016 # expanded by the fake script
+add_script "$repo/scripts/a-tests/builds.sh" 'mkdir -p "$TMPDIR"/{Ab12Cd,NuGetScratchme/lock}; touch "$TMPDIR/uv-12ab.lock"'
+run "$repo/scripts/test_tools.sh" scripts
+exited 0 && nothing_left
+check "nothing stays of the temporary files that dotnet and uv leave"
+rm "$repo/scripts/a-tests/builds.sh"
+
+add_script "$repo/scripts/a-tests/leaves.sh" 'mktemp -d -t forgotten.XXXXXX'
+run "$repo/scripts/test_tools.sh" scripts
+exited 1 && printed "FAIL  scripts/a-tests/leaves.sh" && printed "left in its temporary folder: forgotten."
+check "a test that leaves a folder behind fails, and the folder is named"
+rm "$repo/scripts/a-tests/leaves.sh"
+
+# shellcheck disable=SC2016 # expanded by the fake script
+add_script "$repo/scripts/a-tests/keeps.sh" 'folder=$(mktemp -d -t kept.XXXXXX); echo "Files: $folder"; exit 1'
+run "$repo/scripts/test_tools.sh" scripts
+kept=$(sed -n 's/^ *Files: //p' <<<"$output")
+exited 1 && [ -n "$kept" ] && [ -d "$kept" ] && ! printed "left in its temporary folder"
+check "the folder that a failed test names is still there after the run"
+rm "$repo/scripts/a-tests/keeps.sh"
+
+run "$repo/scripts/test_tools.sh" scripts
+exited 0 && nothing_left
+check "the next run deletes the folders of an earlier one"
+
+add_script "$repo/scripts/a-tests/fails.sh" 'exit 1'
+run "$repo/scripts/test_tools.sh" scripts
+exited 1 && nothing_left
+check "nothing stays of a run whose failed tests kept no files"
+rm "$repo/scripts/a-tests/fails.sh"
+unset TMPDIR
 
 run "$repo/scripts/test_tools.sh" unknown
 exited 4

@@ -8,6 +8,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 base=$(mktemp -d -t release-workflow-tests.XXXXXX)
+trap 'rm -rf "$base"' EXIT
 
 python3 - "$root/.github/workflows/release_mod.yml" >"$base/step.sh" <<'PY' || exit 1
 import sys
@@ -76,7 +77,8 @@ setup() {
 # Runs the step with a zip that has the content $1, as GitHub Actions does for `shell: bash`.
 create_release() {
     echo "$1" >Mod.zip
-    PATH="$base/bin:$PATH" TAG_NAME=v1.1.0 RELEASE_NOTES=notes ASSET_PATH=./Mod.zip \
+    # The step leaves the temporary folder it makes to GitHub to delete.
+    PATH="$base/bin:$PATH" TMPDIR="$base" TAG_NAME=v1.1.0 RELEASE_NOTES=notes ASSET_PATH=./Mod.zip \
         ASSET_NAME=Mod-v1.1.0.zip PRERELEASE=false \
         bash --noprofile --norc -eo pipefail "$base/step.sh" >"$base/log" 2>&1
 }
@@ -113,5 +115,4 @@ touch "$RELEASE/.draft"
 create_release first && asset_is first && [ ! -e "$RELEASE/.draft" ]
 check "a draft left by an interrupted run is completed and published"
 
-cd / && rm -rf "$base"
 exit "$failed"

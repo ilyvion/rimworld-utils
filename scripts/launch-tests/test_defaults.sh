@@ -6,7 +6,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t launch-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder launch-tests.test_defaults) || exit 1
 unset RIMWORLD_VERSION
 
 # The commands that the scripts need, and a stand-in that finds no running game.

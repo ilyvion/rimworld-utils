@@ -8,6 +8,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 base=$(mktemp -d -t release-workflow-tests.XXXXXX)
+trap 'rm -rf "$base"' EXIT
 
 python3 - "$root" "$base" <<'PY' || exit 1
 import shutil
@@ -112,5 +113,4 @@ printf '%s\n' "${fits}a" >SteamDescription.txt
 ! run_step description UNUSED '' && rg -q -F "1 bytes over Steam's description limit" log && rg -q '^::error ' log
 check "a description of 8000 bytes stops the release"
 
-cd / && rm -rf "$base"
 exit "$failed"

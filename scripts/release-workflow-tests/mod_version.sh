@@ -7,6 +7,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 base=$(mktemp -d -t release-workflow-tests.XXXXXX)
+trap 'rm -rf "$base"' EXIT
 
 python3 - "$root/.github/workflows/release_mod.yml" >"$base/step.sh" <<'PY' || exit 1
 import sys
@@ -47,5 +48,4 @@ check_ref 1 "Version Mismatch" refs/tags/v1.1.0-beta.1 '<modVersion>1.1.0</modVe
 check_ref 1 "Not a Version Tag" refs/tags/1.1.0 '<modVersion>1.1.0</modVersion>'
 check_ref 1 "Not a Version Tag" refs/heads/main '<modVersion>1.1.0</modVersion>'
 
-rm -rf "$base"
 exit "$failed"

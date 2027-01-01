@@ -4,7 +4,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t bump-version-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder "bump-version-tests.$(basename "$0" .sh)") || exit 1
 # The test commits are not signed, and the release tag is signed with a throwaway key.
 ssh-keygen -q -t ed25519 -N '' -C test -f "$base/key" || exit 1
 # The user's git config can rewrite GitHub's addresses.

@@ -77,6 +77,7 @@ Run only what covers the change, and run independent checks at the same time. `s
 | Any `.md` file, or a script, option or skill that one names (`scripts/check_agent_docs.py` finds dead references and lore entries that don't have the format in `lore-format.md`) | `scripts/test_tools.sh lint` |
 | `scripts/check_devtools_docs.py` | `scripts/devtools-docs-tests/test_check_devtools_docs.py` |
 | `scripts/test_tools.sh` | `scripts/test-tools-tests/test_tools.sh` |
+| `scripts/test_folder_lib.sh` | `scripts/test-folder-tests/test_new_test_folder.py`, `scripts/test-tools-tests/test_tools.sh`, and `scripts/test_tools.sh scripts`, whose tests source it |
 | A C# sample, a `Publicize` item or the heading of an entry with a sample in `lore/`, or `LoreSamples.Check/` | `scripts/check_lore_samples.py`, with `--with-laboratory` if the sample needs the Laboratory, which `scripts/test_tools.sh` runs in its `testkit` group |
 | `scripts/check_lore_samples.py`, or how `PatchCheck/` is run | `scripts/lore-samples-tests/test_check_lore_samples.py`, and run it with and without `--with-laboratory` |
 | `scripts/check_testkit.sh` | `scripts/check-testkit-tests/test_check_testkit.sh`, and run it |
@@ -126,6 +127,10 @@ A `SKILL.md` names the scripts and templates in its folder as `${CLAUDE_SKILL_DI
 
 - A script for a mod works on the mod whose link it is called through, whatever the current folder. `enter_mod` in `scripts/lib.sh` changes to that mod's root, and stops the script if it isn't called through a mod. A skill's script takes `--mod <folder>` too, for calls by its path in this repository.
 - A script that works on the current folder, since nothing else says which one is meant, asks first with `confirm_current_folder`, and takes `--yes` to skip the question. One that changes nothing doesn't need to.
+
+## Temporary folders of tests
+
+A test script deletes the temporary folders it makes. `scripts/test_tools.sh` fails a test that passes and leaves something in `TMPDIR`. A Bash test that keeps its folder after a failure, and prints the path, makes it with `new_test_folder` from `scripts/test_folder_lib.sh`, which deletes the folders of the script's earlier runs. Others delete theirs in a `trap … EXIT`.
 
 ## Exit codes of the scripts
 

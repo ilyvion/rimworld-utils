@@ -4,7 +4,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t check-testkit-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder check-testkit-tests) || exit 1
 devtools=$base/Third-Party/DevTools/DevTools
 laboratory=$base/ilyvion.Laboratory/Source/ilyvion.Laboratory
 mkdir -p "$base/rimworld-utils/scripts" "$base/bin" "$base/mod" "$devtools" "$laboratory"

@@ -7,7 +7,9 @@
 set -uo pipefail
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-base=$(mktemp -d -t launch-tests.XXXXXX)
+# shellcheck source=scripts/test_folder_lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../test_folder_lib.sh"
+base=$(new_test_folder launch-tests.test_install_lock) || exit 1
 mkdir "$base/bin"
 export PATH="$base/bin:$PATH" HOME="$base/home" FAKE_BASE="$base"
 unset OBJ_DIR REBUILD REFS_DIR GABP_SERVER_PORT TEST_RAND_SEED
