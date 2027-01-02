@@ -157,11 +157,17 @@ echo 'class Tool;' >Source/Mod.BridgeTools/Tool.cs
 run "$release" checks
 exited 0 && logged ".rimbridge_run: done"
 check "a companion tool added after the in-game check keeps its marker"
+mkdir -p Source/Mod.BridgeTools.{Tests,UnitTests}
+echo 'class InGameToolTests;' >Source/Mod.BridgeTools.Tests/InGameToolTests.cs
+echo 'class UnitToolTests;' >Source/Mod.BridgeTools.UnitTests/UnitToolTests.cs
+run "$release" checks
+exited 0 && logged ".rimbridge_run: done"
+check "tests of a companion tool added after the in-game check keep its marker"
 echo 'class New;' | tee Source/New.cs >Source/Mod/Mod.BridgeTools/Nested.cs
 echo 'Text.' >NOTES.md
 run "$release" checks
 exited 1 && logged ".rimbridge_run: stale" && logged "Source/New.cs" && logged "Nested.cs" \
-    && ! logged "NOTES.md" && ! logged "Tool.cs"
+    && ! logged "NOTES.md" && ! logged "Tool.cs" && ! logged "ToolTests.cs"
 check "a stale marker is shown with the files that count and changed since"
 
 setup_mod pushed

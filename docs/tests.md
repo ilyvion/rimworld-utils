@@ -11,6 +11,8 @@ A mod can have both projects:
     - `DevTools.csproj` (`using DevTools.Testing;`, `[TestFixture]`): **DevTools** (SmashPhil). See "DevTools" below.
     - `RimTestRedux.csproj` (`[TestSuite]`): **RimTest Redux**. See "RimTest Redux" below. To convert the project to DevTools, ask the user to type `/rimtest-to-devtools`.
 
+Tests of a mod's GABS tools go in `<ModName>.BridgeTools.UnitTests` and `<ModName>.BridgeTools.Tests` instead ([bridge-tools.md](bridge-tools.md), "Project setup").
+
 ## Mod settings
 
 Tests must never depend on the current value of any mod setting (this mod's or another's), because the test instance's persisted config can hold anything. A test whose code path reads a setting sets it to the value it needs and restores the original: through its scene's `Set` in a DevTools scene test, otherwise with TestKit's `StateRestorer` or a `finally`.

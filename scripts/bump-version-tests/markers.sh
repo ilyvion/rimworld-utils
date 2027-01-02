@@ -58,9 +58,15 @@ before=$(fingerprint)
 echo new | tee Source/Mod.BridgeTools/{Used.cs,New.cs,Sub/New.cs,Mod.BridgeTools.csproj} >/dev/null
 [ -n "$before" ] && [ "$(fingerprint)" = "$before" ]
 check "companion tools don't change the fingerprint, also when a test project compiles them"
+mkdir -p Source/Mod.BridgeTools.{Tests,UnitTests}/Sub
+echo new | tee Source/Mod.BridgeTools.{Tests,UnitTests}/{Mod.csproj,New.cs,Sub/New.cs} >/dev/null
+[ "$(fingerprint)" = "$before" ]
+check "the companion tools' own test projects don't change the fingerprint"
 for file in Source/A.cs About/About.xml Source/SteamDescription.txt.cs Source/notes.md.txt \
     Source/.savedatafolder/file OldSteamDescription.txt .savedatafolder2 Source/Mod.BridgeTools.cs \
-    Source/Mod.BridgeTools.Tests/A.cs Source/Mod/Mod.BridgeTools/A.cs 1.7/BridgeTools/A.xml; do
+    Source/Mod.BridgeTools.Tests.cs Source/Mod.BridgeTools.Other/A.cs Source/Mod.Tests/A.cs \
+    Source/Mod.UnitTests/A.cs Source/Mod/Mod.BridgeTools/A.cs Source/Mod/Mod.BridgeTools.Tests/A.cs \
+    1.7/BridgeTools/A.xml; do
     before=$(fingerprint)
     mkdir -p "$(dirname "$file")"
     echo new >>"$file"

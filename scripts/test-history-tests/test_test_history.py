@@ -199,7 +199,10 @@ class TestHistory(unittest.TestCase):
         before = self.fingerprint()
         self.assertTrue(before)
         self.write(self.mod / "Source/Mod.BridgeTools/Tool.cs", "// 1")
-        self.assertNotEqual(self.fingerprint(), before)
+        with_tool = self.fingerprint()
+        self.assertNotEqual(with_tool, before)
+        self.write(self.mod / "Source/Mod.BridgeTools.Tests/ToolTests.cs", "// 1")
+        self.assertNotEqual(self.fingerprint(), with_tool)
 
     def test_the_fingerprint_changes_with_the_code_of_the_users_other_mods(self):
         about = (

@@ -267,6 +267,8 @@ checks() {
                 changed="$(git diff --name-only --no-renames "$tree" "$(bump_check_tree)" -- . \
                     ':(exclude).savedatafolder' ':(exclude)*.md' ':(exclude)*SteamDescription.txt' \
                     ':(exclude,glob)Source/*.BridgeTools/**' \
+                    ':(exclude,glob)Source/*.BridgeTools.Tests/**' \
+                    ':(exclude,glob)Source/*.BridgeTools.UnitTests/**' \
                     "${ignored[@]/#/:(exclude)}")"
                 echo "  changed since:"
                 sed 's/^/    /' <<<"$changed"

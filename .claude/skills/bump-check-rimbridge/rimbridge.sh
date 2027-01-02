@@ -72,7 +72,7 @@ print_changed_files() {
     while IFS= read -r file; do
         [[ -n "$file" ]] || continue
         case "$file" in
-            Source/*.Tests/*|Source/*.BridgeTools/*|TestPlans/*) tests+=("$file") ;;
+            Source/*.Tests/*|Source/*.UnitTests/*|Source/*.BridgeTools/*|TestPlans/*) tests+=("$file") ;;
             *.cs)
                 changed_lines="$(git diff --no-renames "$old" "$new" -- "$file" | rg '^[+-]' | rg -v '^(\+\+\+|---) ' || true)"
                 if rg -q "$UI_PATTERN" <<<"$changed_lines"; then

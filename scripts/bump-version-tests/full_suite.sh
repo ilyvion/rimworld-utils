@@ -352,6 +352,10 @@ check "a changed workflow repeats nothing"
 mkdir Source/Mod.BridgeTools && echo 'class Tool;' >Source/Mod.BridgeTools/Tool.cs
 outdated '^$'
 check "a new companion tool repeats nothing"
+mkdir Source/Mod.BridgeTools.{Tests,UnitTests}
+echo 'class ToolTests;' | tee Source/Mod.BridgeTools.{Tests,UnitTests}/ToolTests.cs >/dev/null
+outdated '^$'
+check "new tests of a companion tool repeat nothing"
 echo '// changed' >>Source/Mod/Code.cs
 outdated .
 check "a change to the mod repeats everything"

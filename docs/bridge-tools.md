@@ -91,6 +91,8 @@ The companion is one more project in the mod's solution, built like the test pro
 
 4. **`InternalsVisibleTo`** (optional): to call the mod's `internal` members, add `[assembly: InternalsVisibleTo("<Mod>.BridgeTools")]` next to the mod's existing one for its test project.
 
+5. **Tests of the tools' own code** (optional) go in projects of their own, which don't count for the release markers, so that adding or changing such a test doesn't make a release check outdated: `Source/<Mod>.BridgeTools.UnitTests` for what runs without the game, and `Source/<Mod>.BridgeTools.Tests` for the rest. They are set up like the mod's other test projects ([tests.md](tests.md)), and the same scripts run them. Test runs don't load the companion assembly, so they compile the tool files that they test through `<Compile Include="..\<Mod>.BridgeTools\<File>.cs" Link="<File>.cs" />`. Keep these files free of `RimBridgeServer.Sdk`. `../ilyvion.Laboratory` has both projects.
+
 Nothing else changes: `LoadFolders.xml` already lists `<version>` (or the default folders apply), and `build.sh` copies the whole `<version>` folder.
 
 The mod has a `<version>/BridgeTools` folder for each version it was built for. Which versions to check with GABS: CLAUDE.md, "Live game checks".

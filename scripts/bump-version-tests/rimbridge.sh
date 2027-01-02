@@ -20,6 +20,11 @@ echo 'Widgets.Label(rect);' >Source/New.cs
 context
 exited 0 && logged "Mode: full" && logged "Last release: v1.0.0" && logged "Source/New.cs"
 check "without a record, everything since the release is listed"
+mkdir -p Source/Mod.{Tests,UnitTests,BridgeTools,BridgeTools.Tests,BridgeTools.UnitTests}
+echo 'Widgets.Label(rect);' | tee Source/Mod.{Tests,UnitTests,BridgeTools,BridgeTools.Tests,BridgeTools.UnitTests}/A.cs >/dev/null
+context
+logged "check in game) (1)" && logged "Tests and companion tools (5)"
+check "tests and companion tools aren't listed as needing an in-game check"
 
 setup recheck
 echo 'Widgets.Label(rect);' >Source/Checked.cs

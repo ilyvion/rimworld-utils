@@ -38,7 +38,9 @@
 # Results are kept in .savedatafolder/bump-check-full-suite.state, each with a fingerprint of the files
 # that can affect the run; a result counts until one of those changes. These files don't count for a run:
 #   - every run: .github/, .git-blame-ignore-revs, and the companion tools (Source/*.BridgeTools/), also
-#     those that a test project compiles, since players never get them
+#     those that a test project compiles, and their own test projects (Source/*.BridgeTools.Tests/ and
+#     Source/*.BridgeTools.UnitTests/), since players never get them. The unit tests and the suite still
+#     run these tests
 #   - unit: the in-game test projects (Source/*.Tests/) and TestPlans/
 #   - smoke: all test projects and TestPlans/
 #   - suite: the unit test projects (Source/*.UnitTests/) and TestPlans/
