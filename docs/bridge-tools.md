@@ -30,6 +30,7 @@ Not for:
     - `name` starts the files' names (default `capture`). A later call with the same names replaces the files.
     - A call captures for about 40 seconds and lists the rest in `notCaptured`.
 - **`laboratory/capture_at_scales`** (1.6 and 1.7): saves a picture with only the topmost open window or float menu at each of the UI `scales`, and restores the scale. Without `scales`, it takes one picture at the current scale, which suits any window that another tool opened. With `windowType`, it opens a new window of that type at each scale and closes it. `columnFromLeft` or `columnFromRight`, in pixels from that edge of the picture, also returns the runs of the same color in that column, such as `#2A2B2C x 12`, which shows a gap in a border without reading the picture.
+    - On 1.7, a window's last column or row of pixels can be partly covered at a scale such as 1.25, and then also shows what is behind the window. `blendedEdges` names these edges (`right`, `bottom`), also in `laboratory/capture_windows`. If it has `right`, check the border with `columnFromRight: 1` or `columnFromLeft: 0`.
 
   A mod's own tool can take a picture of the window it opened with `ctx.Tools.CallAsync("laboratory/capture_at_scales", new { })`. Laboratory's tools that open a sample float menu, searchable menu, graph, tab view or widgets do it with `capture: true`.
 
@@ -151,7 +152,9 @@ public sealed class MyModBridgeTools
 - The class is public, non-static and non-abstract (discovery skips static classes, even for static methods). Tool methods are public: static, or instance methods on a class with a public parameterless constructor.
 - Tool ids are global: prefix them with the mod (`mymod/...`). A duplicate id is rejected at registration and reported in `companions.diagnostics`.
 - Constructors and static initializers do nothing with RimBridgeServer: registration is still in progress when they run.
-- `IRimBridgeContext` and `CancellationToken` parameters are injected and left out of the tool's schema. Every other parameter is a tool argument: primitives, strings, enums (passed as names, case-insensitive), and arrays, lists, dictionaries or classes passed as JSON.
+- `IRimBridgeContext` and `CancellationToken` parameters are injected and left out of the tool's schema. Every other parameter is a tool argument: primitives, strings, enums (passed as names, case-insensitive), and lists and dictionaries passed as JSON.
+    - Declare a list as `List<object>` and a dictionary as `Dictionary<string, object>`, and convert the elements in the tool, such as with `Convert.ToString(item, CultureInfo.InvariantCulture)` or `Convert.ToSingle(…)`. RimBridgeServer 2.3.0, which runs on 1.6, converts no other list, array, dictionary or class: a call that passes one, such as a `string[]`, fails with "Object must implement IConvertible." `CaptureTools` in Laboratory is an example.
+    - RimBridgeServer 2.8.0 on 1.7 converts them all, so a call that works there doesn't show that it works on 1.6. Only a tool for 1.7 alone can take arrays, typed lists and classes.
 - Write `Description` in short sentences, one idea each; it's what an agent reads in `games_tool_detail`.
 
 ### Threading
