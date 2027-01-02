@@ -186,9 +186,44 @@ def split_members(tokens):
     return members
 
 
-def member_of(tokens, type_name, is_enum):
-    """Describes the member of the type with these tokens. An indexer or operator gets the type's name, like a
-    constructor."""
+def skip_type_arguments(tokens, i):
+    """i at a "<"; returns the index after the ">" that closes it, or i + 1 if it is an operator."""
+    start, depth = i, 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token == "<":
+            depth += 1
+        elif token == ">":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        elif token in ("(", "["):
+            i = skip_brackets(tokens, i)
+            continue
+        elif token not in (",", ".", "?", ":", "*") and not NAME.fullmatch(token):
+            break
+        i += 1
+    return start + 1
+
+
+def further_fields(tokens, i):
+    """The names of the fields after the first in a declaration of several. i is after the first one's name."""
+    names = []
+    while i < len(tokens):
+        if tokens[i] in CLOSING:
+            i = skip_brackets(tokens, i)
+        elif tokens[i] == "<":
+            i = skip_type_arguments(tokens, i)
+        else:
+            if tokens[i] == "," and i + 1 < len(tokens) and NAME.fullmatch(tokens[i + 1]):
+                names.append(tokens[i + 1].lstrip("@"))
+            i += 1
+    return names
+
+
+def members_of(tokens, type_name, is_enum):
+    """Describes the member of the type with these tokens, or each field of a declaration of several. An indexer or
+    operator gets the type's name, like a constructor."""
     i = 0
     while i < len(tokens) and (tokens[i] == "[" or tokens[i].startswith("#")):
         i = skip_brackets(tokens, i) if tokens[i] == "[" else i + 1
@@ -203,7 +238,7 @@ def member_of(tokens, type_name, is_enum):
         elif depth == 0 and token == "(" and (not name or name in KEYWORDS):
             i = skip_brackets(tokens, i)  # A tuple, with the name after it.
             continue
-        elif depth == 0 and token in ("(", "{", "=", "=>", ";", "["):
+        elif depth == 0 and token in ("(", "{", "=", "=>", ";", "[", ","):
             if token == "[" and tokens[i + 1:i + 2] in (["]"], [","]):
                 i = skip_brackets(tokens, i)
                 continue
@@ -214,8 +249,11 @@ def member_of(tokens, type_name, is_enum):
             if name == "operator":
                 break  # What follows is a symbol, or the type that it converts to.
         i += 1
-    name = type_name if name in KEYWORDS else name.lstrip("@")
-    return Member(name,tuple(tokens), frozenset(names_in(tokens)), "override" in before)
+    names = [type_name if name in KEYWORDS else name.lstrip("@")]
+    if name not in KEYWORDS and i < len(tokens) and tokens[i] in ("=", ",", "["):
+        names += further_fields(tokens, i)
+    used = frozenset(names_in(tokens))
+    return [Member(name, tuple(tokens), used, "override" in before) for name in names]
 
 
 def parse(text, file="", types=None):
@@ -255,8 +293,8 @@ def parse_scope(tokens, file, types):
         is_enum = tokens[i] == "enum"
         own = body if is_enum else parse_scope(body, file, types)
         for member_tokens in [own] if is_enum else split_members(own):
-            member = member_of(member_tokens, name, is_enum)
-            found.members[member.name].append(member)
+            for member in members_of(member_tokens, name, is_enum):
+                found.members[member.name].append(member)
         i = close
     return rest
 

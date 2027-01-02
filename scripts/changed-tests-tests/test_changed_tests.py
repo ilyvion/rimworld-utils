@@ -154,6 +154,33 @@ class ChangedTests(unittest.TestCase):
                 self.assertEqual(fixtures, ["FillTests"])
                 self.assertIn(f"  Table.{name}\n" if name else "  Table\n", output)
 
+    def test_each_field_of_a_declaration_with_several_is_a_member(self):
+        declarations = {
+            "private {0} First, Second;": ["First", "Second"],
+            "private {0} First = 1, Second = 2;": ["First", "Second"],
+            "private {0} First = Max(1, 2), Unused, Second;": ["First", "Unused", "Second"],
+            "private {0} First = A < B, Second = C > D;": ["First", "Second"],
+            "public event Action<{0}, int> First, Second;": ["First", "Second"],
+            "private fixed {0} First[2], Second[3];": ["First", "Second"],
+            # The commas in these initializers separate type arguments.
+            "private {0} First = Make<(int, int), Second, Second[], int>(); int Second;": ["First"],
+            "private {0} First = Make<List<int>, Second, int>(1, Second); int Second;": ["First"],
+        }
+        self.add({
+            "Source/Mod.Tests/FirstTests.cs": fixture("FirstTests", "void A() { Use(new Table().First); }"),
+            "Source/Mod.Tests/SecondTests.cs": fixture("SecondTests", "void A() { Use(new Table().Second); }"),
+        })
+        for declaration, names in declarations.items():
+            with self.subTest(declaration):
+                text = f"class Table {{{{ {declaration} }}}}"
+                self.add({"Source/Mod/Table.cs": text.format("int")})
+                self.commit()
+                self.add({"Source/Mod/Table.cs": text.format("long")})
+                fixtures, output = self.choose()
+                self.assertEqual(fixtures, ["FirstTests", "SecondTests"] if "Second" in names else ["FirstTests"])
+                for name in names:
+                    self.assertIn(f"Table.{name}", output)
+
     def test_an_indexer_or_operator_counts_as_its_type(self):
         self.add({
             "Source/Mod.Tests/TableTests.cs": fixture("TableTests", "void A() { Use(new Table()[1]); }"),
