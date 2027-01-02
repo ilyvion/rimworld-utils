@@ -325,16 +325,22 @@ game_is_starting() {
     elif [[ -n "${SMOKE_SAVE_DIR:-}" ]]; then
         ! rg -q '^Reached the main menu' "$SAVE_DIR/SmokeTest.log" 2>/dev/null
     else
-        # Without test arguments (RimTest Redux, live sessions) no log marks the end of loading.
+        # Without test arguments (RimTest Redux, live sessions) no log marks the end of loading, so the
+        # game is starting until it has mapped every test assembly.
         local assemblies=("$TARGET/$RIMWORLD_VERSION/Assemblies"/*.Tests.dll)
         [[ -e "${assemblies[0]}" ]] || return 1
         # The bracket keeps the pattern from matching this command line itself.
         ! flatpak-spawn --host bash -c '
-            for pid in $(pgrep -f -- "$1"); do
-                rg --no-config --no-mmap -qF -- "/$2" "/proc/$pid/maps" 2>/dev/null && exit 0
+            pattern=$1
+            shift
+            for pid in $(pgrep -f -- "$pattern"); do
+                for name in "$@"; do
+                    rg --no-config --no-mmap -qF -- "/$name" "/proc/$pid/maps" 2>/dev/null || continue 2
+                done
+                exit 0
             done
             exit 1
-        ' bash "[-]savedatafolder=$SAVE_DIR" "$(basename "${assemblies[0]}")"
+        ' bash "[-]savedatafolder=$SAVE_DIR" "${assemblies[@]##*/}"
     fi
 }
 

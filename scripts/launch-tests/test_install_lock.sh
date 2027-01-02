@@ -37,7 +37,8 @@ shift
 exec "$FAKE_BASE/bin/fake-game" "$@"
 FAKE
 
-# Loads its mod's assemblies once $scenario/load exists, then writes Test.log if it runs tests. Writes
+# Loads its mod's assemblies once $scenario/load exists, then writes Test.log if it runs tests. If
+# $scenario/load-in-steps exists, loads ModA.BridgeTools.Tests.dll before that, once load-first exists. Writes
 # a plan's end line once $scenario/finish-plan exists, that of several runs once $scenario/finish-all
 # does, and exits once $scenario/quit does.
 cat >"$base/bin/fake-game" <<'FAKE'
@@ -60,11 +61,21 @@ def wait_for(name):
 
 
 open(f"{scenario}/started", "w").close()
-wait_for("load")
 maps = []
-for path in glob.glob(f"{scenario}/Mods/ModA/1.7/Assemblies/*.dll"):
-    with open(path, "rb") as file:
-        maps.append(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
+
+
+def load(pattern):
+    for path in glob.glob(f"{scenario}/Mods/ModA/1.7/Assemblies/{pattern}"):
+        with open(path, "rb") as file:
+            maps.append(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
+
+
+if reached("load-in-steps"):
+    wait_for("load-first")
+    load("ModA.BridgeTools.Tests.dll")
+    open(f"{scenario}/loaded-first", "w").close()
+wait_for("load")
+load("*.dll")
 if "--test" in sys.argv or "--test-plan" in sys.argv:
     with open(f"{save_dir}/Test.log", "w") as log:
         log.write("Starting tests with seed: 1\nTest runner finished. Result: Passed\n")
@@ -193,6 +204,20 @@ check "a build waits while a game without test arguments is starting"
 touch "$SCENARIO/load"
 eventually b_done && running "$launch_pid"
 check "the build goes on once that game has loaded its test assemblies"
+quit_game
+
+setup several-test-assemblies
+echo dll >"$SCENARIO/ModA/1.7/Assemblies/ModA.BridgeTools.Tests.dll"
+touch "$SCENARIO/load-in-steps"
+launch_a
+eventually test -e "$SCENARIO/started"
+build_b
+b_waits && touch "$SCENARIO/load-first" && eventually test -e "$SCENARIO/loaded-first" \
+    && sleep 3 && running "$build_pid" && installed ModA && ! installed ModB
+check "a build waits while a game has loaded only the first of its test assemblies"
+touch "$SCENARIO/load"
+eventually b_done && running "$launch_pid"
+check "the build goes on once the game has loaded all of them"
 quit_game
 
 setup no-test-assemblies
