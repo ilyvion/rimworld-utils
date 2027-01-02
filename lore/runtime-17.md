@@ -109,6 +109,24 @@ static void OnQuitting()
 
 **Unverified:** what a handler of `Application.quitting` that throws does on 1.7 is from the code only. Throwing in one and quitting from the menu would settle it.
 
+## On 1.7, a static `[FreePatch]` method runs before every mod's constructor, without the Prepatcher mod
+<!-- hint cs,search: \bFreePatch(All)?(Attribute)?\b|\bModLoadingHooks\b -->
+<!-- checked: 1.6, 1.7 -->
+
+**Do:** use it only for code that has to run before other mods' constructors, or to rewrite a method before they run. Otherwise use the mod's own constructor, which already runs before the XML is loaded. The method has to:
+
+- be static and not generic, in a static class of an assembly in a mod's `Assemblies` folder; it can be private
+- take one `Mono.Cecil.ModuleDefinition`, from `0Harmony`, and return `void` or `bool`
+- have the attribute `Prepatcher.FreePatch`, which gets the module of `Assembly-CSharp`, or `Prepatcher.FreePatchAll`, which is called once for that module and once for each mod assembly
+
+It runs on the loading thread, not the main thread. At that time all mods' assemblies are loaded, but no Defs, languages or `UIRoot` exist.
+
+It can change method bodies and add instance fields. If it adds a type or method, or changes attributes, a signature, a base type or interfaces, the game logs an error and skips all of its changes. Return `false` if it changed nothing, or the game logs that it 'changed nothing'.
+
+**Why:** `LoadedModManager.LoadAllActiveMods` calls `ModLoadingHooks.RunAfterAssembliesLoaded` between `LoadModContent` and `CreateModClasses`. The game sets that hook to `PrepatcherCompat.ProcessModAssemblies` in `RimWorldWaylith.PrepatcherCompat.dll`, which ships with the game and has the attributes. `FreePatchRunner` finds the methods, and applies nothing if `0Harmony` isn't loaded. 1.6 has no such hook, so the same code needs the Prepatcher mod there.
+
+**Unverified:** all of this is from the code only, and which references a mod project needs to compile such a method wasn't tried. Building a mod with one and starting the game would settle both.
+
 ## Other 1.7 runtime differences are in the files for their area
 <!-- checked: 1.6, 1.7 -->
 
