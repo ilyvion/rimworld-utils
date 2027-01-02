@@ -35,7 +35,8 @@ This project is driven through **GABS** (a local MCP server) bridging to **RimBr
 There is no dedicated "wait for main menu" tool. `rimbridge/wait_for_game_loaded`'s readiness targets (`gameData`, `mapData`, `currentMap`, `playable`, `visual`) all require an **actual loaded save/game** — they time out with `"blockingReason":"No current game is loaded."` if the game is only sitting at the main menu, which is a normal/expected ready state for most verification tasks.
 
 Instead:
-- Poll `rimbridge/get_bridge_status` and look for `state.programState == "Entry"` (main menu) or `state.hasCurrentGame == true` / `state.playable == true` (a loaded colony), with the log stream no longer advancing across polls (`latestLogSequence` stable) as the idle signal.
+- Poll `rimbridge/get_bridge_status` until `state.longEventPending == false` and the log stream no longer advances across polls (`latestLogSequence` stable). Then `state.programState == "Entry"` means the main menu, and `state.hasCurrentGame == true` / `state.playable == true` a loaded colony.
+- `programState` is `"Entry"` during startup loading too, so it doesn't show by itself that the game is at the main menu. This matters when the game was started with `--rimbridge-early-start` (1.7), which connects the bridge while the game loads. Most tools then answer with `loading: true` and refuse until loading ends.
 - Optionally confirm visually with `rimworld/take_screenshot`.
 
 ## Attention items
