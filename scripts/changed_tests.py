@@ -47,6 +47,12 @@ from csharp_code import skip_trivia_or_literal
 MAX_STEPS = 4
 MAX_NAMES = 12
 TYPE_KEYWORDS = {"class", "struct", "interface", "enum", "record"}
+# The words that can stand before a member's name without being it: modifiers, built-in types, and "this" and "operator".
+KEYWORDS = frozenset(
+    "abstract async bool byte char const decimal delegate double event explicit extern fixed float implicit int internal"
+    " long new object operator override partial private protected public readonly ref required sbyte sealed short static"
+    " string this uint ulong unsafe ushort virtual void volatile".split()
+)
 NAME = re.compile(r"@?[^\W\d]\w*")
 TOKEN = re.compile(r"\s+|@?[^\W\d]\w*|\d\w*(?:\.\d\w*)?|=>|.", re.S)
 # A literal that can be the name of something: a def, a member, or a type with its namespace.
@@ -180,8 +186,9 @@ def split_members(tokens):
     return members
 
 
-def member_of(tokens, is_enum):
-    """Describes the member with these tokens."""
+def member_of(tokens, type_name, is_enum):
+    """Describes the member of the type with these tokens. An indexer or operator gets the type's name, like a
+    constructor."""
     i = 0
     while i < len(tokens) and (tokens[i] == "[" or tokens[i].startswith("#")):
         i = skip_brackets(tokens, i) if tokens[i] == "[" else i + 1
@@ -193,7 +200,7 @@ def member_of(tokens, is_enum):
             depth += 1
         elif token == ">":
             depth -= 1
-        elif depth == 0 and token == "(" and not name:
+        elif depth == 0 and token == "(" and (not name or name in KEYWORDS):
             i = skip_brackets(tokens, i)  # A tuple, with the name after it.
             continue
         elif depth == 0 and token in ("(", "{", "=", "=>", ";", "["):
@@ -203,9 +210,12 @@ def member_of(tokens, is_enum):
             break
         elif depth == 0 and NAME.fullmatch(token):
             before.add(name)
-            name = token.lstrip("@")
+            name = token
+            if name == "operator":
+                break  # What follows is a symbol, or the type that it converts to.
         i += 1
-    return Member(name, tuple(tokens), frozenset(names_in(tokens)), "override" in before)
+    name = type_name if name in KEYWORDS else name.lstrip("@")
+    return Member(name,tuple(tokens), frozenset(names_in(tokens)), "override" in before)
 
 
 def parse(text, file="", types=None):
@@ -245,7 +255,7 @@ def parse_scope(tokens, file, types):
         is_enum = tokens[i] == "enum"
         own = body if is_enum else parse_scope(body, file, types)
         for member_tokens in [own] if is_enum else split_members(own):
-            member = member_of(member_tokens, is_enum)
+            member = member_of(member_tokens, name, is_enum)
             found.members[member.name].append(member)
         i = close
     return rest
@@ -525,7 +535,8 @@ def changed_members(old, new):
         for member in {**before.members, **after.members}:
             tokens = [sorted(part.tokens for part in found.members.get(member, [])) for found in (before, after)]
             if tokens[0] != tokens[1]:
-                # A constructor or an unnamed part, such as an enum's values, belongs to the type as a whole.
+                # A constructor, indexer, operator or unnamed part, such as an enum's values, belongs to the type as a
+                # whole.
                 members.append(None if member in ("", name) else member)
         if members:
             yield name, list(dict.fromkeys(members))

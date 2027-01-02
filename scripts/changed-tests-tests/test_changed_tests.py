@@ -130,6 +130,50 @@ class ChangedTests(unittest.TestCase):
         self.assertEqual(fixtures, ["FlowTests", "SavingTests"])
         self.assertIn("only name its type", output)
 
+    def test_a_member_whose_type_is_a_tuple_has_its_own_name(self):
+        declarations = {
+            "private static readonly ({0} Label, Action<int> Run)[] Steps = [];": "Steps",
+            "internal required ({0} A, (int, int) B)? Steps {{ get; set; }}": "Steps",
+            "private static partial ({0} A, int B) Steps() => default;": "Steps",
+            "({0} A, int B) Steps;": "Steps",
+            "private Table({0} a) {{ }}": None,
+        }
+        self.add({
+            "Source/Mod.Tests/FillTests.cs": fixture("FillTests", "void A() { new Table().Fill(); }"),
+            "Source/Mod.Tests/WordTests.cs": fixture(
+                "WordTests", "private static readonly int a; internal required int B; static partial void C();"
+            ),
+        })
+        for declaration, name in declarations.items():
+            with self.subTest(declaration):
+                text = f"class Table {{{{ {declaration} public void Fill() => Use(Steps); }}}}"
+                self.add({"Source/Mod/Table.cs": text.format("int")})
+                self.commit()
+                self.add({"Source/Mod/Table.cs": text.format("string")})
+                fixtures, output = self.choose()
+                self.assertEqual(fixtures, ["FillTests"])
+                self.assertIn(f"  Table.{name}\n" if name else "  Table\n", output)
+
+    def test_an_indexer_or_operator_counts_as_its_type(self):
+        self.add({
+            "Source/Mod.Tests/TableTests.cs": fixture("TableTests", "void A() { Use(new Table()[1]); }"),
+            "Source/Mod.Tests/WordTests.cs": fixture("WordTests", "int a; Diode b; void A() { this.a = 1; }"),
+        })
+        for declaration in (
+            "public int this[int i] => {0};",
+            "public static implicit operator int(Table a) => {0};",
+            "public static explicit operator Diode(Table a) => {0};",
+            "public static bool operator <(Table a, Table b) => {0};",
+        ):
+            with self.subTest(declaration):
+                text = f"class Table {{{{ {declaration} }}}}"
+                self.add({"Source/Mod/Table.cs": text.format("x")})
+                self.commit()
+                self.add({"Source/Mod/Table.cs": text.format("y")})
+                fixtures, output = self.choose()
+                self.assertEqual(fixtures, ["TableTests"])
+                self.assertIn("  Table\n", output)
+
     def test_saving_code_gets_the_fixtures_that_save_the_type(self):
         self.replace("Source/Mod/Diode.cs", '"watts"', '"power"')
         self.assertEqual(self.choose()[0], ["SavingTests"])
