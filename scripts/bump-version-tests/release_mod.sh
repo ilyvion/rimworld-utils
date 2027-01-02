@@ -152,10 +152,16 @@ exited 0 && logged ".rimbridge_run: done"
 check "it passes when every required marker is there"
 logged "- Costly: 40 clicks: a tool" && logged "that opens the menu" && ! logged "- OK: everything"
 check "the in-game check's costly steps are shown"
-echo 'class New;' >Source/New.cs
+mkdir -p Source/Mod.BridgeTools Source/Mod/Mod.BridgeTools
+echo 'class Tool;' >Source/Mod.BridgeTools/Tool.cs
+run "$release" checks
+exited 0 && logged ".rimbridge_run: done"
+check "a companion tool added after the in-game check keeps its marker"
+echo 'class New;' | tee Source/New.cs >Source/Mod/Mod.BridgeTools/Nested.cs
 echo 'Text.' >NOTES.md
 run "$release" checks
-exited 1 && logged ".rimbridge_run: stale" && logged "Source/New.cs" && ! logged "NOTES.md"
+exited 1 && logged ".rimbridge_run: stale" && logged "Source/New.cs" && logged "Nested.cs" \
+    && ! logged "NOTES.md" && ! logged "Tool.cs"
 check "a stale marker is shown with the files that count and changed since"
 
 setup_mod pushed

@@ -266,6 +266,7 @@ checks() {
                 # The files that bump_check_listing counts.
                 changed="$(git diff --name-only --no-renames "$tree" "$(bump_check_tree)" -- . \
                     ':(exclude).savedatafolder' ':(exclude)*.md' ':(exclude)*SteamDescription.txt' \
+                    ':(exclude,glob)Source/*.BridgeTools/**' \
                     "${ignored[@]/#/:(exclude)}")"
                 echo "  changed since:"
                 sed 's/^/    /' <<<"$changed"

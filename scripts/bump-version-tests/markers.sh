@@ -50,8 +50,17 @@ check "documentation and .savedatafolder don't change the fingerprint"
 git add . && git commit -qm "test: more documentation"
 [ "$(fingerprint)" = "$before" ]
 check "committing them doesn't change the fingerprint"
+mkdir -p Source/Mod.BridgeTools/Sub Source/Mod.Tests
+echo '<Compile Include="..\Mod.BridgeTools\Used.cs" />' >Source/Mod.Tests/Mod.Tests.csproj
+echo old | tee Source/Mod.BridgeTools/{Used.cs,Mod.BridgeTools.csproj} >/dev/null
+git add . && git commit -qm "test: companion tools"
+before=$(fingerprint)
+echo new | tee Source/Mod.BridgeTools/{Used.cs,New.cs,Sub/New.cs,Mod.BridgeTools.csproj} >/dev/null
+[ -n "$before" ] && [ "$(fingerprint)" = "$before" ]
+check "companion tools don't change the fingerprint, also when a test project compiles them"
 for file in Source/A.cs About/About.xml Source/SteamDescription.txt.cs Source/notes.md.txt \
-    Source/.savedatafolder/file OldSteamDescription.txt .savedatafolder2; do
+    Source/.savedatafolder/file OldSteamDescription.txt .savedatafolder2 Source/Mod.BridgeTools.cs \
+    Source/Mod.BridgeTools.Tests/A.cs Source/Mod/Mod.BridgeTools/A.cs 1.7/BridgeTools/A.xml; do
     before=$(fingerprint)
     mkdir -p "$(dirname "$file")"
     echo new >>"$file"

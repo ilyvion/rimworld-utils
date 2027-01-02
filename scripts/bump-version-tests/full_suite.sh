@@ -349,6 +349,9 @@ check "a changed test plan repeats only that plan"
 mkdir -p .github && echo 'changed' >.github/workflow.yml
 outdated '^$'
 check "a changed workflow repeats nothing"
+mkdir Source/Mod.BridgeTools && echo 'class Tool;' >Source/Mod.BridgeTools/Tool.cs
+outdated '^$'
+check "a new companion tool repeats nothing"
 echo '// changed' >>Source/Mod/Code.cs
 outdated .
 check "a change to the mod repeats everything"

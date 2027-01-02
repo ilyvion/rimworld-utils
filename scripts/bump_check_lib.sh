@@ -44,14 +44,16 @@ bump_check_tree() {
 
 # Lists the content under check, as `git ls-tree -r` does: every tracked and untracked, non-ignored
 # file in the working tree, committed or not, except documentation (*.md, SteamDescription.txt), the
-# markers, and .savedatafolder (game launches rewrite its tracked config files).
+# markers, .savedatafolder (game launches rewrite its tracked config files), and the companion tools in
+# Source/*.BridgeTools/, which players never get. With --with-tools, it lists the companion tools too.
 # Call it as a plain assignment (`listing="$(bump_check_listing)"`) so a failure stops the caller
 # under `set -e`.
 bump_check_listing() {
-    local tree listing
+    local tree listing tools='Source/[^/]+\.BridgeTools/|'
+    [[ "${1:-}" != --with-tools ]] || tools=""
     tree="$(bump_check_tree)" || return 1
     listing="$(git ls-tree -r "$tree")" || return 1
-    rg -vP '\t(\.savedatafolder/|'"$(release_marker_pattern)"'$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing"
+    rg -vP '\t(\.savedatafolder/|'"$tools$(release_marker_pattern)"'$|(.*/)?SteamDescription\.txt$|.*\.md$)' <<<"$listing"
 }
 
 # The fingerprint of the listing on stdin.
@@ -59,10 +61,11 @@ bump_check_hash() {
     sha1sum | cut -c1-16
 }
 
-# Identifies the content under check. Call it as a plain assignment, like bump_check_listing.
+# Identifies the content under check. Takes the option of bump_check_listing, and has to be called as a
+# plain assignment like it.
 bump_check_fingerprint() {
     local listing
-    listing="$(bump_check_listing)" || return 1
+    listing="$(bump_check_listing "$@")" || return 1
     bump_check_hash <<<"$listing"
 }
 

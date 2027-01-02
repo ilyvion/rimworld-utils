@@ -10,7 +10,7 @@ effort: high
 
 `bump_version.sh` refuses to release without a `.rimbridge_run` file in the mod's root. This skill earns it: each change since the last release that unit tests can't check, seen working in a live game. `${CLAUDE_SKILL_DIR}/rimbridge.sh`, `rimbridge.sh` below, gathers the changes and writes the files below. Run it by its full path. It works on the mod whose `.claude/skills` link it is called through. If it says that `rimworld-utils` isn't a mod, put `--mod <the mod's root>` before the command. Run all other commands from the mod's root.
 
-The marker records a fingerprint of the mod's files (documentation excluded); `bump_version.sh` asks for confirmation if they changed after the check. **Don't fix what you find as part of this skill**; report it.
+The marker records a fingerprint of the mod's files (except documentation and `Source/*.BridgeTools`); `bump_version.sh` asks for confirmation if they changed after the check. **Don't fix what you find as part of this skill**; report it.
 
 The check goes in rounds until everything passes:
 
@@ -84,7 +84,7 @@ Everything a call returns stays in the context and is read again with every late
    - Add a tool to the mod's own companion project, `Source/<Mod>.BridgeTools`, that does the specific thing the item needs (opens the window, sets the state, reports the result), creating the project if it doesn't exist. Read `docs/bridge-tools.md` first and follow it; the `add-bridge-tools` skill can only be started by the user. If a tool would be useful to every mod, add it to Laboratory's companion project instead.
    - `laboratory/click_screen_point` ("Shared tools" in `docs/bridge-tools.md`) is for a one-off click that no other tool can make, or when the click itself is what's being checked. Don't drive a check with a series of them: each needs a screenshot or layout to aim and another to see the effect, which costs many tokens.
    - Never write a temporary helper mod or patch the mod under test for a check.
-   - Adding a companion tool isn't fixing a problem, so it's allowed in this skill. It does change the mod's files, which makes `.full_suite` outdated: say so in the report, with the tools you added. Don't commit them.
+   - Adding a companion tool isn't fixing a problem, so it's allowed in this skill. Name the tools you added in the report, and don't commit them. Files in `Source/*.BridgeTools` don't count for the markers. Other files do, such as the solution for a new companion project, or a test of a tool: if you changed any, say in the report that this makes `.full_suite` outdated.
 10. Stop the game following the `run` skill's "Stopping" section, unless you are about to ask the user to look at something in it.
 
 11. Before you repeat something by hand that the plan didn't have, go back to section 1c, item 3. `rimbridge.sh usage` shows what the calls of this check have cost so far, also those from before the context was compacted. Look at it after each version.

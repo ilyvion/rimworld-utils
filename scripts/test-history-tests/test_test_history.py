@@ -193,6 +193,14 @@ class TestHistory(unittest.TestCase):
         self.run_tests(PASSED)
         self.assertEqual({r["fingerprint"] for r in self.records()}, {third})
 
+    def test_the_fingerprint_changes_with_the_companion_tools(self):
+        """Test projects can compile them, and a test that a change to a tool fixed isn't flaky."""
+        self.commit_all(self.mod)
+        before = self.fingerprint()
+        self.assertTrue(before)
+        self.write(self.mod / "Source/Mod.BridgeTools/Tool.cs", "// 1")
+        self.assertNotEqual(self.fingerprint(), before)
+
     def test_the_fingerprint_changes_with_the_code_of_the_users_other_mods(self):
         about = (
             "<ModMetaData><packageId>{}</packageId><supportedVersions><li>1.7</li></supportedVersions>"

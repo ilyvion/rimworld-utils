@@ -145,9 +145,11 @@ def run_fingerprint(project, save_dir, game, steam_common, plan):
 # The runs of a launch mostly have the same mods.
 @lru_cache(maxsize=None)
 def code_fingerprint(folder):
-    """Identifies the code of the mod in a folder, or returns None."""
+    """Identifies the code of the mod in a folder, or returns None. Test projects can compile companion
+    tools, so these count."""
+    command = 'source "$1" && bump_check_fingerprint --with-tools'
     result = subprocess.run(
-        ["bash", "-c", 'source "$1" && bump_check_fingerprint', "bash", str(SCRIPTS / "bump_check_lib.sh")],
+        ["bash", "-c", command, "bash", str(SCRIPTS / "bump_check_lib.sh")],
         cwd=folder,
         capture_output=True,
         text=True,
