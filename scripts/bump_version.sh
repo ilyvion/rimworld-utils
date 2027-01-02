@@ -222,7 +222,7 @@ fi
 
 # --- Don't release members that are to be gone by this version ---
 # The build reports them (LAB0005) only once the source has the new version. The index is what the
-# release commit will contain.
+# release commit will contain. A project that turns LAB0005 off in its NoWarn puts removals on hold.
 IFS=. read -r new_major new_minor _ <<<"${new_version%%-*}"
 removals="$(git grep --cached -nE 'Will be removed in [0-9]+\.[0-9]+\.0\."' -- '*.cs')" || [[ $? == 1 ]]
 due_removals=()
@@ -235,9 +235,15 @@ while IFS= read -r line; do
     fi
 done <<<"$removals"
 if [[ ${#due_removals[@]} -gt 0 ]]; then
-    echo "Aborting: the [Obsolete] messages of these members say that they are gone by $new_version. Remove the members first:"
-    printf '  %s\n' "${due_removals[@]}"
-    exit 1
+    hold="$(git grep --cached -lE '^[[:space:]]*<NoWarn[^>]*>[^<]*\bLAB0005\b' -- '*.csproj')" || [[ $? == 1 ]]
+    if [[ -n "$hold" ]]; then
+        echo "NOTE: Removals are on hold, since LAB0005 is turned off in ${hold//$'\n'/, }. The [Obsolete] messages of these members say that they are gone by $new_version, but the release keeps them:"
+        printf '  %s\n' "${due_removals[@]}"
+    else
+        echo "Aborting: the [Obsolete] messages of these members say that they are gone by $new_version. Remove the members first:"
+        printf '  %s\n' "${due_removals[@]}"
+        exit 1
+    fi
 fi
 
 # --- Ask about a version that doesn't fit the changelog ---

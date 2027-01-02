@@ -67,4 +67,30 @@ bump_to 1.1.0 --allow-staged --allow-dirty
 exited 0 && tagged 1.1.0
 check "a member whose removal is staged for the release doesn't count"
 
+# Commits a project file with the line $1 in it.
+add_project() {
+    printf '%s\n' '<Project>' "    $1" '</Project>' >Source/Mod.csproj
+    git add Source
+    git commit -qm "test: project"
+    before=$(git rev-parse HEAD)
+}
+
+setup_member on-hold 1.1.0
+# shellcheck disable=SC2016 # an MSBuild property
+add_project '<NoWarn>$(NoWarn);LAB0005</NoWarn>'
+bump_to 1.1.0 --skip-harmony-check --skip-patch-check
+exited 0 && tagged 1.1.0 && logged "Removals are on hold" && logged "Source/Member-1.1.0.cs:3:"
+check "a project that turns LAB0005 off puts removals on hold, and the due members are listed"
+
+setup_member not-on-hold 1.1.0
+add_project '<!-- LAB0005 reports due removals --><NoWarn>CS1591</NoWarn>'
+bump_to 1.1.0 --skip-harmony-check --skip-patch-check
+stopped && logged "Remove the members first"
+check "LAB0005 outside of NoWarn doesn't put removals on hold"
+# shellcheck disable=SC2016 # an MSBuild property
+add_project '<!-- <NoWarn>$(NoWarn);LAB0005</NoWarn> -->'
+bump_to 1.1.0 --skip-harmony-check --skip-patch-check
+stopped && logged "Remove the members first"
+check "a NoWarn in a comment doesn't put removals on hold"
+
 finish

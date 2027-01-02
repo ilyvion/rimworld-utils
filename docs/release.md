@@ -61,7 +61,7 @@ It makes these checks, in this order, and then sets the version in `About/About.
 | Nothing is staged | `--allow-staged`: the staged changes become part of the release commit |
 | No unstaged changes or untracked files | `--allow-dirty`: they are left out of the release |
 | There are commits since the last release | |
-| No `[Obsolete]` message in the source says `Will be removed in X.Y.0.` with the new version or an earlier one | |
+| No `[Obsolete]` message in the source says `Will be removed in X.Y.0.` with the new version or an earlier one | put removals on hold by adding `LAB0005` to `<NoWarn>` in the mod's `.csproj`, which only the user decides: the members are then listed in a note |
 | The version is the one that the changelog's Unreleased section calls for: the next patch version if it only has `Changed` and `Fixed`, else the next minor version. Not checked for a pre-release or a mod's first release | answer the prompt, or `--allow-version-mismatch`, which an agent only passes when the user has confirmed the version |
 | The tag doesn't exist yet | answer the prompt, which overwrites it |
 | The changelog's repository URL is that of `origin` | |
