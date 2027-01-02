@@ -17,6 +17,8 @@ export GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=test
 export GIT_CONFIG_KEY_2=user.email GIT_CONFIG_VALUE_2=test@example.invalid
 export GIT_CONFIG_KEY_3=gpg.format GIT_CONFIG_VALUE_3=ssh
 export GIT_CONFIG_KEY_4=user.signingkey GIT_CONFIG_VALUE_4=$base/key.pub
+# The in-game check's transcript is looked for in the Claude Code session that runs the tests.
+unset CLAUDE_CODE_SESSION_ID
 
 # Starts a scenario in a new mod repository that is ready to be released as 1.1.0.
 setup() {

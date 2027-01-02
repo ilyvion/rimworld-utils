@@ -36,6 +36,7 @@ Each skill writes a marker file in the mod's root when everything passed, and `b
 - A marker records a fingerprint of the mod's files, documentation excluded. If they changed since, the marker is stale, and `bump_version.sh` asks whether to release anyway. Running `/bump-check-full-suite` again repeats only the runs that the change can affect.
 - A marker made by hand (`touch .full_suite`) has no fingerprint, never becomes stale, and skips its check. Only the user decides to do that.
 - `/bump-check-rimbridge` writes the problems it finds to `RR.md`, and `.rimbridge_run_partial` in place of the marker. Run it again once they are fixed. Until the release, a new round checks only what changed since the last one, also after one in which everything passed.
+- `/bump-check-rimbridge` reports which of its steps took many calls or much data, and which tool would replace them. It can't record its result without that.
 - `/bump-check-rimbridge` also checks the notes that agents left for it with `scripts/bump_check_note.sh`, which are kept inside the `.git` directory. `scripts/bump_check_note.sh list` shows them.
 - `bump_version.sh` deletes the markers after a release, and after a regular release also the notes marked as checked. The other notes stay for the next release.
 

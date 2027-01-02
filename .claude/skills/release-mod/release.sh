@@ -232,6 +232,17 @@ prepare() {
     echo "Release command: scripts/bump_version.sh ${target[*]}${options[*]:+ ${options[*]}}"
 }
 
+# Prints what the last in-game check's report says about steps that took many calls or much data.
+print_costly_steps() {
+    local record="$BUMP_CHECK_PARTIAL_RIMBRIDGE" costly
+    [[ -f "$record" ]] || record=.rimbridge_run
+    [[ -f "$record" ]] || return 0
+    costly="$(awk '/^- /{costly = /^- Costly:/} costly' "$record")"
+    [[ -n "$costly" ]] || return 0
+    echo "  costly steps of the in-game check, and what would replace them:"
+    sed 's/^/    /' <<<"$costly"
+}
+
 checks() {
     local fingerprint ignored marker markers state skill field tree changed left=0
     fingerprint="$(bump_check_fingerprint)"
@@ -244,6 +255,9 @@ checks() {
         fi
         state="$(bump_check_marker_state "$marker" "$fingerprint")"
         echo "$marker: $state"
+        if [[ "$marker" == .rimbridge_run ]]; then
+            print_costly_steps
+        fi
         [[ "$state" != "done" ]] || continue
         left=1
         if [[ "$state" == stale ]]; then

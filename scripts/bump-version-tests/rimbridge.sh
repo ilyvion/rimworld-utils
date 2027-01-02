@@ -130,6 +130,29 @@ check "saves that an open problem or a blocked item names are kept"
     && [ ! -e "$new/BumpCheck-ok.rws" ] && [ ! -e "$old/BumpCheck-perma.rws" ]
 check "an unfinished check deletes its other saves"
 
+setup costly
+export CLAUDE_CONFIG_DIR=$base/claude CLAUDE_CODE_SESSION_ID=session-1
+mkdir -p "$CLAUDE_CONFIG_DIR/projects/mod"
+{
+    echo '{"type": "assistant", "timestamp": "1", "message": {"content": [{"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "rimbridge.sh context"}}]}}'
+    for i in {1..20}; do
+        echo '{"type": "assistant", "timestamp": "2", "message": {"content": [{"type": "tool_use", "id": "'"$i"'", "name": "mcp__gabs__games_call_tool", "input": {"tool": "rimworld/often"}}]}}'
+    done
+} >"$CLAUDE_CONFIG_DIR/projects/mod/session-1.jsonl"
+run "$rimbridge" usage
+exited 0 && logged "rimworld/often: 20 calls"
+check "usage shows what the check's calls cost"
+for command in finish partial; do
+    record "$command" "- OK: everything"
+    exited 1 && logged "rimworld/often: 20 calls" && [ ! -e .rimbridge_run ] && [ ! -e .rimbridge_run_partial ]
+    check "$command rejects a report that leaves out its costly steps"
+done
+record finish "- OK: everything
+- Costly: rimworld/often: a tool that does it once"
+exited 0 && [ -e .rimbridge_run ]
+check "a report that names its costly steps is recorded"
+unset CLAUDE_CONFIG_DIR CLAUDE_CODE_SESSION_ID
+
 setup gate
 record partial "- Problem: RR-001: wrong label"
 run scripts/bump_version.sh 1.1.0

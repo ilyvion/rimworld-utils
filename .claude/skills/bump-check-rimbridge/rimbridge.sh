@@ -15,6 +15,11 @@
 #                      Removes .rimbridge_run_partial.
 #   partial            Write .rimbridge_run_partial from the report read on stdin: some things
 #                      passed. Removes .rimbridge_run.
+#   usage              Print what the calls to the game since the last context command cost, and
+#                      which of them are costly. usage.py, next to this script, says how it counts.
+#
+# finish and partial write nothing and exit with 1 if usage lists costly steps and the report has no
+# item that starts with "- Costly:".
 #
 # finish and partial also delete the check's own saves: BumpCheck-*.rws and .rws.old in
 # .savedatafolder/<version>/Saves/. They keep those named in an open entry of RR.md, or in an item of
@@ -33,7 +38,7 @@ if [[ "${1:-}" == --mod && $# -ge 2 ]]; then
     shift 2
 fi
 case "${1:-}" in
-    context|finish|partial) ;;
+    context|finish|partial|usage) ;;
     *)
         sed -n '2,/^[^#]/{s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
         [[ "${1:-}" == -h || "${1:-}" == --help ]] && exit 0
@@ -42,6 +47,7 @@ case "${1:-}" in
 esac
 enter_mod "$mod" "pass --mod <folder> before the command" .claude/skills/bump-check-rimbridge
 
+USAGE="$UTILS_DIR/.claude/skills/bump-check-rimbridge/usage.py"
 MARKER=".rimbridge_run"
 PARTIAL="$BUMP_CHECK_PARTIAL_RIMBRIDGE"
 
@@ -97,11 +103,21 @@ record_field() {
 
 # Writes the report on stdin to a file, below a header that identifies the code it is about.
 write_record() {
-    local file="$1" report fingerprint tree
+    local file="$1" report costly fingerprint tree
     report="$(cat)"
     if [[ -z "${report//[[:space:]]/}" ]]; then
         echo "Empty report on stdin; $file not written." >&2
         exit 4
+    fi
+    # Without a transcript of the check, such as in a terminal, nobody can say what it cost.
+    if costly="$("$USAGE" --costly 2>/dev/null)" && [[ -n "$costly" ]] \
+        && ! rg -q '^- Costly:' <<<"$report"; then
+        {
+            echo "$file not written: these steps were costly, and the report has no '- Costly:' item that says what would replace them:"
+            echo "$costly"
+            echo "Run 'rimbridge.sh usage' for the sequences they are part of."
+        } >&2
+        exit 1
     fi
     fingerprint="$(bump_check_fingerprint)"
     tree="$(bump_check_tree)"
@@ -224,6 +240,9 @@ case "${1:-}" in
         write_record "$PARTIAL"
         rm -f "$MARKER"
         delete_check_saves "$PARTIAL"
+        ;;
+    usage)
+        "$USAGE"
         ;;
 esac
 exit

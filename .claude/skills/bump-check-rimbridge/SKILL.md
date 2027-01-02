@@ -48,6 +48,17 @@ Everything else the report lists as OK or covered by tests stays so; don't check
 
 The launch for these items also shows whether the game starts without errors or warnings from this mod in the log; loading a colony is needed only if an item is.
 
+## 1c. Plan the calls
+
+Everything a call returns stays in the context and is read again with every later request, so many small steps cost far more than one call that does them all. Do this before launching the game, in a recheck too:
+
+1. Write below each item of the checklist which calls it takes, and how often: per window, menu, UI scale, state and version.
+2. Look for a tool that does several of them at once: `rg -n -A6 '\[Tool\(' Source/*.BridgeTools` in this mod and in `../ilyvion.Laboratory`, and the "Shared tools" section of `docs/bridge-tools.md` in rimworld-utils.
+3. Don't repeat a sequence by hand ten times or more, such as opening a window, taking a screenshot and closing it again. Replace it with the first of these that can do it:
+   - **An existing tool** that does it in fewer calls.
+   - **`rimbridge/run_lua`** for a fixed sequence of built-in tools, with `includeStepResults: false`, since its report otherwise repeats the result of every step. It takes only a small part of Lua: try a short script with `rimbridge/compile_lua` before reading the long `rimbridge/get_lua_reference`.
+   - **A companion tool** (section 2, item 9) for anything that compares, measures or has to find something out on the way. It takes all windows, scales or states as arguments, and returns only what the check needs, such as which ones differ.
+
 ## 2. Check in game
 
 **Keep going until every item on the checklist is checked or blocked** (section 3 defines blocked). Don't stop to report progress, offer to continue, or ask about the marker while an item that can be checked is left.
@@ -65,18 +76,22 @@ The launch for these items also shows whether the game starts without errors or 
    - Compare it with the same or a similar element elsewhere in the mod, or in vanilla UI. An element shared by several tabs or windows is checked in each of them, since what surrounds it differs.
    - An element that touches its neighbour, is misaligned, or is spaced differently from its counterparts without an evident reason is a **problem**, even if it works.
 8. Follow the run skill's UI advice: scope `rimworld/get_ui_layout` to one surface, re-capture it before each click after the UI changed, and check a tool's schema with `games_tool_detail` before guessing parameters.
-9. When the built-in tools can't do or show what an item needs, use companion tools (`docs/bridge-tools.md` in rimworld-utils):
+9. When the built-in tools can't do or show what an item needs, or section 1c calls for it, use companion tools (`docs/bridge-tools.md` in rimworld-utils):
    - Add a tool to the mod's own companion project, `Source/<Mod>.BridgeTools`, that does the specific thing the item needs (opens the window, sets the state, reports the result), creating the project if it doesn't exist. Read `docs/bridge-tools.md` first and follow it; the `add-bridge-tools` skill can only be started by the user. If a tool would be useful to every mod, add it to Laboratory's companion project instead.
    - `laboratory/click_screen_point` ("Shared tools" in `docs/bridge-tools.md`) is for a one-off click that no other tool can make, or when the click itself is what's being checked. Don't drive a check with a series of them: each needs a screenshot or layout to aim and another to see the effect, which costs many tokens.
    - Never write a temporary helper mod or patch the mod under test for a check.
    - Adding a companion tool isn't fixing a problem, so it's allowed in this skill. It does change the mod's files, which makes `.full_suite` outdated: say so in the report, with the tools you added. Don't commit them.
 10. Stop the game following the `run` skill's "Stopping" section, unless you are about to ask the user to look at something in it.
 
+11. Before you repeat something by hand that the plan didn't have, go back to section 1c, item 3. `rimbridge.sh usage` shows what the calls of this check have cost so far, also those from before the context was compacted. Look at it after each version.
+
 ## 3. Finish
 
 Every item is one of: **OK** (seen working), **problem** (seen not working or badly placed, or errors in the log), **covered by tests** (name the test), or **blocked** (with what blocks it).
 
 An item is **blocked** only when something you can't change prevents the check: a mod that isn't installed, 1.6 or 1.7 with no instance set up, or a state that neither the bridge's tools, debug actions nor a companion tool (section 2, item 9) can produce, after trying. Needing another launch, a disabled mod, more setup or more time doesn't block an item, and neither does it being minor. Go through the checklist file before finishing: if any item is neither done nor blocked, go back to section 2.
+
+**Costly steps:** run `rimbridge.sh usage` before writing the report. For what it lists as costly, add one item for each sequence of steps that those calls were part of: `- Costly: <what you did, and how often>: <what would do it in one call>`. Name the tool, its arguments and what it returns, and whether it belongs in this mod's companion project or in the Laboratory's, for every mod. If nothing could replace a step, say why. Name a tool that you added for it as well. In a recheck, take over the recorded items whose tool doesn't exist yet. `finish` and `partial` refuse a report without such an item when there were costly steps.
 
 **Notes:** name the note's ID in its report line (`- OK: note 3: …`). When a note is OK, or the user says that they checked it themselves and it works, run `scripts/bump_check_note.sh checked <ID>`. Leave the others unmarked, also when the user has the marker written anyway: they stay for the next release. A note that says that only the user can check it is blocked by that, unless it can be checked after all.
 
@@ -98,12 +113,13 @@ Checked on 1.7, save <name>.
 - Problem: <RR id>: <change>: <versions it was seen on, and the steps that show it>
 - Accepted: <RR id>: <problem the user declined to fix or deferred>
 - Blocked: <change>: <what blocks it>
+- Costly: <steps, and how often>: <the tool that would replace them, its arguments and its result>
 EOF
 ```
 
 The next round starts in a new session that knows only this report, `RR.md` and the diff, so give the steps for each problem, including the companion tools and their arguments.
 
-Tell the user the report, which of the files is written, and, after `partial`, to start this skill again when the entries in `RR.md` are fixed. After `finish`, tell them that `RR.md` can be deleted if there is one; don't delete it yourself. Don't create or `touch` `.rimbridge_run` or `.rimbridge_run_partial` by any other means.
+Tell the user the report with its costly steps, which of the files is written, and, after `partial`, to start this skill again when the entries in `RR.md` are fixed. After `finish`, tell them that `RR.md` can be deleted if there is one; don't delete it yourself. Don't create or `touch` `.rimbridge_run` or `.rimbridge_run_partial` by any other means.
 
 ## 4. RR.md
 

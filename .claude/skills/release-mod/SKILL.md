@@ -46,7 +46,9 @@ Do each one that isn't done in a subagent, in the order listed. **Never run two 
     - that it commits nothing and fixes nothing in the mod
     - for `bump-check-rimbridge`: to launch the game with the launch input `hiddenWindow: true` every time, so that no window appears
     - to report everything that the skill says to tell the user, and whether the marker is written
+    - for `bump-check-rimbridge`: that its section 1c, on planning the calls, applies to this run, and that the report has to list the costly steps with what would replace them
 - **Questions in its report**: ask the user with AskUserQuestion, then continue the same subagent with SendMessage.
+- **Costly steps** of the in-game check: show them to the user whenever you report how the check went, also when it found problems. `release.sh checks` prints them from the last report.
 - **Problems**: go on with the next check all the same, then report the problems of both, name `RR.md` if there are entries in it, and end.
 - **Files that the in-game check added**, such as companion tools: show the user what they are and ask whether to commit them. The release needs a clean working tree.
 
@@ -61,7 +63,7 @@ If all of it passes, show the user, in this order:
 1. the mod, and the old and new version
 2. the changelog's entries, as they will be announced
 3. what changes on the Workshop item (version tags, description, preview image), or that a pre-release only goes to GitHub
-4. how the release checks went: what they covered, what was blocked, accepted or not repeated, and notes that stay for the next release
+4. how the release checks went: what they covered, what was blocked, accepted or not repeated, notes that stay for the next release, and the in-game check's costly steps with the tools that would replace them
 5. everything that is open: the NOTEs, and options that skip a check
 
 Then ask with AskUserQuestion whether to release it. Name what a yes does: the version commit and signed tag, pushing the branch with all its unpushed commits and the tag, and pushing the wiki's unpushed commits if it has any. Say that the pushes follow within a minute and need their key, once for the mod and once for the wiki, and that GitHub then publishes the mod on GitHub, the Workshop and Discord. On anything but a clear yes, change nothing and end.
@@ -76,4 +78,4 @@ If the workflow fails, read the log's end that it prints, and `docs/release.md`,
 
 ## 5. Report
 
-Say that the version is released, with the links that `release.sh watch` printed, and list the warnings and notices in the workflow's annotations that need something done. Then list what is left: notes for the next release (`scripts/bump_check_note.sh list`), an `RR.md` that can be deleted, and anything the user put off. For ilyvion's Laboratory, also say when the 24 hours are over that mods which require the new version should wait.
+Say that the version is released, with the links that `release.sh watch` printed, and list the warnings and notices in the workflow's annotations that need something done. Then list what is left: notes for the next release (`scripts/bump_check_note.sh list`), an `RR.md` that can be deleted, and anything the user put off. Name the tools that the in-game check proposed for its costly steps and that aren't recorded anywhere, and offer to add them to the `OPPORTUNITIES.md` of the mod they belong in, since the release deletes the check's report. For ilyvion's Laboratory, also say when the 24 hours are over that mods which require the new version should wait.

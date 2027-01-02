@@ -144,10 +144,14 @@ check "a missing marker is shown with its skill, model and effort"
 run "$release" checks
 exited 1 && logged ".rimbridge_run: missing" && logged "an earlier check found problems"
 check "an unfinished in-game check is pointed out"
-.claude/skills/bump-check-rimbridge/rimbridge.sh finish <<<"- OK: everything" >/dev/null
+.claude/skills/bump-check-rimbridge/rimbridge.sh finish <<<"- Costly: 40 clicks: a tool
+  that opens the menu
+- OK: everything" >/dev/null
 run "$release" checks
 exited 0 && logged ".rimbridge_run: done"
 check "it passes when every required marker is there"
+logged "- Costly: 40 clicks: a tool" && logged "that opens the menu" && ! logged "- OK: everything"
+check "the in-game check's costly steps are shown"
 echo 'class New;' >Source/New.cs
 echo 'Text.' >NOTES.md
 run "$release" checks

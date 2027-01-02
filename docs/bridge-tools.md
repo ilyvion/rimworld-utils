@@ -7,6 +7,7 @@ Upstream reference (source checkout in `../Third-Party/RimBridgeServer`): `skill
 ## When to write one
 
 - Verifying a feature in a live game takes many manual tool calls, or the same sequence repeats across sessions (spawning things, setting mod state, ticking, reading the result).
+- `rimbridge.sh usage` of the `bump-check-rimbridge` skill lists the steps as costly after an in-game release check.
 - The check needs the mod's internal state, which no built-in tool shows.
 
 The `bridge-tools-opportunities` skill looks through a mod for such checks ahead of time and proposes tools; `add-bridge-tools` builds them.
@@ -14,7 +15,7 @@ The `bridge-tools-opportunities` skill looks through a mod for such checks ahead
 Not for:
 
 - Unit tests: those belong in one of the mod's test projects (`tests.md`, which says which one).
-- A short sequence of built-in tools with no mod internals: `rimbridge/run_lua` (start with `rimbridge/get_lua_reference`) runs it in one call, without a build.
+- A short sequence of built-in tools with no mod internals: `rimbridge/run_lua` (start with `rimbridge/get_lua_reference`) runs it in one call, without a build. Pass `includeStepResults: false`, since its report otherwise repeats the result of every step. It takes only a small part of Lua, so a tool is better for anything that compares or measures.
 
 ## Shared tools
 
